@@ -9,56 +9,23 @@ export interface HybridLexicalDocument {
   parameterNames: string[];
 }
 
-export interface TokenizeOptions {
-  preservePhrases?: readonly string[];
-  maxLength?: number;
-  maxTokens?: number;
-  enableBigrams?: boolean;
-  enablePhrases?: boolean;
-}
-
-export interface LexicalFieldWeights {
-  nameAndToolTags?: number;
-  description?: number;
-  serverAndInheritedTags?: number;
-  parameters?: number;
-}
-
-export interface LexicalScoringOptions {
-  mode?: 'fieldWeighted' | 'flat';
-  k1?: number;
-  b?: number;
-  enableBigrams?: boolean;
-  enablePhrases?: boolean;
+interface LexicalScoringOptions {
   maxQueryLength?: number;
   maxDocTextLength?: number;
   maxTokensPerDoc?: number;
   maxTotalWorkUnits?: number;
-  fieldWeights?: LexicalFieldWeights;
-  evaluateLexicalOnly?: boolean;
 }
 
 export interface LexicalSearchHit {
   id: string;
   lexicalScore: number;
   exactVisibleNameMatch: boolean;
-  distinctivePhraseMatch: boolean;
-  matchedTerms: string[];
 }
 
 export interface LexicalSearchResult {
   hits: LexicalSearchHit[];
   skipped: boolean;
   skipReason?: 'empty_query' | 'empty_corpus' | 'no_valid_terms' | 'budget_exceeded';
-  elapsedMs: number;
-}
-
-export interface FusedCandidate {
-  id: string;
-  rrfScore: number;
-  matchSource: 'hybrid' | 'vector' | 'lexical';
-  vectorRank?: number;
-  lexicalRank?: number;
 }
 
 interface WordSegment {
@@ -78,7 +45,6 @@ const DEFAULT_MAX_DOC_TEXT_LENGTH = 4000;
 const DEFAULT_MAX_TOKENS_PER_DOC = 12000;
 const DEFAULT_MAX_TOTAL_WORK_UNITS = 4_000_000;
 const DEFAULT_RRF_K = 60;
-const DEFAULT_MIN_LEXICAL_ONLY_SCORE = 1.0;
 const MAX_TOKEN_CACHE_ENTRIES = 2048;
 const MAX_TOKEN_CACHE_BYTES = 8 * 1024 * 1024;
 
@@ -90,7 +56,6 @@ const DEFAULT_FIELD_WEIGHTS = {
 } as const;
 
 const HAN_CHAR_RE = /\p{Script=Han}/u;
-const HAN_RUN_RE = /\p{Script=Han}+/gu;
 const PURE_HAN_MULTI_CHAR_RE = /^\p{Script=Han}{2,}$/u;
 const LATIN_OR_DIGIT_OR_MARK_RE = /^[\p{Script=Latin}\p{Nd}\p{M}]$/u;
 const LETTER_OR_NUMBER_RE = /[\p{L}\p{N}]/u;
@@ -150,7 +115,7 @@ const BM25_MULTI_CHAR_HAN_STOP_BY_FIRST_CHAR = (() => {
   return index;
 })();
 
-// Generic action verbs and high-frequency stop terms that must not qualify alone for lexical-only recall.
+// Generic action verbs and common terms cannot promote a substring match.
 const GENERIC_TERMS = new Set<string>([
   'get',
   'list',
@@ -247,10 +212,6 @@ const GENERIC_TERMS = new Set<string>([
   '一下',
 ]);
 
-const GENERIC_CJK_MULTI_CHAR_SPLIT_RE =
-  /查询|查看|获取|搜索|查找|创建|删除|修改|更新|上传|下载|执行|运行|帮我|请问|一下|怎么|怎样|如何|什么|哪个|哪些|这些|那些|可以|应该|需要|有哪|哪份|[的了和与在是请帮我]/g;
-const GENERIC_CJK_EDGE_CHAR_RE = /^[查看]+|[查看]+$/g;
-
 function createWordSegmenter(): WordSegmenter | null {
   try {
     const SegmenterCtor = (
@@ -270,14 +231,7 @@ function createWordSegmenter(): WordSegmenter | null {
   }
 }
 
-const DEFAULT_WORD_SEGMENTER = createWordSegmenter();
-let activeWordSegmenter: WordSegmenter | null = DEFAULT_WORD_SEGMENTER;
-
-// Internal test hook to simulate runtimes without Intl.Segmenter; pass undefined to restore default.
-export function _setWordSegmenterForTest(segmenter: WordSegmenter | null | undefined): void {
-  activeWordSegmenter = segmenter === undefined ? DEFAULT_WORD_SEGMENTER : segmenter;
-  clearLexicalTokenCache();
-}
+const activeWordSegmenter = createWordSegmenter();
 
 function detachSlicedString(text: string): string {
   if (text.length === 0) {
@@ -429,12 +383,7 @@ function splitIdentifierSpan(span: string): string[] {
   return result;
 }
 
-function emitChunkBigrams(
-  chunkChars: string[],
-  seenInRun: Set<string>,
-  result: string[],
-  filterStopTerms: boolean,
-): void {
+function emitChunkBigrams(chunkChars: string[], seenInRun: Set<string>, result: string[]): void {
   if (chunkChars.length < 2) {
     return;
   }
@@ -445,10 +394,7 @@ function emitChunkBigrams(
     if (seenInRun.has(bigram)) {
       continue;
     }
-    if (
-      filterStopTerms &&
-      (BM25_STOP_TERMS.has(bigram) || (BM25_STOP_TERMS.has(c1) && BM25_STOP_TERMS.has(c2)))
-    ) {
+    if (BM25_STOP_TERMS.has(bigram) || (BM25_STOP_TERMS.has(c1) && BM25_STOP_TERMS.has(c2))) {
       continue;
     }
     seenInRun.add(bigram);
@@ -456,11 +402,7 @@ function emitChunkBigrams(
   }
 }
 
-function segmentHanRun(
-  chars: string[],
-  enableBigrams: boolean,
-  filterStopTerms: boolean,
-): string[] {
+function segmentHanRun(chars: string[], enableBigrams: boolean): string[] {
   const runText = chars.join('');
   const result: string[] = [];
   const seenInRun = new Set<string>();
@@ -476,12 +418,12 @@ function segmentHanRun(
         continue;
       }
       segments.push(token);
-      if (!filterStopTerms || !BM25_STOP_TERMS.has(token)) {
+      if (!BM25_STOP_TERMS.has(token)) {
         result.push(token);
         seenInRun.add(token);
       }
     }
-  } else if (filterStopTerms) {
+  } else {
     // Fallback without Intl.Segmenter: longest-match multi-char Han stop terms so they are excluded
     // and break sliding bigrams cleanly before falling back to single Han characters.
     let idx = 0;
@@ -521,32 +463,22 @@ function segmentHanRun(
       }
       idx++;
     }
-  } else {
-    for (const ch of chars) {
-      segments.push(ch);
-      result.push(ch);
-      seenInRun.add(ch);
-    }
   }
 
   if (enableBigrams && chars.length >= 2) {
-    if (!filterStopTerms) {
-      emitChunkBigrams(chars, seenInRun, result, false);
-    } else {
-      // Split sliding bigrams on standalone stop/filler segments while preserving compound phrases.
-      let chunkChars: string[] = [];
-      for (const seg of segments) {
-        if (BM25_CJK_BIGRAM_BREAK_SEGMENTS.has(seg)) {
-          emitChunkBigrams(chunkChars, seenInRun, result, true);
-          chunkChars = [];
-          continue;
-        }
-        for (const ch of seg) {
-          chunkChars.push(ch);
-        }
+    // Split sliding bigrams on standalone stop/filler segments while preserving compound phrases.
+    let chunkChars: string[] = [];
+    for (const seg of segments) {
+      if (BM25_CJK_BIGRAM_BREAK_SEGMENTS.has(seg)) {
+        emitChunkBigrams(chunkChars, seenInRun, result);
+        chunkChars = [];
+        continue;
       }
-      emitChunkBigrams(chunkChars, seenInRun, result, true);
+      for (const ch of seg) {
+        chunkChars.push(ch);
+      }
     }
+    emitChunkBigrams(chunkChars, seenInRun, result);
   }
 
   return result;
@@ -595,7 +527,10 @@ function readCodePointString(text: string, index: number): { ch: string; nextInd
   return { ch: text[index], nextIndex: index + 1 };
 }
 
-function isLatinOrDigitOrMarkAt(text: string, index: number): { match: boolean; nextIndex: number } {
+function isLatinOrDigitOrMarkAt(
+  text: string,
+  index: number,
+): { match: boolean; nextIndex: number } {
   const code = text.charCodeAt(index);
   if (code < 0x80) {
     return { match: isAsciiAlnumCode(code), nextIndex: index + 1 };
@@ -636,49 +571,25 @@ function scanIdentifierSpanEnd(text: string, startAfterFirst: number): number {
   return i;
 }
 
-interface InternalTokenizeOptions extends TokenizeOptions {
-  filterStopTerms?: boolean;
+interface TokenizeOptions {
+  maxTokens?: number;
+  enableBigrams?: boolean;
   alreadyNormalized?: boolean;
 }
 
-function tokenizeInternal(text: string, options?: InternalTokenizeOptions): string[] {
-  if (typeof text !== 'string' || text.length === 0) {
-    return [];
-  }
-
+export function tokenizeText(text: string, options?: TokenizeOptions): string[] {
   const enableBigrams = options?.enableBigrams !== false;
-  const enablePhrases = options?.enablePhrases !== false;
-  const filterStopTerms = options?.filterStopTerms === true;
-  const maxTokens =
-    options?.maxTokens !== undefined && Number.isFinite(options.maxTokens) && options.maxTokens >= 0
-      ? Math.floor(options.maxTokens)
-      : undefined;
-
-  let normalized = options?.alreadyNormalized ? text : normalizeNfkcFast(text);
-  if (
-    options?.maxLength !== undefined &&
-    Number.isFinite(options.maxLength) &&
-    options.maxLength >= 0 &&
-    normalized.length > options.maxLength
-  ) {
-    normalized = sliceSafeUtf16(normalized, Math.floor(options.maxLength));
-  }
-
+  const maxTokens = options?.maxTokens;
+  const normalized = options?.alreadyNormalized ? text : normalizeNfkcFast(text);
   const tokens: string[] = [];
-  const emittedTokens =
-    enablePhrases && options?.preservePhrases && options.preservePhrases.length > 0
-      ? new Set<string>()
-      : undefined;
-
   const pushToken = (token: string): boolean => {
-    if (filterStopTerms && BM25_STOP_TERMS.has(token)) {
+    if (BM25_STOP_TERMS.has(token)) {
       return true;
     }
     if (maxTokens !== undefined && tokens.length >= maxTokens) {
       return false;
     }
     tokens.push(token);
-    emittedTokens?.add(token);
     return true;
   };
 
@@ -719,7 +630,7 @@ function tokenizeInternal(text: string, options?: InternalTokenizeOptions): stri
         hanChars.push(nextCp.ch);
         i = nextCp.nextIndex;
       }
-      for (const token of segmentHanRun(hanChars, enableBigrams, filterStopTerms)) {
+      for (const token of segmentHanRun(hanChars, enableBigrams)) {
         if (!pushToken(token)) {
           return tokens;
         }
@@ -769,70 +680,11 @@ function tokenizeInternal(text: string, options?: InternalTokenizeOptions): stri
     i = nextIndex;
   }
 
-  if (enablePhrases && options?.preservePhrases && options.preservePhrases.length > 0) {
-    const normalizedLower = normalized.toLowerCase();
-    const seenPhrases = new Set<string>();
-    for (const rawPhrase of options.preservePhrases) {
-      if (typeof rawPhrase !== 'string') {
-        continue;
-      }
-      const phrase = normalizeNfkcFast(rawPhrase).trim().toLowerCase();
-      if (!phrase || seenPhrases.has(phrase) || !LETTER_OR_NUMBER_RE.test(phrase)) {
-        continue;
-      }
-      seenPhrases.add(phrase);
-      if (emittedTokens?.has(phrase)) {
-        continue;
-      }
-      if (containsPhraseWithAsciiBoundary(normalizedLower, phrase)) {
-        if (!pushToken(phrase)) {
-          return tokens;
-        }
-      }
-    }
-  }
-
   return tokens;
 }
 
-export function tokenizeText(text: string, options?: TokenizeOptions): string[] {
-  return tokenizeInternal(text, options);
-}
-
-function tokenizeQueryInternal(query: string, options?: InternalTokenizeOptions): string[] {
-  const tokens = tokenizeInternal(query, {
-    ...options,
-    // Apply maxTokens after query deduplication so duplicates cannot crowd out distinct terms.
-    maxTokens: undefined,
-  });
-
-  const unique: string[] = [];
-  const seen = new Set<string>();
-  const maxTokens =
-    options?.maxTokens !== undefined && Number.isFinite(options.maxTokens) && options.maxTokens >= 0
-      ? Math.floor(options.maxTokens)
-      : undefined;
-
-  for (const token of tokens) {
-    if (maxTokens !== undefined && unique.length >= maxTokens) {
-      break;
-    }
-    if (seen.has(token)) {
-      continue;
-    }
-    seen.add(token);
-    unique.push(token);
-  }
-
-  return unique;
-}
-
-export function tokenizeQuery(query: string, options?: TokenizeOptions): string[] {
-  return tokenizeQueryInternal(query, options);
-}
-
-function joinNonEmpty(...parts: readonly string[]): string {
-  return parts.filter(Boolean).join(' ');
+export function tokenizeQuery(normalizedQuery: string): string[] {
+  return [...new Set(tokenizeText(normalizedQuery, { alreadyNormalized: true }))];
 }
 
 function buildNormalizedBoundedField(
@@ -889,39 +741,6 @@ function buildTermFrequencies(tokens: readonly string[]): Map<string, number> {
   return freqs;
 }
 
-function extractHanRuns(text: string): string[] {
-  return text.match(HAN_RUN_RE) ?? [];
-}
-
-function extractSubstantiveCjkFragments(text: string): string[] {
-  const fragments: string[] = [];
-  for (const run of extractHanRuns(text)) {
-    for (const part of run.split(GENERIC_CJK_MULTI_CHAR_SPLIT_RE)) {
-      const trimmed = part.replace(GENERIC_CJK_EDGE_CHAR_RE, '');
-      if (trimmed.length > 0 && Array.from(trimmed).length >= 3) {
-        fragments.push(trimmed);
-      }
-    }
-  }
-  return fragments;
-}
-
-function extractSubstantiveCjkTrigrams(normQuery: string): string[] {
-  const seen = new Set<string>();
-  const trigrams: string[] = [];
-  for (const fragment of extractSubstantiveCjkFragments(normQuery)) {
-    const chars = Array.from(fragment);
-    for (let i = 0; i <= chars.length - 3; i++) {
-      const trigram = chars[i] + chars[i + 1] + chars[i + 2];
-      if (!seen.has(trigram)) {
-        seen.add(trigram);
-        trigrams.push(trigram);
-      }
-    }
-  }
-  return trigrams;
-}
-
 function isAllGenericCompoundIdentifier(term: string): boolean {
   if (!/[\s_-]/.test(term)) {
     return GENERIC_TERMS.has(term) || BM25_STOP_TERMS.has(term);
@@ -940,10 +759,8 @@ function isAllGenericCompoundIdentifier(term: string): boolean {
 }
 
 function hasSubstantivePhraseToken(normText: string): boolean {
-  const tokens = tokenizeInternal(normText, {
+  const tokens = tokenizeText(normText, {
     enableBigrams: false,
-    enablePhrases: false,
-    filterStopTerms: true,
     alreadyNormalized: true,
   });
   return tokens.some(
@@ -957,47 +774,6 @@ function hasSubstantivePhraseToken(normText: string): boolean {
 
 function asStringArray(value: readonly string[] | undefined | null): readonly string[] {
   return Array.isArray(value) ? value : [];
-}
-
-function hasDistinctiveToolTagMatch(
-  normQuery: string,
-  toolTags: readonly string[] | undefined | null,
-  boundedNameAndTagsLower?: string,
-): boolean {
-  for (const rawTag of asStringArray(toolTags)) {
-    if (typeof rawTag !== 'string') {
-      continue;
-    }
-    const normTag = normalizeComparable(rawTag);
-    if (
-      !normTag ||
-      BM25_STOP_TERMS.has(normTag) ||
-      GENERIC_TERMS.has(normTag) ||
-      isAllGenericCompoundIdentifier(normTag) ||
-      !hasSubstantivePhraseToken(normTag)
-    ) {
-      continue;
-    }
-    const hasAsciiAlnum = /[a-z0-9]/.test(normTag);
-    if (!hasAsciiAlnum && HAN_CHAR_RE.test(normTag)) {
-      // Pure CJK tags must carry at least 3 substantive Han characters to qualify on their own.
-      if (extractSubstantiveCjkFragments(normTag).length === 0) {
-        continue;
-      }
-    } else if (Array.from(normTag).length < 3 && !/[^a-z0-9]/i.test(normTag)) {
-      continue;
-    }
-    if (
-      boundedNameAndTagsLower !== undefined &&
-      !containsPhraseWithAsciiBoundary(boundedNameAndTagsLower, normTag)
-    ) {
-      continue;
-    }
-    if (containsPhraseWithAsciiBoundary(normQuery, normTag)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 const SIMPLE_ASCII_IDENTIFIER_RE = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/;
@@ -1038,7 +814,7 @@ function createCorpusPhraseCollector(normalizedQueryLower: string): {
       seen.add(norm);
       newlyScanned++;
       // Reject stop-word-only and punctuation-joined generic phrases (e.g. "how to", "get/list", "get.list")
-      // so they cannot bypass BM25_STOP_TERMS or H3 admission.
+      // so they cannot bypass BM25_STOP_TERMS.
       if (
         containsPhraseWithAsciiBoundary(normalizedQueryLower, norm) &&
         hasSubstantivePhraseToken(norm)
@@ -1062,20 +838,16 @@ interface CachedBaseDocTokens {
   readonly parametersLower: string;
   readonly serverAndInheritedTagsLower: string;
   readonly descriptionLower: string;
-  readonly ownTextLower: string;
   readonly boundedToolTags: readonly string[];
   readonly boundedServerTags: readonly string[];
   readonly totalTextLength: number;
   readonly totalTokenCount: number;
-  readonly baseOwnTermSet: ReadonlySet<string>;
-  readonly baseFields?: {
+  readonly baseFields: {
     readonly nameAndToolTags: FieldTokenData;
     readonly description: FieldTokenData;
     readonly serverAndInheritedTags: FieldTokenData;
     readonly parameters: FieldTokenData;
   };
-  readonly baseFlatField?: FieldTokenData;
-  readonly baseFlatCombinedLower?: string;
 }
 
 interface LexicalTokenCacheEntry {
@@ -1110,10 +882,6 @@ function estimateCachedEntryBytes(key: string, value: CachedBaseDocTokens): numb
   bytes += estimateStringBytes(value.parametersLower);
   bytes += estimateStringBytes(value.serverAndInheritedTagsLower);
   bytes += estimateStringBytes(value.descriptionLower);
-  bytes += estimateStringBytes(value.ownTextLower);
-  if (value.baseFlatCombinedLower !== undefined) {
-    bytes += estimateStringBytes(value.baseFlatCombinedLower);
-  }
   bytes += 64 + value.boundedToolTags.length * 8;
   for (const tag of value.boundedToolTags) {
     bytes += estimateStringBytes(tag);
@@ -1122,22 +890,10 @@ function estimateCachedEntryBytes(key: string, value: CachedBaseDocTokens): numb
   for (const tag of value.boundedServerTags) {
     bytes += estimateStringBytes(tag);
   }
-  // Account for Set slots and any unshared string keys in baseOwnTermSet (flat mode truncation).
-  bytes += 64 + value.baseOwnTermSet.size * 24;
-  if (value.baseFlatField) {
-    bytes += estimateFieldTokenDataBytes(value.baseFlatField);
-    for (const token of value.baseOwnTermSet) {
-      if (!value.baseFlatField.tf.has(token)) {
-        bytes += estimateStringBytes(token);
-      }
-    }
-  }
-  if (value.baseFields) {
-    bytes += estimateFieldTokenDataBytes(value.baseFields.nameAndToolTags);
-    bytes += estimateFieldTokenDataBytes(value.baseFields.description);
-    bytes += estimateFieldTokenDataBytes(value.baseFields.serverAndInheritedTags);
-    bytes += estimateFieldTokenDataBytes(value.baseFields.parameters);
-  }
+  bytes += estimateFieldTokenDataBytes(value.baseFields.nameAndToolTags);
+  bytes += estimateFieldTokenDataBytes(value.baseFields.description);
+  bytes += estimateFieldTokenDataBytes(value.baseFields.serverAndInheritedTags);
+  bytes += estimateFieldTokenDataBytes(value.baseFields.parameters);
   return bytes;
 }
 
@@ -1212,8 +968,6 @@ function setCachedBaseDocTokens(key: string, value: CachedBaseDocTokens): void {
 }
 
 function buildTokenCacheKey(
-  mode: 'fieldWeighted' | 'flat',
-  enableBigrams: boolean,
   maxDocTextLength: number,
   maxTokensPerDoc: number,
   nameAndToolTagsText: string,
@@ -1226,7 +980,7 @@ function buildTokenCacheKey(
   // Length-prefixed visible text projection + in-budget tag boundary signatures only:
   // never includes doc.id, userId, query, or DF stats.
   return (
-    `${mode === 'flat' ? 'f' : 'w'}:${enableBigrams ? 1 : 0}:${maxDocTextLength}:${maxTokensPerDoc}\0` +
+    `${maxDocTextLength}:${maxTokensPerDoc}\0` +
     `${nameAndToolTagsText.length}:${nameTagSig}\0${nameAndToolTagsText}\0` +
     `${parametersText.length}\0${parametersText}\0` +
     `${serverAndInheritedTagsText.length}:${serverTagSig}\0${serverAndInheritedTagsText}\0` +
@@ -1269,8 +1023,6 @@ function applyActivePhrasesToField(
 }
 
 function buildBaseDocTokens(
-  mode: 'fieldWeighted' | 'flat',
-  enableBigrams: boolean,
   tokenBudget: number,
   nameAndToolTagsText: string,
   parametersText: string,
@@ -1279,109 +1031,38 @@ function buildBaseDocTokens(
   boundedToolTags: readonly string[],
   boundedServerTags: readonly string[],
 ): CachedBaseDocTokens {
-  const tokenOptsBase: InternalTokenizeOptions = {
-    enableBigrams,
-    enablePhrases: false,
-    filterStopTerms: true,
-    alreadyNormalized: true,
-  };
+  const tokenOptsBase = { alreadyNormalized: true };
 
   const nameAndToolTagsLower = nameAndToolTagsText.toLowerCase();
   const parametersLower = parametersText.toLowerCase();
   const serverAndInheritedTagsLower = serverAndInheritedTagsText.toLowerCase();
   const descriptionLower = descriptionText.toLowerCase();
-  const ownTextLower = joinNonEmpty(nameAndToolTagsLower, descriptionLower);
   const totalTextLength =
     nameAndToolTagsText.length +
     parametersText.length +
     serverAndInheritedTagsText.length +
     descriptionText.length;
 
-  if (mode === 'flat') {
-    const combinedText = joinNonEmpty(
-      nameAndToolTagsText,
-      parametersText,
-      serverAndInheritedTagsText,
-      descriptionText,
-    );
-    const flatTokens = tokenizeInternal(combinedText, {
-      ...tokenOptsBase,
-      maxTokens: tokenBudget,
-    });
-    const ownCombinedText = joinNonEmpty(nameAndToolTagsText, descriptionText);
-    const ownTokens =
-      ownCombinedText === combinedText
-        ? flatTokens
-        : tokenizeInternal(ownCombinedText, {
-            ...tokenOptsBase,
-            maxTokens: tokenBudget,
-          });
-    const flatTf = buildTermFrequencies(flatTokens);
-    const ownTermSet = new Set<string>();
-    if (ownCombinedText === combinedText) {
-      for (const token of flatTf.keys()) {
-        ownTermSet.add(token);
-      }
-    } else {
-      // Reuse already-detached string references from flatTf to avoid duplicate string allocations;
-      // only own-only tokens absent from flatTf get detached and counted separately in byte estimates.
-      const sharedFlatKeys = new Map<string, string>();
-      for (const key of flatTf.keys()) {
-        sharedFlatKeys.set(key, key);
-      }
-      for (const rawToken of ownTokens) {
-        if (ownTermSet.has(rawToken)) {
-          continue;
-        }
-        const shared = sharedFlatKeys.get(rawToken);
-        ownTermSet.add(
-          shared !== undefined
-            ? shared
-            : rawToken.length >= 13
-              ? detachSlicedString(rawToken)
-              : rawToken,
-        );
-      }
-    }
-    return {
-      nameAndToolTagsLower,
-      parametersLower,
-      serverAndInheritedTagsLower,
-      descriptionLower,
-      ownTextLower,
-      boundedToolTags,
-      boundedServerTags,
-      totalTextLength,
-      totalTokenCount: flatTokens.length + ownTokens.length,
-      baseOwnTermSet: ownTermSet,
-      baseFlatField: {
-        len: flatTokens.length,
-        tf: flatTf,
-      },
-      baseFlatCombinedLower: combinedText.toLowerCase(),
-    };
-  }
-
   let remainingTokens = tokenBudget;
-  const nameTokens = tokenizeInternal(nameAndToolTagsText, {
+  const nameTokens = tokenizeText(nameAndToolTagsText, {
     ...tokenOptsBase,
     maxTokens: remainingTokens,
   });
   remainingTokens = Math.max(0, remainingTokens - nameTokens.length);
 
-  const paramTokens = tokenizeInternal(parametersText, {
+  const paramTokens = tokenizeText(parametersText, {
     ...tokenOptsBase,
     maxTokens: remainingTokens,
   });
   remainingTokens = Math.max(0, remainingTokens - paramTokens.length);
 
-  const serverTokens = tokenizeInternal(serverAndInheritedTagsText, {
+  const serverTokens = tokenizeText(serverAndInheritedTagsText, {
     ...tokenOptsBase,
     maxTokens: remainingTokens,
   });
   remainingTokens = Math.max(0, remainingTokens - serverTokens.length);
 
-  const descTokens = tokenizeInternal(descriptionText, {
+  const descTokens = tokenizeText(descriptionText, {
     ...tokenOptsBase,
     maxTokens: remainingTokens,
   });
@@ -1391,26 +1072,16 @@ function buildBaseDocTokens(
   const serverTf = buildTermFrequencies(serverTokens);
   const paramTf = buildTermFrequencies(paramTokens);
 
-  const baseOwnTermSet = new Set<string>();
-  for (const token of nameTf.keys()) {
-    baseOwnTermSet.add(token);
-  }
-  for (const token of descTf.keys()) {
-    baseOwnTermSet.add(token);
-  }
-
   return {
     nameAndToolTagsLower,
     parametersLower,
     serverAndInheritedTagsLower,
     descriptionLower,
-    ownTextLower,
     boundedToolTags,
     boundedServerTags,
     totalTextLength,
     totalTokenCount:
       nameTokens.length + paramTokens.length + serverTokens.length + descTokens.length,
-    baseOwnTermSet,
     baseFields: {
       nameAndToolTags: {
         len: nameTokens.length,
@@ -1435,17 +1106,7 @@ function buildBaseDocTokens(
 interface PreparedDoc {
   doc: HybridLexicalDocument;
   normVisibleName: string;
-  nameAndToolTagsLower: string;
-  boundedToolTags: readonly string[];
-  ownTextLower: string;
-  ownTermSet: ReadonlySet<string>;
-  fields?: {
-    nameAndToolTags: FieldTokenData;
-    description: FieldTokenData;
-    serverAndInheritedTags: FieldTokenData;
-    parameters: FieldTokenData;
-  };
-  flatField?: FieldTokenData;
+  fields: CachedBaseDocTokens['baseFields'];
 }
 
 function compareStringsAsc(a: string, b: string): number {
@@ -1457,21 +1118,8 @@ export function scoreLexicalDocuments(
   documents: readonly HybridLexicalDocument[],
   options?: LexicalScoringOptions,
 ): LexicalSearchResult {
-  const startMs = performance.now();
-  const elapsed = (): number => Math.max(0, performance.now() - startMs);
-
-  const mode = options?.mode ?? 'fieldWeighted';
-  const k1 =
-    options?.k1 !== undefined && Number.isFinite(options.k1) && options.k1 >= 0
-      ? options.k1
-      : DEFAULT_K1;
-  const b =
-    options?.b !== undefined && Number.isFinite(options.b) && options.b >= 0 && options.b <= 1
-      ? options.b
-      : DEFAULT_B;
-  const enableBigrams = options?.enableBigrams !== false;
-  const enablePhrases = options?.enablePhrases !== false;
-  const evaluateLexicalOnly = options?.evaluateLexicalOnly !== false;
+  const k1 = DEFAULT_K1;
+  const b = DEFAULT_B;
   const maxQueryLength = options?.maxQueryLength ?? DEFAULT_MAX_QUERY_LENGTH;
   const rawMaxDocTextLength = options?.maxDocTextLength ?? DEFAULT_MAX_DOC_TEXT_LENGTH;
   const maxDocTextLength =
@@ -1486,22 +1134,22 @@ export function scoreLexicalDocuments(
   const maxTotalWorkUnits = options?.maxTotalWorkUnits ?? DEFAULT_MAX_TOTAL_WORK_UNITS;
 
   if (typeof query !== 'string' || query.length === 0) {
-    return { hits: [], skipped: true, skipReason: 'empty_query', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'empty_query' };
   }
   if (query.length > maxQueryLength) {
-    return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
   }
 
   const normalizedQuery = normalizeNfkcFast(query);
   if (normalizedQuery.length > maxQueryLength) {
-    return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
   }
   if (normalizedQuery.trim().length === 0) {
-    return { hits: [], skipped: true, skipReason: 'empty_query', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'empty_query' };
   }
 
   if (!documents || documents.length === 0) {
-    return { hits: [], skipped: true, skipReason: 'empty_corpus', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'empty_corpus' };
   }
 
   // Deduplicate documents by internal id, keeping the first occurrence.
@@ -1515,29 +1163,22 @@ export function scoreLexicalDocuments(
     uniqueDocs.push(doc);
   }
   if (uniqueDocs.length === 0) {
-    return { hits: [], skipped: true, skipReason: 'empty_corpus', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'empty_corpus' };
   }
 
-  const baseQueryTerms = tokenizeQueryInternal(normalizedQuery, {
-    enableBigrams,
-    enablePhrases: false,
-    filterStopTerms: true,
-    alreadyNormalized: true,
-  });
+  const baseQueryTerms = tokenizeQuery(normalizedQuery);
   if (baseQueryTerms.length === 0) {
-    return { hits: [], skipped: true, skipReason: 'no_valid_terms', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'no_valid_terms' };
   }
   if (baseQueryTerms.length > DEFAULT_MAX_QUERY_TOKENS) {
-    return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
   }
 
   const normalizedQueryLower = normalizedQuery.toLowerCase();
-  const phraseCollector = enablePhrases
-    ? createCorpusPhraseCollector(normalizedQueryLower)
-    : undefined;
+  const phraseCollector = createCorpusPhraseCollector(normalizedQueryLower);
   let workUnits = normalizedQuery.length;
   if (workUnits > maxTotalWorkUnits) {
-    return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+    return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
   }
 
   // Step A: Bound each document to maxDocTextLength in strict field priority, resolve/build cached
@@ -1584,8 +1225,6 @@ export function scoreLexicalDocuments(
     const descriptionText = normalizeAndTruncateField(rawDescriptionText, remainingChars);
 
     const cacheKey = buildTokenCacheKey(
-      mode,
-      enableBigrams,
       maxDocTextLength,
       maxTokensPerDoc,
       nameProj.text,
@@ -1603,8 +1242,6 @@ export function scoreLexicalDocuments(
         canCacheByKey ? detachSlicedString(text) : text;
       // Detach slices only on cacheable misses so warm cache hits avoid copying fields.
       cached = buildBaseDocTokens(
-        mode,
-        enableBigrams,
         maxTokensPerDoc,
         detachIfCaching(nameProj.text),
         detachIfCaching(paramsProj.text),
@@ -1618,21 +1255,19 @@ export function scoreLexicalDocuments(
       }
     }
 
-    let newlyScannedTags = 0;
-    if (phraseCollector) {
-      newlyScannedTags += phraseCollector.visitTags(cached.boundedToolTags);
-      newlyScannedTags += phraseCollector.visitTags(cached.boundedServerTags);
-    }
+    const newlyScannedTags =
+      phraseCollector.visitTags(cached.boundedToolTags) +
+      phraseCollector.visitTags(cached.boundedServerTags);
 
     workUnits += cached.totalTextLength + cached.totalTokenCount + newlyScannedTags;
     if (workUnits > maxTotalWorkUnits) {
-      return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+      return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
     }
 
     cachedDocs[docIdx] = cached;
   }
 
-  const preservePhrases = phraseCollector ? phraseCollector.activePhrases : [];
+  const preservePhrases = phraseCollector.activePhrases;
   const queryTerms = baseQueryTerms;
   if (preservePhrases.length > 0) {
     const queryTermSeen = new Set(queryTerms);
@@ -1643,11 +1278,11 @@ export function scoreLexicalDocuments(
       }
     }
     if (queryTerms.length > DEFAULT_MAX_QUERY_TOKENS) {
-      return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+      return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
     }
     workUnits += uniqueDocs.length * preservePhrases.length;
     if (workUnits > maxTotalWorkUnits) {
-      return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
+      return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
     }
   }
 
@@ -1660,99 +1295,52 @@ export function scoreLexicalDocuments(
     const doc = uniqueDocs[docIdx];
     const cached = cachedDocs[docIdx];
 
-    let ownTermSet: ReadonlySet<string> = cached.baseOwnTermSet;
-    let fields: PreparedDoc['fields'] = cached.baseFields;
-    let flatField: FieldTokenData | undefined = cached.baseFlatField;
-
+    let fields = cached.baseFields;
     if (hasActivePhrases) {
-      if (mode === 'flat' && cached.baseFlatField) {
-        const remainingForFlat = Math.max(0, maxTokensPerDoc - cached.baseFlatField.len);
-        const flatApplied = applyActivePhrasesToField(
-          cached.baseFlatField,
-          cached.baseFlatCombinedLower ?? '',
-          preservePhrases,
-          remainingForFlat,
-        );
-        flatField = flatApplied.field;
+      let remainingTokens = Math.max(0, maxTokensPerDoc - cached.totalTokenCount);
+      const nameApplied = applyActivePhrasesToField(
+        cached.baseFields.nameAndToolTags,
+        cached.nameAndToolTagsLower,
+        preservePhrases,
+        remainingTokens,
+      );
+      remainingTokens = Math.max(0, remainingTokens - nameApplied.addedTerms.length);
 
-        if (evaluateLexicalOnly) {
-          const ownExtra: string[] = [];
-          for (const phrase of preservePhrases) {
-            if (
-              !BM25_STOP_TERMS.has(phrase) &&
-              !cached.baseOwnTermSet.has(phrase) &&
-              containsPhraseWithAsciiBoundary(cached.ownTextLower, phrase)
-            ) {
-              ownExtra.push(phrase);
-            }
-          }
-          if (ownExtra.length > 0) {
-            const clonedOwn = new Set(cached.baseOwnTermSet);
-            for (const phrase of ownExtra) {
-              clonedOwn.add(phrase);
-            }
-            ownTermSet = clonedOwn;
-          }
-        }
-      } else if (cached.baseFields) {
-        let remainingTokens = Math.max(0, maxTokensPerDoc - cached.totalTokenCount);
-        const nameApplied = applyActivePhrasesToField(
-          cached.baseFields.nameAndToolTags,
-          cached.nameAndToolTagsLower,
-          preservePhrases,
-          remainingTokens,
-        );
-        remainingTokens = Math.max(0, remainingTokens - nameApplied.addedTerms.length);
+      const paramApplied = applyActivePhrasesToField(
+        cached.baseFields.parameters,
+        cached.parametersLower,
+        preservePhrases,
+        remainingTokens,
+      );
+      remainingTokens = Math.max(0, remainingTokens - paramApplied.addedTerms.length);
 
-        const paramApplied = applyActivePhrasesToField(
-          cached.baseFields.parameters,
-          cached.parametersLower,
-          preservePhrases,
-          remainingTokens,
-        );
-        remainingTokens = Math.max(0, remainingTokens - paramApplied.addedTerms.length);
+      const serverApplied = applyActivePhrasesToField(
+        cached.baseFields.serverAndInheritedTags,
+        cached.serverAndInheritedTagsLower,
+        preservePhrases,
+        remainingTokens,
+      );
+      remainingTokens = Math.max(0, remainingTokens - serverApplied.addedTerms.length);
 
-        const serverApplied = applyActivePhrasesToField(
-          cached.baseFields.serverAndInheritedTags,
-          cached.serverAndInheritedTagsLower,
-          preservePhrases,
-          remainingTokens,
-        );
-        remainingTokens = Math.max(0, remainingTokens - serverApplied.addedTerms.length);
+      const descApplied = applyActivePhrasesToField(
+        cached.baseFields.description,
+        cached.descriptionLower,
+        preservePhrases,
+        remainingTokens,
+      );
 
-        const descApplied = applyActivePhrasesToField(
-          cached.baseFields.description,
-          cached.descriptionLower,
-          preservePhrases,
-          remainingTokens,
-        );
-
-        if (
-          nameApplied.addedTerms.length > 0 ||
-          paramApplied.addedTerms.length > 0 ||
-          serverApplied.addedTerms.length > 0 ||
-          descApplied.addedTerms.length > 0
-        ) {
-          fields = {
-            nameAndToolTags: nameApplied.field,
-            description: descApplied.field,
-            serverAndInheritedTags: serverApplied.field,
-            parameters: paramApplied.field,
-          };
-        }
-        if (
-          evaluateLexicalOnly &&
-          (nameApplied.addedTerms.length > 0 || descApplied.addedTerms.length > 0)
-        ) {
-          const clonedOwn = new Set(cached.baseOwnTermSet);
-          for (const phrase of nameApplied.addedTerms) {
-            clonedOwn.add(phrase);
-          }
-          for (const phrase of descApplied.addedTerms) {
-            clonedOwn.add(phrase);
-          }
-          ownTermSet = clonedOwn;
-        }
+      if (
+        nameApplied.addedTerms.length > 0 ||
+        paramApplied.addedTerms.length > 0 ||
+        serverApplied.addedTerms.length > 0 ||
+        descApplied.addedTerms.length > 0
+      ) {
+        fields = {
+          nameAndToolTags: nameApplied.field,
+          description: descApplied.field,
+          serverAndInheritedTags: serverApplied.field,
+          parameters: paramApplied.field,
+        };
       }
     }
 
@@ -1761,22 +1349,12 @@ export function scoreLexicalDocuments(
       visibleNameCounts.set(normVisibleName, (visibleNameCounts.get(normVisibleName) ?? 0) + 1);
     }
 
-    preparedDocs[docIdx] = {
-      doc,
-      normVisibleName,
-      nameAndToolTagsLower: cached.nameAndToolTagsLower,
-      boundedToolTags: cached.boundedToolTags,
-      ownTextLower: cached.ownTextLower,
-      ownTermSet,
-      fields,
-      flatField,
-    };
+    preparedDocs[docIdx] = { doc, normVisibleName, fields };
   }
 
   const docCount = preparedDocs.length;
   const queryCount = queryTerms.length;
   const scores = new Float64Array(docCount);
-  const matchedTermsByDoc: (Set<string> | undefined)[] = new Array(docCount);
 
   const scoreField = (
     weight: number,
@@ -1853,12 +1431,6 @@ export function scoreLexicalDocuments(
         const termScore = denom > 0 ? (idfs[q] * tf * k1Plus1) / denom : 0;
         if (Number.isFinite(termScore) && termScore > 0) {
           fieldScore += termScore;
-          let matchedSet = matchedTermsByDoc[idx];
-          if (!matchedSet) {
-            matchedSet = new Set<string>();
-            matchedTermsByDoc[idx] = matchedSet;
-          }
-          matchedSet.add(term);
         }
       }
 
@@ -1871,58 +1443,18 @@ export function scoreLexicalDocuments(
     return true;
   };
 
-  if (mode === 'flat') {
-    if (!scoreField(1, (entry) => entry.flatField)) {
-      return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
-    }
-  } else {
-    const weights = {
-      nameAndToolTags: options?.fieldWeights?.nameAndToolTags ?? DEFAULT_FIELD_WEIGHTS.nameAndToolTags,
-      description: options?.fieldWeights?.description ?? DEFAULT_FIELD_WEIGHTS.description,
-      serverAndInheritedTags:
-        options?.fieldWeights?.serverAndInheritedTags ?? DEFAULT_FIELD_WEIGHTS.serverAndInheritedTags,
-      parameters: options?.fieldWeights?.parameters ?? DEFAULT_FIELD_WEIGHTS.parameters,
-    };
-
-    const ok =
-      scoreField(weights.nameAndToolTags, (entry) => entry.fields?.nameAndToolTags) &&
-      scoreField(weights.description, (entry) => entry.fields?.description) &&
-      scoreField(weights.serverAndInheritedTags, (entry) => entry.fields?.serverAndInheritedTags) &&
-      scoreField(weights.parameters, (entry) => entry.fields?.parameters);
-
-    if (!ok) {
-      return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
-    }
+  const weights = DEFAULT_FIELD_WEIGHTS;
+  if (
+    !scoreField(weights.nameAndToolTags, (entry) => entry.fields.nameAndToolTags) ||
+    !scoreField(weights.description, (entry) => entry.fields.description) ||
+    !scoreField(weights.serverAndInheritedTags, (entry) => entry.fields.serverAndInheritedTags) ||
+    !scoreField(weights.parameters, (entry) => entry.fields.parameters)
+  ) {
+    return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
   }
-
-  // Compute document frequency of query terms over tool-own fields lazily on first need.
-  let ownStatsComputed = false;
-  let ownDocCount = 0;
-  let ownDfByQueryIdx: Int32Array | undefined;
-  const ensureOwnStats = (): void => {
-    if (ownStatsComputed) {
-      return;
-    }
-    ownStatsComputed = true;
-    ownDfByQueryIdx = new Int32Array(queryCount);
-    for (let idx = 0; idx < docCount; idx++) {
-      const ownTermSet = preparedDocs[idx].ownTermSet;
-      if (ownTermSet.size === 0) {
-        continue;
-      }
-      ownDocCount++;
-      for (let q = 0; q < queryCount; q++) {
-        if (ownTermSet.has(queryTerms[q])) {
-          ownDfByQueryIdx[q]++;
-        }
-      }
-    }
-  };
 
   const normQuery = normalizeComparable(normalizedQuery);
   const hasFullVisibleNameMatch = visibleNameCounts.has(normQuery);
-  const queryCjkTrigrams =
-    evaluateLexicalOnly && enablePhrases ? extractSubstantiveCjkTrigrams(normQuery) : [];
   const hits: LexicalSearchHit[] = [];
 
   for (let idx = 0; idx < docCount; idx++) {
@@ -1943,73 +1475,10 @@ export function scoreLexicalDocuments(
           !GENERIC_TERMS.has(entry.normVisibleName) &&
           containsIdentifierBounded(normQuery, entry.normVisibleName)));
 
-    let distinctivePhraseMatch = false;
-    if (evaluateLexicalOnly) {
-      if (enablePhrases) {
-        if (queryCjkTrigrams.length > 0) {
-          workUnits += queryCjkTrigrams.length;
-          if (workUnits > maxTotalWorkUnits) {
-            return { hits: [], skipped: true, skipReason: 'budget_exceeded', elapsedMs: elapsed() };
-          }
-          for (const trigram of queryCjkTrigrams) {
-            if (entry.ownTextLower.includes(trigram)) {
-              distinctivePhraseMatch = true;
-              break;
-            }
-          }
-        }
-        if (!distinctivePhraseMatch) {
-          distinctivePhraseMatch = hasDistinctiveToolTagMatch(
-            normQuery,
-            entry.boundedToolTags,
-            entry.nameAndToolTagsLower,
-          );
-        }
-      }
-
-      if (!distinctivePhraseMatch) {
-        ensureOwnStats();
-        for (let q = 0; q < queryCount; q++) {
-          const term = queryTerms[q];
-          if (!entry.ownTermSet.has(term)) {
-            continue;
-          }
-          if (
-            HAN_CHAR_RE.test(term) ||
-            BM25_STOP_TERMS.has(term) ||
-            GENERIC_TERMS.has(term) ||
-            PURE_DIGITS_RE.test(term) ||
-            isAllGenericCompoundIdentifier(term) ||
-            (/[^a-z0-9]/i.test(term) && !hasSubstantivePhraseToken(term))
-          ) {
-            continue;
-          }
-          // Duplicated bare tool names must not self-qualify as distinctive phrases.
-          if (visibleNameCount > 1 && term === entry.normVisibleName) {
-            continue;
-          }
-          const isCompound = /[_-]|[^a-z0-9]/i.test(term);
-          if (!isCompound && term.length < 3) {
-            continue;
-          }
-          const df = ownDfByQueryIdx![q];
-          if (ownDocCount >= 2 && df >= ownDocCount) {
-            continue;
-          }
-          distinctivePhraseMatch = true;
-          break;
-        }
-      }
-    }
-
-    const matchedSet = matchedTermsByDoc[idx];
-    const matchedTerms = matchedSet ? queryTerms.filter((term) => matchedSet.has(term)) : [];
     hits.push({
       id: entry.doc.id,
       lexicalScore,
       exactVisibleNameMatch,
-      distinctivePhraseMatch,
-      matchedTerms,
     });
   }
 
@@ -2023,153 +1492,33 @@ export function scoreLexicalDocuments(
   return {
     hits,
     skipped: false,
-    elapsedMs: elapsed(),
   };
 }
 
-export function fuseHybridCandidates(params: {
+// The vector window is already unique and ordered. Resolve BM25 ties in that same order.
+export function fuseHybridCandidates({
+  vectorIds,
+  lexicalHits,
+}: {
   vectorIds: readonly string[];
   lexicalHits: readonly LexicalSearchHit[];
-  mode: 'rerank' | 'union';
-  allowLexicalOnly?: boolean;
-  rrfK?: number;
-  minLexicalOnlyScore?: number;
-  boostExactVisibleName?: boolean;
-}): FusedCandidate[] {
-  const rrfK =
-    params.rrfK !== undefined && Number.isFinite(params.rrfK) && params.rrfK > 0
-      ? params.rrfK
-      : DEFAULT_RRF_K;
-  const minLexicalOnlyScore =
-    params.minLexicalOnlyScore !== undefined && Number.isFinite(params.minLexicalOnlyScore)
-      ? params.minLexicalOnlyScore
-      : DEFAULT_MIN_LEXICAL_ONLY_SCORE;
-  const allowLexicalOnly = params.mode === 'union' && params.allowLexicalOnly === true;
-  const boostExactVisibleName = params.boostExactVisibleName !== false;
-
-  // Deduplicate vector candidates keeping highest-ranked (first) occurrence.
-  const vectorRankById = new Map<string, number>();
-  for (const id of params.vectorIds) {
-    if (typeof id !== 'string' || id.length === 0 || vectorRankById.has(id)) {
-      continue;
-    }
-    vectorRankById.set(id, vectorRankById.size + 1);
-  }
-
-  // Deduplicate lexical hits preserving caller-provided priority order (first valid occurrence),
-  // then filter according to mode BEFORE assigning contiguous 1-based lexical ranks.
-  const seenLexicalIds = new Set<string>();
-  const admittedHits: LexicalSearchHit[] = [];
-
-  for (const hit of params.lexicalHits) {
-    if (
-      !hit ||
-      typeof hit.id !== 'string' ||
-      hit.id.length === 0 ||
-      seenLexicalIds.has(hit.id) ||
-      !Number.isFinite(hit.lexicalScore) ||
-      hit.lexicalScore <= 0
-    ) {
-      continue;
-    }
-    seenLexicalIds.add(hit.id);
-
-    const inVector = vectorRankById.has(hit.id);
-    if (params.mode === 'rerank') {
-      if (!inVector) {
-        continue;
-      }
-    } else if (!inVector) {
-      if (!allowLexicalOnly) {
-        continue;
-      }
-      const eligible =
-        hit.exactVisibleNameMatch ||
-        (hit.distinctivePhraseMatch && hit.lexicalScore >= minLexicalOnlyScore);
-      if (!eligible) {
-        continue;
-      }
-    }
-
-    admittedHits.push(hit);
-  }
-
-  if (params.mode === 'rerank') {
-    admittedHits.sort((a, b) => {
-      if (b.lexicalScore !== a.lexicalScore) {
-        return b.lexicalScore - a.lexicalScore;
-      }
-      return vectorRankById.get(a.id)! - vectorRankById.get(b.id)!;
-    });
-  }
-
-  const lexicalRankById = new Map<string, number>();
-  const exactNameIds = new Set<string>();
-  for (const hit of admittedHits) {
-    lexicalRankById.set(hit.id, lexicalRankById.size + 1);
-    if (hit.exactVisibleNameMatch === true && (params.mode === 'rerank' || allowLexicalOnly)) {
-      exactNameIds.add(hit.id);
-    }
-  }
-
-  const allIds = new Set<string>([...vectorRankById.keys(), ...lexicalRankById.keys()]);
-  const fused: FusedCandidate[] = [];
-
-  for (const id of allIds) {
-    const vectorRank = vectorRankById.get(id);
-    const lexicalRank = lexicalRankById.get(id);
-    const vectorContrib = vectorRank !== undefined ? 1 / (rrfK + vectorRank) : 0;
-    const lexicalContrib = lexicalRank !== undefined ? 1 / (rrfK + lexicalRank) : 0;
-    const rrfScore = vectorContrib + lexicalContrib;
-
-    if (!Number.isFinite(rrfScore) || rrfScore <= 0) {
-      continue;
-    }
-
-    const matchSource: FusedCandidate['matchSource'] =
-      vectorRank !== undefined && lexicalRank !== undefined
-        ? 'hybrid'
-        : vectorRank !== undefined
-          ? 'vector'
-          : 'lexical';
-
-    const candidate: FusedCandidate = {
-      id,
-      rrfScore,
-      matchSource,
-    };
-    if (vectorRank !== undefined) {
-      candidate.vectorRank = vectorRank;
-    }
-    if (lexicalRank !== undefined) {
-      candidate.lexicalRank = lexicalRank;
-    }
-    fused.push(candidate);
-  }
-
-  fused.sort((a, b) => {
-    if (boostExactVisibleName) {
-      const aExact = exactNameIds.has(a.id) ? 1 : 0;
-      const bExact = exactNameIds.has(b.id) ? 1 : 0;
-      if (bExact !== aExact) {
-        return bExact - aExact;
-      }
-    }
-    if (b.rrfScore !== a.rrfScore) {
-      return b.rrfScore - a.rrfScore;
-    }
-    const aVec = a.vectorRank ?? Number.POSITIVE_INFINITY;
-    const bVec = b.vectorRank ?? Number.POSITIVE_INFINITY;
-    if (aVec !== bVec) {
-      return aVec - bVec;
-    }
-    const aLex = a.lexicalRank ?? Number.POSITIVE_INFINITY;
-    const bLex = b.lexicalRank ?? Number.POSITIVE_INFINITY;
-    if (aLex !== bLex) {
-      return aLex - bLex;
-    }
-    return compareStringsAsc(a.id, b.id);
+}) {
+  const vectorRanks = new Map(vectorIds.map((id, i) => [id, i + 1]));
+  const overlap = lexicalHits
+    .filter((hit) => vectorRanks.has(hit.id))
+    .sort(
+      (a, b) => b.lexicalScore - a.lexicalScore || vectorRanks.get(a.id)! - vectorRanks.get(b.id)!,
+    );
+  const lexicalRanks = new Map(overlap.map((hit, i) => [hit.id, i + 1]));
+  const exact = new Set(overlap.filter((hit) => hit.exactVisibleNameMatch).map((hit) => hit.id));
+  const fused = vectorIds.map((id, i) => {
+    const lexicalRank = lexicalRanks.get(id);
+    const rrfScore =
+      1 / (DEFAULT_RRF_K + i + 1) + (lexicalRank ? 1 / (DEFAULT_RRF_K + lexicalRank) : 0);
+    return { id, rrfScore };
   });
-
-  return fused;
+  // Stable sort retains vector order for equal fusion scores.
+  return fused.sort(
+    (a, b) => Number(exact.has(b.id)) - Number(exact.has(a.id)) || b.rrfScore - a.rrfScore,
+  );
 }

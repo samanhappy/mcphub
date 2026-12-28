@@ -143,5 +143,36 @@ export const presentServerInfoForPrincipal = <T extends object>(
     entry.error = presentSafeRuntimeError(entry.error);
   }
 
+  if (entry.routeStatus && typeof entry.routeStatus === 'object') {
+    const routeStatus = entry.routeStatus as {
+      status?: string;
+      primarySynonym?: string;
+      requireIdentical?: boolean;
+      defaultRoute?: string;
+      checkedAt?: string;
+      members?: Array<{
+        synonym: string;
+        isPrimary: boolean;
+        status: string;
+        checkedAt: string;
+      }>;
+    };
+    entry.routeStatus = {
+      status: routeStatus.status,
+      primarySynonym: routeStatus.primarySynonym,
+      requireIdentical: routeStatus.requireIdentical,
+      defaultRoute: routeStatus.defaultRoute,
+      checkedAt: routeStatus.checkedAt,
+      members: Array.isArray(routeStatus.members)
+        ? routeStatus.members.map((member) => ({
+            synonym: member.synonym,
+            isPrimary: member.isPrimary,
+            status: member.status,
+            checkedAt: member.checkedAt,
+          }))
+        : [],
+    };
+  }
+
   return entry as T;
 };

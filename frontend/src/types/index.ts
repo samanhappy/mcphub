@@ -43,6 +43,8 @@ export interface MarketServerTool {
   inputSchema: Record<string, any>;
 }
 
+export type MarketServerCapability = 'apps' | 'skills' | 'events';
+
 export interface MarketServer {
   name: string;
   display_name: string;
@@ -53,6 +55,7 @@ export interface MarketServer {
   license: string;
   categories: string[];
   tags: string[];
+  capabilities?: MarketServerCapability[];
   examples: MarketServerExample[];
   installations: {
     [key: string]: MarketServerInstallation;
@@ -223,11 +226,40 @@ export interface MyCredentialBinding {
   updatedAt: string | null;
 }
 
+export interface ServerRouteConfig {
+  primary: string;
+  requireIdentical?: boolean;
+  defaultRoute?: string;
+  members: Record<string, string>;
+}
+
+export type RouteMemberCheckStatus = 'ok' | 'error' | 'unavailable';
+
+export interface RouteMemberStatus {
+  synonym: string;
+  serverName?: string;
+  isPrimary: boolean;
+  status: RouteMemberCheckStatus;
+  reason?: string;
+  checkedAt: string;
+}
+
+export interface RouteValidationStatus {
+  status: 'ok' | 'error';
+  primary?: string;
+  primarySynonym?: string;
+  requireIdentical: boolean;
+  defaultRoute?: string;
+  reason?: string;
+  checkedAt: string;
+  members: RouteMemberStatus[];
+}
+
 // Server config types
 export interface ServerConfig {
   id?: string;
   credentialTemplate?: CredentialSlot[];
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql';
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route';
   description?: string;
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -349,6 +381,7 @@ export interface ServerConfig {
     security?: OpenAPISecurityConfig;
     passthroughHeaders?: string[];
   };
+  route?: ServerRouteConfig;
 }
 
 // One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
@@ -398,6 +431,8 @@ export interface Server {
   protocolVersion?: string;
   requestScoped?: boolean;
   version?: string;
+  serverInfoName?: string;
+  routeStatus?: RouteValidationStatus;
   owner?: string;
   visibility?: 'private' | 'group' | 'public';
   status: ServerStatus;
@@ -406,6 +441,9 @@ export interface Server {
   tools?: Tool[];
   prompts?: Prompt[];
   resources?: Resource[];
+  capabilitySummary?: { skills?: boolean; events?: boolean; apps?: boolean };
+  upstreamSkills?: { uri: string; name: string; description?: string }[];
+  upstreamEvents?: { name: string; description?: string; delivery: string[] }[];
   config?: ServerConfig;
   enabled?: boolean;
   // Resolved npx/uvx package version + registry update hint for stdio servers
@@ -474,7 +512,7 @@ export interface ServerFormData {
   command: string;
   arguments: string;
   args?: string[]; // Added explicit args field
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Added type field with openapi support
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route'; // Added type field with openapi/graphql/route support
   env: EnvVar[];
   headers: EnvVar[];
   passthroughHeaders?: string;
@@ -604,6 +642,16 @@ export interface ServerFormData {
     openIdConnectUrl?: string;
     openIdConnectToken?: string;
     passthroughHeaders?: string; // Comma-separated list of header names
+  };
+  // Route-context specific fields (#1961)
+  route?: {
+    primary: string;
+    requireIdentical: boolean;
+    defaultRoute: string;
+    members: Array<{
+      synonym: string;
+      serverName: string;
+    }>;
   };
 }
 
@@ -1012,6 +1060,7 @@ export interface TemplateServerConfig {
     security?: OpenAPISecurityConfig;
     passthroughHeaders?: string[];
   };
+  route?: ServerRouteConfig;
 }
 
 export interface TemplateGroup {
@@ -1035,6 +1084,7 @@ export interface TemplateImportDetail {
   name: string;
   action: 'created' | 'skipped' | 'failed';
   message?: string;
+  missingEnvVars?: string[];
 }
 
 // Context Footprint cost DTOs

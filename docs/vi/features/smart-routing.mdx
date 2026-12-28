@@ -557,6 +557,14 @@ Progressive Disclosure là tính năng tối ưu giúp giảm lượng token khi
     - **Embedding tăng dần mà không cần kết nối lại**: Tag máy chủ được đưa vào dòng embedding của máy chủ và tag riêng của công cụ được đưa vào văn bản embedding của công cụ đó (cập nhật `partial` một công cụ), mà không cần kết nối lại các máy chủ upstream hay embedding lại các công cụ không bị ảnh hưởng.
   </Accordion>
 
+  <Accordion title="Tìm kiếm kết hợp">
+    Bật **Tìm kiếm kết hợp** trong phần cài đặt Định tuyến thông minh hoặc đặt `smartRouting.hybridSearchEnabled` thành `true` trong `systemConfig`. Giá trị mặc định là `false`. Biến môi trường `SMART_ROUTING_HYBRID_SEARCH_ENABLED` ghi đè giá trị đã lưu.
+
+    Với truy vấn như tên công cụ chính xác hoặc mã sản phẩm, MCPHub dùng BM25 để tính điểm khớp từ khóa trên danh mục công cụ mà người gọi được phép xem. Sau đó, hệ thống dùng phương pháp kết hợp thứ hạng nghịch đảo (RRF) để xếp hạng lại các ứng viên vector vượt ngưỡng tương đồng. Nếu chỉ một công cụ có tên hiển thị đầy đủ khớp với truy vấn, công cụ đó được ưu tiên trước các ứng viên RRF thông thường. Khi yêu cầu 10 kết quả, mỗi nhánh tìm kiếm vector xét tối đa 30 ứng viên. Nếu quá trình khớp từ khóa gặp lỗi hoặc không khớp với ứng viên nào, MCPHub khôi phục tập ứng viên vector và thứ tự ban đầu.
+
+    Việc xếp hạng lại diễn ra ngay trong tiến trình và không gọi thêm mô hình ngôn ngữ lớn hay mô hình embedding. Định dạng phản hồi của `search_tools` và `tools.search` trong Code Mode vẫn giữ nguyên. Trường `score` vẫn biểu thị độ tương đồng cosine giữa truy vấn và công cụ. Để trở lại chế độ chỉ tìm kiếm bằng vector, hãy tắt tùy chọn này hoặc đặt biến môi trường ghi đè thành `false`. Không cần tạo lại embedding cho các công cụ.
+  </Accordion>
+
   <Accordion title="Kết quả tìm kiếm: điểm số, ngưỡng và ngân sách schema">
     Mỗi kết quả của `search_tools` đều có `score`: độ tương đồng cosine giữa truy vấn và
     công cụ (0-1, hai chữ số thập phân), chính là giá trị được so với ngưỡng. Kết quả được

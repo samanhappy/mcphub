@@ -27,6 +27,18 @@ DB_SYNCHRONIZE=false MCPHUB_REPLICA_MODE=true MCPHUB_NODE_ID=a pnpm start
 
 Các replica phục vụ không tạo extension, không đồng bộ bảng và không dựng lại vector index khi khởi động. Thiếu schema, cơ sở dữ liệu chưa được seed, thiếu secret cố định, hoặc có `MCPHUB_SETTINGS_SYNC` trên node phục vụ đều là lỗi khởi động. Hãy giữ nhất quán các binary, biến môi trường và tệp cục bộ khi dùng máy chủ stdio; trạng thái tiến trình con và hệ thống tệp cục bộ của chúng không được chia sẻ.
 
+## Hash thông tin xác thực OAuth sau khi nâng cấp
+
+Theo mặc định, MCPHub giữ client secret và token do OAuth server tích hợp cấp ở định dạng văn bản thuần mà v1.4.2 trở về trước sử dụng. MCPHub đọc được cả hai định dạng, nên bạn có thể nâng cấp hoặc quay lại phiên bản cũ trên từng replica mà không cần chuyển đổi dữ liệu. Một bản phát hành sau sẽ lưu hash theo mặc định.
+
+Để chỉ lưu hash SHA-256 ngay bây giờ, trên các replica hoặc một instance đơn lẻ:
+
+1. Với PostgreSQL, chuẩn bị schema bằng `pnpm db:setup`, hoặc áp dụng `docs/migrations/0022-oauth-credential-hash.sql` và `docs/migrations/0024-oauth-token-replay-revocation.sql` nếu bạn tự quản lý schema. Một instance đơn lẻ có bật đồng bộ schema sẽ thực hiện bước này khi khởi động.
+2. Nâng cấp mọi instance và xác nhận không còn instance nào chạy v1.4.2 trở về trước.
+3. Sao lưu `mcp_settings.json` hoặc cơ sở dữ liệu, sau đó đặt `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` trên mọi instance và khởi động lại. Các client và token hiện có vẫn hoạt động.
+
+Không thể hoàn tác việc chuyển đổi. v1.4.2 trở về trước coi client chỉ có hash của secret là client công khai, nên chấp nhận mọi secret cho client đó, và không tìm thấy các token đã hash. Để quay lại một trong các phiên bản đó sau bước 3, hãy khôi phục bản sao lưu, hoặc tạo lại mọi client secret ngay sau khi quay lại. Việc tắt thiết lập này chỉ ảnh hưởng đến dữ liệu ghi mới.
+
 ## Triển khai image Docker bằng Compose
 
 Repository có sẵn một ví dụ triển khai tại [`examples/replicas/`](https://github.com/samanhappy/mcphub/tree/main/examples/replicas): hai container MCPHub, một cơ sở dữ liệu PostgreSQL bền vững, một job thiết lập chạy một lần và Nginx. Ví dụ yêu cầu Docker Compose v2 có hỗ trợ `--wait` và dùng image chính thức `samanhappy/mcphub`. Ví dụ dùng `latest`; hãy ghim `MCPHUB_IMAGE` vào một phiên bản đã phát hành hoặc digest cho môi trường production.

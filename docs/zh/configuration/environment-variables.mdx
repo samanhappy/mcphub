@@ -20,9 +20,11 @@ MCPHub 使用环境变量进行配置。本指南涵盖了所有可用的变量�
 | `STARTUP_CONNECT_CONCURRENCY` | `0` | 启动时最多允许多少个上游服务器同时连接。`0`（或不设置）表示全部并行连接。当部署了大量 `stdio` 服务器时，设置上限可以避免它们争抢 CPU、网络和磁盘，进而耗尽 `INIT_TIMEOUT`。排队等待的时间不计入服务器自身的超时预算。 |
 | `MCPHUB_SERVER_LOG_LIMIT` | `100` | 除了共享的 1000 条日志缓冲区之外，为每个上游服务器额外保留的日志条数，供 `GET /api/logs?server=<名称>` 使用。日志量大的服务器不会把其他服务器的记录挤出去。所有服务器合计最多保留 20,000 条，超出时先从记录最多的服务器中移除最旧的日志。服务器被移除后，其记录也会一并清除。设为 `0` 时不保留每个服务器的记录，筛选改为在共享缓冲区中查找。 |
 | `BASE_PATH` | `''` | 应用程序的基本路径 |
+| `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS` | `false` | 内置 OAuth 服务器签发的客户端密钥和令牌只保存 SHA-256 哈希，并在启动时转换已有记录。请在[所有实例升级完成后](/zh/configuration/replicas#升级后启用-oauth-凭据哈希)设为 `true`。 |
 | `MCPHUB_REPLICA_MODE` | `false` | 显式启用[多副本模式](/zh/configuration/replicas)，要求 PostgreSQL、共享持久密钥和 `DB_SYNCHRONIZE=false`。 |
 | `MCPHUB_NODE_ID` | 主机名 | 多副本诊断、响应头、日志及指标中的节点标识。 |
 | `DB_SYNCHRONIZE` | `true` | 接入副本设为 `false`；独立运行 `pnpm db:setup` 时设为 `true`。 |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | 设为 `true` 且启用数据库配置同步时，在启动时同步声明的 `systemConfig.network.allowedCidrs`。参见[声明式上游 CIDR 允许列表](/zh/configuration/database-configuration#声明式上游-cidr-允许列表)。 |
 | `SMART_ROUTING_PATH` | `$smart` | 智能路由路径段，例如 `my_smart` 对应 `/mcp/my_smart`。允许 1–64 位英文字母、数字、连字符和下划线；修改后重启生效。旧 `$smart` 地址继续可用，服务器名、分组名及分组 ID 不得与配置值冲突。 |
 | `READONLY` | `false` | 设置为 `true` 以启用只读模式 |
 | `MCPHUB_SETTING_PATH` | | MCPHub 设置文件的路径 |

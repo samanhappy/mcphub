@@ -54,6 +54,13 @@ jest.mock('../../src/dao/index.js', () => ({
       );
       return true;
     },
+    revokeUserClientTokens: async (username: string, clientId: string) => {
+      const before = tokens.length;
+      tokens = tokens.filter(
+        (token) => token.username !== username || token.clientId !== clientId,
+      );
+      return before - tokens.length;
+    },
   }),
   getSystemConfigDao: () => ({
     get: async () => ({

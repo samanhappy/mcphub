@@ -77,6 +77,8 @@ JWTs, [passkeys](#passkeys) and MCPHub OAuth grants are bound to the user's curr
 
 Upgrading from credentials without a session version requires signing in again and reconnecting OAuth clients. Database deployments add a nullable `session_version` column to `oauth_tokens` through the normal startup schema synchronization. Restart every replica when upgrading.
 
+The built-in OAuth server reads client secrets and tokens stored in plaintext or as SHA-256 hashes. It writes plaintext by default, so you can upgrade from or roll back to v1.4.2 without converting data. To store only hashes, [enable hashing](/configuration/replicas#hash-oauth-credentials-after-an-upgrade) once you no longer need to roll back.
+
 `POST /api/auth/register` follows the opt-in self-registration policy above and always creates a non-admin user. Use the administrator user-management API to assign roles.
 
 The first admin account is created at startup by `initializeDefaultUser()`. If no users exist, MCPHub creates `admin` and uses `ADMIN_PASSWORD` if set. When running through `pnpm dev`, it uses `admin123`; other starts generate a random password and print it to the server logs.

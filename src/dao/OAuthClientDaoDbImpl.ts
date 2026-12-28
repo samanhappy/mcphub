@@ -1,6 +1,10 @@
 import { OAuthClientDao } from './OAuthClientDao.js';
 import { OAuthClientRepository } from '../db/repositories/OAuthClientRepository.js';
 import { IOAuthClient } from '../types/index.js';
+import {
+  isConfidentialOAuthClient,
+  oauthClientSecretMatches,
+} from '../utils/oauthCredentialHash.js';
 
 /**
  * Database-backed implementation of OAuthClientDao
@@ -35,6 +39,7 @@ export class OAuthClientDaoDbImpl implements OAuthClientDao {
     const client = await this.repository.create({
       clientId: entity.clientId,
       clientSecret: entity.clientSecret,
+      clientSecretHash: entity.clientSecretHash,
       name: entity.name,
       redirectUris: entity.redirectUris,
       grants: entity.grants,
@@ -43,12 +48,17 @@ export class OAuthClientDaoDbImpl implements OAuthClientDao {
       clientIdIssuedAt: entity.clientIdIssuedAt,
       metadata: entity.metadata,
     });
-    return this.mapToOAuthClient(client);
+    const mapped = this.mapToOAuthClient(client);
+    return {
+      ...mapped,
+      ...(entity.clientSecret ? { clientSecret: entity.clientSecret } : {}),
+    };
   }
 
   async update(clientId: string, entity: Partial<IOAuthClient>): Promise<IOAuthClient | null> {
     const client = await this.repository.update(clientId, {
       clientSecret: entity.clientSecret,
+      clientSecretHash: entity.clientSecretHash,
       name: entity.name,
       redirectUris: entity.redirectUris,
       grants: entity.grants,
@@ -79,17 +89,22 @@ export class OAuthClientDaoDbImpl implements OAuthClientDao {
     }
 
     // If client has no secret (public client), accept if no secret provided
-    if (!client.clientSecret) {
+    if (!isConfidentialOAuthClient(client)) {
       return !clientSecret;
     }
 
-    // If client has a secret, it must match
-    return client.clientSecret === clientSecret;
+    // If client has a secret, it must match in constant time
+    return Boolean(clientSecret && oauthClientSecretMatches(client, clientSecret));
+  }
+
+  async hashLegacySecrets(): Promise<number> {
+    return await this.repository.hashLegacySecrets();
   }
 
   private mapToOAuthClient(client: {
     clientId: string;
-    clientSecret?: string;
+    clientSecret?: string | null;
+    clientSecretHash?: string | null;
     name: string;
     redirectUris: string[];
     grants: string[];
@@ -100,7 +115,8 @@ export class OAuthClientDaoDbImpl implements OAuthClientDao {
   }): IOAuthClient {
     return {
       clientId: client.clientId,
-      clientSecret: client.clientSecret,
+      ...(client.clientSecret ? { clientSecret: client.clientSecret } : {}),
+      ...(client.clientSecretHash ? { clientSecretHash: client.clientSecretHash } : {}),
       name: client.name,
       redirectUris: client.redirectUris,
       grants: client.grants,

@@ -32,6 +32,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   updateToolFileStaging: routeHandler,
   updateServerStaging: routeHandler,
   reloadServer: routeHandler,
+  recheckRouteServerHandler: routeHandler,
   reinstallServerHandler: routeHandler,
   disconnectServerOAuth: routeHandler,
   authorizeServerOAuth: routeHandler,

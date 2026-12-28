@@ -1,0 +1,168 @@
+{
+  "name": "x402-global-intel-api",
+  "display_name": "Global SEC EDGAR, OpenFDA, ClinicalTrials & Email Intel (x402 MCP)",
+  "description": "Hosted Streamable HTTP MCP server wrapping official public compliance and verification sources: US SEC EDGAR filings, USASpending federal awards, OpenFDA drug enforcement, ClinicalTrials.gov v2 studies, and Cloudflare DoH email DNS/MX/SPF/DMARC verification ($0.01-$0.02 Base Mainnet USDC via x402 v2).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bergvictor/x402-global-intel-api"
+  },
+  "homepage": "https://x402-global-intel-api.levitinvlad.workers.dev/",
+  "author": {
+    "name": "bergvictor",
+    "url": "https://github.com/bergvictor"
+  },
+  "license": "MIT",
+  "categories": [
+    "Analytics",
+    "Finance",
+    "Web Services"
+  ],
+  "tags": [
+    "x402",
+    "mcp",
+    "base-usdc",
+    "sec-edgar",
+    "openfda",
+    "clinical-trials",
+    "usaspending",
+    "email-verification"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://x402-global-intel-api.levitinvlad.workers.dev/mcp",
+      "description": "Hosted Streamable HTTP MCP endpoint. initialize, tools/list, and service_info are free with no API key; paid data tools settle via x402 Base Mainnet USDC.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Verify an email address",
+      "description": "Check syntax, disposable status, and live MX, SPF, and DMARC records via Cloudflare DoH",
+      "prompt": "Verify the email address info@example.com using verify_email."
+    },
+    {
+      "title": "Search FDA drug recalls",
+      "description": "Query live OpenFDA enforcement actions",
+      "prompt": "Find recent Class I OpenFDA drug enforcement reports using search_fda_enforcement."
+    }
+  ],
+  "tools": [
+    {
+      "name": "service_info",
+      "description": "Free tool returning pricing, Base Mainnet USDC x402 payment details, and endpoint catalog.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "verify_email",
+      "description": "Verify email syntax, disposable/role status, mail provider, and live DNS MX/SPF/DMARC via Cloudflare DoH. Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "search_us_spending",
+      "description": "Search live US federal contract awards (USASpending.gov v2). Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string"
+          },
+          "agency": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "search_fda_enforcement",
+      "description": "Search US OpenFDA drug recall and enforcement reports. Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "search_clinical_trials",
+      "description": "Search ClinicalTrials.gov v2 clinical studies. Paid: $0.01 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "condition": {
+            "type": "string"
+          },
+          "intervention": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "get_sec_company",
+      "description": "Fetch US SEC EDGAR company profile and recent 10-K/10-Q/8-K/Form 4 filings by CIK. Paid: $0.02 Base USDC via x402.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "cik"
+        ],
+        "properties": {
+          "cik": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          }
+        }
+      }
+    }
+  ],
+  "is_official": false,
+  "is_archived": false
+}

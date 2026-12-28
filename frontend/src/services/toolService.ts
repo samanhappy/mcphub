@@ -26,6 +26,7 @@ export interface ToolCallResult {
 export const callTool = async (
   request: ToolCallRequest,
   server?: string,
+  routeKey?: string,
 ): Promise<ToolCallResult> => {
   try {
     // Construct the URL with optional server parameter
@@ -37,6 +38,7 @@ export const callTool = async (
     const response = await apiPost<any>(url, request.arguments, {
       headers: {
         Authorization: `Bearer ${localStorage.getItem('mcphub_token')}`, // Add bearer auth for MCP routing
+        ...(routeKey ? { 'X-MCP-Route': routeKey } : {}),
       },
     });
 
@@ -47,9 +49,16 @@ export const callTool = async (
       };
     }
 
+    const content = response?.content || [];
+
     return {
-      success: true,
-      content: response?.content || [],
+      // A tool reports its own failure as `isError` in a successful HTTP response.
+      success: response?.isError !== true,
+      // Like `mcphub call`, show the structured output when there are no content blocks.
+      content:
+        content.length === 0 && response?.structuredContent !== undefined
+          ? [{ type: 'text', text: JSON.stringify(response.structuredContent) }]
+          : content,
     };
   } catch (error) {
     console.error('Error calling tool', { toolName: request.toolName, server, error });

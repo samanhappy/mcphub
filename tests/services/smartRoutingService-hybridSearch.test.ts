@@ -1,5 +1,4 @@
 import type { ServerInfo, Tool } from '../../src/types/index.js';
-import type { StagedToolAnnotator } from '../../src/types/mcpRouting.js';
 import type { DetailedVectorToolSearchHit } from '../../src/services/vectorSearchService.js';
 
 const mockLegacy = jest.fn();
@@ -38,7 +37,7 @@ jest.mock('../../src/dao/index.js', () => ({
   getServerDao: () => ({ findAll: mockFindAll, findById: async () => null }),
   getGroupDao: () => ({ findByName: async () => ({ id: 'team' }) }),
 }));
-let mockSeparator = '::';
+const mockSeparator = '::';
 jest.mock('../../src/config/index.js', () => ({ getNameSeparator: () => mockSeparator }));
 
 import * as hybrid from '../../src/services/hybridSearch.js';
@@ -47,9 +46,7 @@ import { logger } from '../../src/utils/logger.js';
 import {
   handleDescribeToolRequest,
   handleSearchToolsRequest,
-  handleSearchToolsRequestInternal,
   initSmartRoutingService,
-  type HybridExperimentOptions,
   type SearchToolsOptions,
 } from '../../src/services/smartRoutingService.js';
 
@@ -81,19 +78,9 @@ const hit = (toolName: string, sqlRank = 0, similarity = 0.7, serverName = 'stoc
 });
 
 const ok = (...results: DetailedVectorToolSearchHit[]) => ({ status: 'ok', results });
-const union = { mode: 'union' } as const;
 const read = (result: { content: { text: string }[] }) => JSON.parse(result.content[0].text);
 const search = async (query: string, limit = 10, options?: SearchToolsOptions) =>
   read(await handleSearchToolsRequest(query, limit, 'session', '$smart/team', options));
-const experiment = async (
-  query: string,
-  settings: HybridExperimentOptions = union,
-  limit = 10,
-  options?: SearchToolsOptions,
-  annotate?: StagedToolAnnotator,
-) => read(await handleSearchToolsRequestInternal(
-  query, limit, 'session', '$smart/team', options, annotate, settings,
-));
 
 describe('hybrid search in Smart Routing', () => {
   let stock: ServerInfo;
@@ -109,7 +96,6 @@ describe('hybrid search in Smart Routing', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockSeparator = '::';
     stock = runtime('stock', ['list', 'getBuildStatus', 'search_documents']);
     servers = [stock];
     mockSettings.mockResolvedValue({ hybridSearchEnabled: true });
@@ -132,16 +118,19 @@ describe('hybrid search in Smart Routing', () => {
 
   it('uses V0 by default and ignores experiment options smuggled into public input', async () => {
     mockSettings.mockResolvedValue({});
-    const options = { servers: ['stock'], hybridExperiment: union };
+    const options = { servers: ['stock'], hybridExperiment: { mode: 'union' } };
     const original = await search('stock::getBuildStatus', 10, options);
-    mockSettings.mockResolvedValue({ hybridSearchEnabled: true });
-    expect(await experiment('stock::getBuildStatus', { mode: 'v0' }, 10, options)).toEqual(original);
-    expect(mockLegacy).toHaveBeenCalledWith('stock::getBuildStatus', 10, 0.2, ['stock']);
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: false, similarityThreshold: 0.4 });
+    const withThreshold = await search('stock::getBuildStatus', 10, options);
+    expect(withThreshold.tools).toEqual(original.tools);
+    expect(mockLegacy).toHaveBeenNthCalledWith(1, 'stock::getBuildStatus', 10, 0.2, ['stock']);
+    expect(mockLegacy).toHaveBeenNthCalledWith(2, 'stock::getBuildStatus', 10, 0.4, ['stock']);
     expect(mockLegacy).toHaveBeenCalledTimes(2);
     expect(mockDetailed).not.toHaveBeenCalled();
     expect(score).not.toHaveBeenCalled();
     expect(fuse).not.toHaveBeenCalled();
     expect(Object.keys(original.tools[0]).sort()).toEqual(['description', 'inputSchema', 'name', 'score', 'serverName']);
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: true });
     expect((await search('stock::getBuildStatus', 10, options)).tools).toEqual([]);
   });
 
@@ -180,8 +169,6 @@ describe('hybrid search in Smart Routing', () => {
     expect(mockDetailed).toHaveBeenCalledWith('getBuildStatus', 30, 0.2, ['stock']);
     expect(result.tools[0]).toMatchObject({ name: 'stock::getBuildStatus', score: 0.46 });
     expect(JSON.stringify(result)).not.toMatch(/matchSource|sqlRank|rrfScore|toolSimilarity/);
-    expect(fuse).toHaveBeenCalledWith(expect.objectContaining({ mode: 'rerank', allowLexicalOnly: false }));
-    expect(score.mock.lastCall![2]).toEqual(expect.objectContaining({ evaluateLexicalOnly: false }));
     expect(metrics()).toMatchObject({
       event: 'smart_routing_hybrid_search', mode: 'rerank', vectorStatus: 'ok',
       vectorCount: 2, lexicalDocCount: 3, lexicalHitCount: 1, fusedCount: 2, elapsedMs: expect.any(Number),
@@ -189,7 +176,7 @@ describe('hybrid search in Smart Routing', () => {
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/getBuildStatus|stock|stored private text|inputSchema/);
   });
 
-  it('does not add a lexical-only exact name in A or rank duplicates and out-of-scope hits', async () => {
+  it('does not add a lexical-only exact name or rank duplicates and out-of-scope hits', async () => {
     mockDetailed.mockResolvedValue(ok(hit('list', 0, 0.9), hit('list', 1), hit('secret', 2, 0.65, 'other')));
     expect((await search('getBuildStatus')).tools).toHaveLength(1);
     const result = await search('list');
@@ -205,15 +192,63 @@ describe('hybrid search in Smart Routing', () => {
     expect(metrics()).toMatchObject({ lexicalDocCount: 0, fallbackReason: 'no_overlap' });
   });
 
-  it('runs V1 without lexical work and clamps experimental windows', async () => {
-    mockDetailed.mockResolvedValue(ok(hit('getBuildStatus', 1, 0.9), hit('list', 0)));
-    const result = await experiment('build', { mode: 'v1', candidateWindow: 200 }, 1);
-    expect(mockDetailed).toHaveBeenCalledWith('build', 100, 0.2, ['stock']);
-    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(['stock::getBuildStatus']);
-    await experiment('build', { mode: 'v1', candidateWindow: 1 }, 10);
-    expect(mockDetailed).toHaveBeenLastCalledWith('build', 10, 0.2, ['stock']);
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
+  it('drops stale index rows on loaded servers in hybrid mode while keeping idle stored hits (#2016)', async () => {
+    mockDetailed.mockResolvedValue(ok(
+      hit('removed_tool', 0, 0.95),
+      hit('list', 1, 0.6),
+    ));
+    const result = await search('list');
+    expect(fuse).toHaveBeenCalledWith(expect.objectContaining({ vectorIds: ['stock:stock::list'] }));
+    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(['stock::list']);
+
+    // Even when every loaded tool on a server is filtered out, stale rows must stay dropped.
+    stock.config = { tools: { list: { enabled: false }, getBuildStatus: { enabled: false }, search_documents: { enabled: false } } };
+    mockDetailed.mockResolvedValue(ok(hit('removed_tool', 0, 0.95)));
+    expect((await search('removed_tool')).tools).toEqual([]);
+
+    // Fallback path must also drop stale index rows for loaded servers.
+    stock.config = {};
+    mockDetailed.mockResolvedValue({ status: 'degraded', results: [hit('removed_tool', 0, 0.5), hit('list', 1, 0.5)] });
+    const degraded = await search('list', 2);
+    expect(degraded.tools.map((tool: Tool) => tool.name)).toEqual(['stock::list']);
+    expect(metrics()).toMatchObject({ fallbackReason: 'vector_degraded' });
+  });
+
+  it('excludes route servers denied by resolveRoutes from vector scope and lexical catalog (#2030)', async () => {
+    const allowedRoute: ServerInfo = {
+      ...runtime('route-ok', ['fetch_order']),
+      config: { type: 'route', route: { primary: 'stock', members: { a: 'stock' } } },
+    };
+    const deniedRoute: ServerInfo = {
+      ...runtime('route-denied', ['secret_admin']),
+      config: { type: 'route', route: { primary: 'private', members: { a: 'private' } } },
+    };
+    servers = [allowedRoute, deniedRoute];
+    mockGroups.mockResolvedValue([{ name: 'route-ok' }, { name: 'route-denied' }]);
+    const resolveRoutes = jest.fn(async (infos: ServerInfo[]) =>
+      infos.filter((info) => info.name !== 'route-denied'),
+    );
+    initSmartRoutingService(
+      () => servers,
+      async (_server, tools) => tools,
+      async (_group, _server, tools) => tools,
+      resolveRoutes,
+    );
+    mockDetailed.mockResolvedValue(ok(
+      hit('fetch_order', 0, 0.7, 'route-ok'),
+      hit('secret_admin', 1, 0.99, 'route-denied'),
+    ));
+    const result = await search('secret_admin');
+    expect(resolveRoutes).toHaveBeenCalled();
+    expect(mockDetailed).toHaveBeenCalledWith('secret_admin', 30, 0.2, ['route-ok']);
+    expect(docs().map((doc) => doc.id)).toEqual(['route-ok:route-ok::fetch_order']);
+    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(['route-ok::fetch_order']);
+  });
+
+  it('caps the expanded window and never admits an exact name without vector evidence', async () => {
+    const result = await search('stock::getBuildStatus', 55);
+    expect(result.tools).toEqual([]);
+    expect(mockDetailed).toHaveBeenCalledWith('stock::getBuildStatus', 100, 0.2, ['stock']);
   });
 
   describe.each([
@@ -226,15 +261,16 @@ describe('hybrid search in Smart Routing', () => {
     });
 
     it('indexes only the effective description', async () => {
-      const result = await experiment('obsoleteword', { mode: 'l1' });
-      expect(result.tools.map((tool: Tool) => tool.name)).toEqual(expected ? ['stock::list'] : []);
+      mockDetailed.mockResolvedValue(ok(hit('list')));
+      await search('obsoleteword');
+      expect(lexicalHits()).toHaveLength(expected ? 1 : 0);
       expect(docs()[0].description).toBe(expected);
     });
 
     it.each([false, true])('applies to search with progressiveDisclosure=%s', async (progressiveDisclosure) => {
-      mockSettings.mockResolvedValue({ progressiveDisclosure });
+      mockSettings.mockResolvedValue({ hybridSearchEnabled: true, progressiveDisclosure });
       mockDetailed.mockResolvedValue(ok(hit('list')));
-      const result = await experiment('list', { mode: 'v1' });
+      const result = await search('list');
       expect(result.tools[0].description).toBe(expected);
     });
 
@@ -242,220 +278,6 @@ describe('hybrid search in Smart Routing', () => {
       const result = read(await handleDescribeToolRequest('stock::list', 'session', '$smart/team'));
       expect(result.tool.description).toBe(expected);
     });
-  });
-
-  it.each([
-    { mode: 'e1_wk', window: 2 },
-    { mode: 'e1_zf', window: 6 },
-  ] as const)('$mode promotes admitted names without scoring or fusing', async ({ mode, window }) => {
-    const query = 'stock::getBuildStatus';
-    mockDetailed.mockResolvedValue(ok(hit('list'), hit('getBuildStatus', 1, 0.42)));
-    const result = await experiment(query, { mode }, 2);
-    expect(mockDetailed).toHaveBeenCalledWith(query, window, 0.2, ['stock']);
-    expect(result.tools.map((tool: Tool) => tool.name)).toEqual([query, 'stock::list']);
-    expect(result.tools[0].score).toBe(0.42);
-    for (const tool of result.tools) expect(tool).not.toHaveProperty('matchSource');
-    expect((await experiment('stock::search_documents', { mode }, 2)).tools).toEqual(result.tools.slice().reverse());
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it('e1_wk cannot promote outside SQL top K unless the window is explicitly expanded', async () => {
-    const rows = [hit('list'), hit('getBuildStatus', 1, 0.42)];
-    mockDetailed.mockImplementation((_query, limit) => ok(...rows.slice(0, limit)));
-    const query = 'stock::getBuildStatus';
-    expect((await experiment(query, { mode: 'e1_wk' }, 1)).tools[0].name).toBe('stock::list');
-    expect((await experiment(query, { mode: 'e1_wk', candidateWindow: 2 }, 1)).tools[0].name).toBe(query);
-    mockDetailed.mockResolvedValue(ok());
-    expect((await experiment(query, { mode: 'e1_wk' })).tools).toEqual([]);
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it.each([ok(), ok(hit('secret', 0, 0.7, 'other'))])(
-    'e1_zf with W=K recalls lexical hits only after zero in-scope hits (%#)', async (branch) => {
-      mockDetailed.mockResolvedValue(branch);
-      const query = 'stock::getBuildStatus';
-      const result = await experiment(query, {
-        mode: 'e1_zf', candidateWindow: 2, rrfK: 12, minLexicalOnlyScore: 0,
-      }, 2);
-      expect(mockDetailed).toHaveBeenCalledWith(query, 2, 0.2, ['stock']);
-      expect(score).toHaveBeenCalledTimes(1);
-      expect(fuse).toHaveBeenCalledWith({
-        vectorIds: [], lexicalHits: lexicalHits(), mode: 'union', boostExactVisibleName: true,
-        allowLexicalOnly: true, rrfK: 12, minLexicalOnlyScore: 0,
-      });
-      expect(result.tools).toHaveLength(1);
-      expect(result.tools[0]).toMatchObject({ name: query, matchSource: 'lexical' });
-      expect(result.tools[0]).not.toHaveProperty('score');
-    },
-  );
-
-  it.each([0, 0.9])('e1_zf skips scoring at explicit threshold %s on zero hits', async (similarityThreshold) => {
-    mockSettings.mockResolvedValue({ similarityThreshold });
-    expect((await experiment('stock::getBuildStatus', { mode: 'e1_zf' })).tools).toEqual([]);
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it('e1_zf skips fusion when lexical scoring is skipped', async () => {
-    expect((await experiment('   ', { mode: 'e1_zf' })).tools).toEqual([]);
-    expect(score).toHaveBeenCalledTimes(1);
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it('e1_zf limits zero-hit recall to enabled, model-visible, group and filter matches', async () => {
-    stock.tools[0].enabled = false;
-    stock.tools[1]._meta = { ui: { visibility: ['app'] } };
-    stock.tools.push(...runtime('stock', ['excluded', 'untagged']).tools);
-    stock.config = { tools: Object.fromEntries(
-      ['list', 'getBuildStatus', 'search_documents', 'excluded'].map((name) => [name, { enabled: true, tags: ['ci'] }]),
-    ) };
-    servers.push(runtime('billing', ['search_documents']));
-    servers[1].config = { tags: ['ci'] };
-    mockGroups.mockResolvedValue([
-      { name: 'stock', tools: ['list', 'getBuildStatus', 'search_documents', 'untagged'] },
-      { name: 'billing' },
-    ]);
-    const result = await experiment('stock::search_documents', { mode: 'e1_zf' }, 10, {
-      servers: ['stock'], tags: ['ci'],
-    });
-    expect(docs().map((doc) => doc.id)).toEqual(['stock:stock::search_documents']);
-    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(['stock::search_documents']);
-  });
-
-  it('E1 skips the catalog when all vector hits are out of scope', async () => {
-    mockDetailed.mockResolvedValue(ok(hit('secret', 0, 0.7, 'other')));
-    expect((await experiment('getBuildStatus', { mode: 'e1' })).tools).toEqual([]);
-    expect(metrics()).toMatchObject({ lexicalDocCount: 0, fallbackReason: null });
-  });
-
-  it.each(['e1', 'e2'] as const)('%s matches only unique bare names with the default separator', async (mode) => {
-    mockSeparator = '-';
-    servers = [
-      runtime('inventory', ['getSkuBalance', 'search_documents']),
-      runtime('stock', ['list', 'search_documents']),
-    ];
-    mockGroups.mockResolvedValue([{ name: 'inventory' }, { name: 'stock' }]);
-    if (mode === 'e1') {
-      mockDetailed.mockResolvedValue(
-        ok(hit('list'), hit('getSkuBalance', 1, 0.6, 'inventory'), hit('search_documents', 2, 0.5)),
-      );
-    }
-    expect((await experiment('getSkuBalance', { mode }, 1)).tools[0].name).toBe('inventory-getSkuBalance');
-    const ambiguous = await experiment('search_documents', { mode }, 1);
-    expect(ambiguous.tools.map((tool: Tool) => tool.name)).toEqual(mode === 'e1' ? ['stock-list'] : []);
-  });
-
-  it.each(['list', 'v2', '画像'])('E2 rejects generic, partial or short bare name %s', async (query) => {
-    servers.push(runtime('billing', ['v2.export', '画像']));
-    mockGroups.mockResolvedValue([{ name: 'stock' }, { name: 'billing' }]);
-    expect((await experiment(query, { mode: 'e2' })).tools).toEqual([]);
-  });
-
-  it('E2 ignores a preserved generic name alone or in a sentence', async () => {
-    servers = [runtime('stock', ['search'])];
-    mockGroups.mockResolvedValue([{ name: 'stock', preserveToolNames: true }]);
-    for (const query of ['Search for a jazz radio station', 'search']) {
-      expect((await experiment(query, { mode: 'e2' })).tools).toEqual([]);
-    }
-  });
-
-  it('E1 promotes only admitted visible names in the expanded window without BM25 or RRF', async () => {
-    mockDetailed.mockResolvedValue(ok(hit('list'), hit('getBuildStatus', 2, 0.42)));
-    const result = await experiment('  ＳＴＯＣＫ::getbuildstatus  ', { mode: 'e1' }, 1);
-    expect(mockDetailed.mock.calls[0][1]).toBe(3);
-    expect(result.tools[0]).toMatchObject({ name: 'stock::getBuildStatus', score: 0.42 });
-    expect(result.tools[0]).not.toHaveProperty('matchSource');
-    expect((await experiment('stock::search_documents', { mode: 'e1' }, 1)).tools[0].name).toBe('stock::list');
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it('E2 recalls a unique visible name once and preserves vector provenance', async () => {
-    mockDetailed.mockResolvedValue(ok(hit('list')));
-    const result = await experiment('use stock::getBuildStatus please', { mode: 'e2' });
-    expect(result.tools).toHaveLength(2);
-    expect(result.tools[0]).toMatchObject({ name: 'stock::getBuildStatus', matchSource: 'lexical' });
-    expect(result.tools[0]).not.toHaveProperty('score');
-    expect(result.tools[1]).toMatchObject({ name: 'stock::list', matchSource: 'vector', score: 0.7 });
-    mockDetailed.mockResolvedValue(ok(hit('list'), hit('getBuildStatus', 1, 0.45)));
-    const admitted = await experiment('getBuildStatus', { mode: 'e2' });
-    expect(admitted.tools).toHaveLength(2);
-    expect(admitted.tools[0]).toMatchObject({ name: 'stock::getBuildStatus', matchSource: 'vector', score: 0.45 });
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it('E2 rejects ambiguous, internal and partial identifiers and short Han substrings', async () => {
-    servers.push(runtime('billing', ['search_documents']));
-    mockGroups.mockResolvedValue([{ name: 'stock' }, { name: 'billing' }]);
-    for (const query of [
-      'search_documents', 'stock:stock::getBuildStatus', 'use stock:stock::getBuildStatus',
-      'stock::getBuildStatus_v2', 'Build',
-    ]) {
-      expect((await experiment(query, { mode: 'e2' })).tools).toEqual([]);
-    }
-    servers = [runtime('stock', ['画像', '单店卡'])];
-    mockGroups.mockResolvedValue([{ name: 'stock', preserveToolNames: true }]);
-    expect((await experiment('客流画像', { mode: 'e2' })).tools).toEqual([]);
-    expect((await experiment('画像', { mode: 'e2' })).tools[0].name).toBe('画像');
-    expect((await experiment('查询单店卡余额', { mode: 'e2' })).tools[0].name).toBe('单店卡');
-  });
-
-  it.each(['e2', 'l1', 'e1_zf'] as const)('%s honors aliases, tag scope and the final policy check', async (mode) => {
-    stock.config = { tools: { getBuildStatus: { enabled: true, tags: ['ci'] } } };
-    mockGroups.mockResolvedValue([{ name: 'stock', alias: 'public' }]);
-    const options = { tags: ['ci'] };
-    const result = await experiment('public::getBuildStatus', { mode }, 10, options);
-    expect(result.tools).toHaveLength(1);
-    expect(result.tools[0]).toMatchObject({ name: 'public::getBuildStatus', serverName: 'public', matchSource: 'lexical' });
-    expect(result.tools[0]).not.toHaveProperty('score');
-    if (mode === 'e2') {
-      expect((await experiment('stock::getBuildStatus', { mode }, 10, options)).tools).toEqual([]);
-      expect((await experiment('public::list', { mode }, 10, options)).tools).toEqual([]);
-    }
-    const filterTools = jest.fn().mockImplementationOnce((_server, tools) => tools).mockReturnValue([]);
-    mockPolicy.mockResolvedValue({ active: true, authorize: () => ({ decision: 'allow' }), filterTools });
-    expect((await experiment('public::getBuildStatus', { mode }, 10, options)).tools).toEqual([]);
-    expect(filterTools).toHaveBeenCalledTimes(2);
-  });
-
-  it('L1 ranks by BM25 even with a threshold and never calls a vector path', async () => {
-    stock.tools[0].description = 'reconciliation';
-    mockSettings.mockResolvedValue({ similarityThreshold: 0.9 });
-    const result = await experiment('reconciliation', { mode: 'l1' });
-    expect(result.tools).toHaveLength(1);
-    expect(result.tools[0]).toMatchObject({ name: 'stock::list', matchSource: 'lexical' });
-    expect(result.tools[0]).not.toHaveProperty('score');
-    expect(mockDetailed).not.toHaveBeenCalled();
-    expect(mockLegacy).not.toHaveBeenCalled();
-    expect(score).toHaveBeenCalledTimes(1);
-    expect(score.mock.lastCall![2]).toMatchObject({ evaluateLexicalOnly: false });
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
-  it('H1 disables the exact boost while H2 and H3 reproduce rerank and union', async () => {
-    mockDetailed.mockResolvedValue(ok(hit('list'), hit('getBuildStatus', 1)));
-    const query = 'stock::getBuildStatus';
-    await experiment(query, { mode: 'h1' });
-    expect(fuse.mock.lastCall![0]).toMatchObject({ mode: 'rerank', boostExactVisibleName: false });
-    expect(await experiment(query, { mode: 'h2' })).toEqual(await search(query));
-    mockDetailed.mockResolvedValue(ok(hit('list')));
-    expect(await experiment(query, { mode: 'h3' })).toEqual(await experiment(query, union));
-    expect((await experiment(query, { mode: 'h2' })).tools).toHaveLength(1);
-  });
-
-  it.each(['e2', 'h3'] as const)('blocks %s independent recall on explicit zero or non-ok vectors', async (mode) => {
-    const query = 'stock::getBuildStatus';
-    expect((await experiment(query, { mode })).tools).toHaveLength(1);
-    mockSettings.mockResolvedValue({ similarityThreshold: 0 });
-    expect((await experiment(query, { mode })).tools).toEqual([]);
-    mockSettings.mockResolvedValue({});
-    for (const status of ['degraded', 'error']) {
-      mockDetailed.mockResolvedValue({ status, results: [] });
-      expect((await experiment(query, { mode })).tools).toEqual([]);
-    }
   });
 
   it('reuses config lookups and hidden schemas only within the current request', async () => {
@@ -473,15 +295,6 @@ describe('hybrid search in Smart Routing', () => {
     expect(mockFindAll).toHaveBeenCalledTimes(2);
   });
 
-  it('E2 retains vector provenance on degraded fallback and never adds an exact name', async () => {
-    mockDetailed.mockResolvedValue({ status: 'degraded', results: [hit('list', 0, 0.5)] });
-    const result = await experiment('stock::getBuildStatus', { mode: 'e2' });
-    expect(result.tools).toHaveLength(1);
-    expect(result.tools[0]).toMatchObject({ name: 'stock::list', score: 0.5, matchSource: 'vector' });
-    expect(score).not.toHaveBeenCalled();
-    expect(fuse).not.toHaveBeenCalled();
-  });
-
   it.each([
     ['empty_query', '   '],
     ['budget_exceeded', 'x'.repeat(2001)],
@@ -490,7 +303,7 @@ describe('hybrid search in Smart Routing', () => {
   ])('restores SQL top K without another search on %s', async (reason, query) => {
     mockDetailed.mockResolvedValue(ok(hit('getBuildStatus', 1, 0.9), hit('list', 0)));
     if (reason === 'lexical_error') score.mockImplementationOnce(() => { throw new Error('secret'); });
-    const result = reason === 'budget_exceeded' ? await experiment(query, union, 1) : await search(query, 1);
+    const result = await search(query, 1);
     expect(result.tools[0].name).toBe('stock::list');
     expect(mockDetailed).toHaveBeenCalledTimes(1);
     expect(mockLegacy).not.toHaveBeenCalled();
@@ -501,72 +314,45 @@ describe('hybrid search in Smart Routing', () => {
 
   it.each(['degraded', 'error'])('restores SQL top K without lexical work on %s', async (status) => {
     mockDetailed.mockResolvedValue({ status, results: status === 'error' ? [] : [hit('list', 1, 0.5), hit('search_documents', 0, 0.5)] });
-    for (const result of [
-      await search('getBuildStatus', 1), await experiment('getBuildStatus', union, 1),
-      await experiment('getBuildStatus', { mode: 'e1_wk' }, 1),
-      await experiment('getBuildStatus', { mode: 'e1_zf' }, 1),
-    ]) {
-      expect(result.tools.map((tool: Tool) => tool.name)).toEqual(status === 'error' ? [] : ['stock::search_documents']);
-    }
-    expect(mockDetailed).toHaveBeenCalledTimes(4);
+    const result = await search('getBuildStatus', 1);
+    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(status === 'error' ? [] : ['stock::search_documents']);
+    expect(mockDetailed).toHaveBeenCalledTimes(1);
     expect(mockLegacy).not.toHaveBeenCalled();
     expect(score).not.toHaveBeenCalled();
     expect(fuse).not.toHaveBeenCalled();
     expect(metrics()).toMatchObject({ fallbackReason: `vector_${status}` });
   });
 
-  it('treats an explicit zero as a hard gate for B, even with a unique exact match', async () => {
-    mockSettings.mockResolvedValue({ similarityThreshold: 0 });
-    expect((await experiment('stock::getBuildStatus')).tools).toEqual([]);
-    expect(mockDetailed).toHaveBeenCalledWith('stock::getBuildStatus', 30, 0, ['stock']);
-    expect(fuse).toHaveBeenCalledWith(expect.objectContaining({ allowLexicalOnly: false }));
-    expect(score.mock.lastCall![2]).toEqual(expect.objectContaining({ evaluateLexicalOnly: false }));
-  });
-
   it.each([{ fullSchemaTopN: 0 }, { fullSchemaTopN: 1 }, { progressiveDisclosure: true }])(
-    'preserves B sources and optional scores through %j', async (settings) => {
-      mockSettings.mockResolvedValue(settings);
-      mockDetailed.mockResolvedValue(ok(hit('list', 0, 0.5)));
+    'preserves real scores and the public tool shape through %j', async (settings) => {
+      mockSettings.mockResolvedValue({ ...settings, hybridSearchEnabled: true });
+      mockDetailed.mockResolvedValue(ok(hit('list', 0, 0.8), hit('getBuildStatus', 1, 0.5)));
       const annotate = jest.fn((tool) => tool);
-      const result = await experiment('stock::getBuildStatus', union, 10, undefined, annotate);
-      expect(result.tools).toHaveLength(2);
-      const lexical = result.tools[0];
-      expect(lexical.name).toBe('stock::getBuildStatus');
-      expect(lexical.matchSource).toBe('lexical');
-      expect(lexical).not.toHaveProperty('score');
-      expect(Boolean(lexical.inputSchema)).toBe('fullSchemaTopN' in settings && settings.fullSchemaTopN === 1);
-      expect(result.tools[1]).toMatchObject({ name: 'stock::list', score: 0.5 });
-      expect(result.tools[1].matchSource).toBeDefined();
+      const result = read(await handleSearchToolsRequest(
+        'stock::getBuildStatus', 10, 'session', '$smart/team', annotate,
+      ));
+      expect(result.tools[0]).toMatchObject({ name: 'stock::getBuildStatus', score: 0.5 });
+      expect(result.tools[0]).not.toHaveProperty('matchSource');
+      expect(Boolean(result.tools[0].inputSchema)).toBe('fullSchemaTopN' in settings && settings.fullSchemaTopN === 1);
+      expect(result.tools[1]).toMatchObject({ name: 'stock::list', score: 0.8 });
       expect(result.tools[1]).not.toHaveProperty('inputSchema');
       expect(annotate).toHaveBeenCalledTimes(2);
     },
   );
 
-  it('allows distinctive lexical evidence on a normal empty search, but rejects generic verbs and inherited tags', async () => {
-    stock.tools[0].description = '门店客流画像 upload 上传';
-    stock.config = { tags: ['shared-tag'] };
-    expect((await experiment('门店客流画像')).tools[0]).toMatchObject({ name: 'stock::list', matchSource: 'lexical' });
-    expect(score.mock.lastCall![2]).toEqual(expect.objectContaining({ evaluateLexicalOnly: true }));
-    for (const query of ['upload', '上传', 'shared-tag']) expect((await experiment(query)).tools).toEqual([]);
-    await experiment('list', { mode: 'union', fieldWeighted: false, enableBigrams: false, enablePhrases: false, rrfK: 12, minLexicalOnlyScore: 2 });
-    expect(score.mock.lastCall![2]).toEqual({
-      mode: 'flat', enableBigrams: false, enablePhrases: false, evaluateLexicalOnly: true,
-    });
-    expect(fuse.mock.lastCall![0]).toMatchObject({ rrfK: 12, minLexicalOnlyScore: 2 });
-  });
-
   it('S07/S08/S13 exposes only aliases and honors preserveToolNames', async () => {
     const group = { name: 'stock', alias: 'warehouse-public', tools: 'all' };
     mockGroups.mockResolvedValue([group]);
-    expect((await experiment('list', union, 10, { servers: ['stock'] })).tools).toEqual([]);
+    expect((await search('list', 10, { servers: ['stock'] })).tools).toEqual([]);
     expect(mockDetailed).not.toHaveBeenCalled();
     expect(score).not.toHaveBeenCalled();
-    const result = await experiment('warehouse-public::list', union, 10, { servers: ['warehouse-public'] });
+    mockDetailed.mockResolvedValue(ok(hit('list')));
+    const result = await search('warehouse-public::list', 10, { servers: ['warehouse-public'] });
     expect(result.tools[0]).toMatchObject({ serverName: group.alias, name: 'warehouse-public::list' });
     expect(docs()[0]).toMatchObject({ visibleToolName: 'warehouse-public::list', exposedServerName: group.alias });
-    expect((await experiment('stock')).tools).toEqual([]);
+    mockDetailed.mockResolvedValue(ok(hit('getBuildStatus')));
     mockGroups.mockResolvedValue([{ ...group, preserveToolNames: true }]);
-    expect((await experiment('getBuildStatus')).tools[0].name).toBe('getBuildStatus');
+    expect((await search('getBuildStatus')).tools[0].name).toBe('getBuildStatus');
     expect(docs()[1].visibleToolName).toBe('getBuildStatus');
   });
 
@@ -574,10 +360,10 @@ describe('hybrid search in Smart Routing', () => {
     servers.push(runtime('billing', ['search_documents']));
     mockGroups.mockResolvedValue([{ name: 'stock' }, { name: 'billing' }]);
     mockDetailed.mockResolvedValue(ok(hit('search_documents'), hit('search_documents', 1, 0.6, 'billing')));
-    const result = await experiment('search_documents');
-    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(['stock::search_documents','billing::search_documents']);
-    expect(result.tools[0].matchSource).toBe('hybrid');
-    expect(fuse.mock.calls[0][0].vectorIds).toEqual(['stock:stock::search_documents','billing:billing::search_documents']);
+    const result = await search('search_documents');
+    expect(result.tools.map((tool: Tool) => tool.name)).toEqual(['stock::search_documents', 'billing::search_documents']);
+    expect(result.tools[0]).not.toHaveProperty('matchSource');
+    expect(fuse.mock.calls[0][0].vectorIds).toEqual(['stock:stock::search_documents', 'billing:billing::search_documents']);
   });
 
   it('indexes only effective descriptions, visible parameters and tool-own tags', async () => {
@@ -587,36 +373,38 @@ describe('hybrid search in Smart Routing', () => {
       tags: ['shared'], description: ' privateword ',
       tools: { list: { enabled: true, description: 'replacement', hiddenParams: ['hiddenword'], tags: [' local ', 'LOCAL'] } },
     };
-    mockSettings.mockResolvedValue({ serverDescriptionMode: 'names' });
+    mockDetailed.mockResolvedValue(ok(hit('list')));
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: true, serverDescriptionMode: 'names' });
     for (const query of ['obsoleteword', 'hiddenword', 'privateword', 'secretvalue']) {
-      expect((await experiment(query)).tools).toEqual([]);
+      await search(query);
       expect(lexicalHits()).toEqual([]);
     }
-    const result = await experiment('stock::list', union, 10, { tags: ['local'] });
+    const result = await search('stock::list', 10, { tags: ['local'] });
     expect(docs()).toHaveLength(1);
     expect(docs()[0]).toMatchObject({ description: 'replacement', parameterNames: ['visible'], toolTags: ['local'], serverTags: ['shared'] });
     expect(docs()[0].serverDescription).toBeUndefined();
     expect(result.tools[0].description).toBe('replacement');
     expect(result.tools[0].inputSchema.properties).not.toHaveProperty('hiddenword');
-    mockSettings.mockResolvedValue({ serverDescriptionMode: 'full' });
-    await experiment('replacement');
+    mockSettings.mockResolvedValue({ hybridSearchEnabled: true, serverDescriptionMode: 'full' });
+    await search('replacement');
     expect(docs()[0].serverDescription).toBe('privateword');
   });
 
   it('rebuilds document frequencies per authorized user and checks policy again after ranking', async () => {
+    mockDetailed.mockResolvedValue(ok(hit('list')));
     const policy = jest.fn((_server: string, tools: Tool[]) => tools.slice(0, 1));
     mockPolicy.mockResolvedValue({ active: true, authorize: () => ({ decision: 'allow' }), filterTools: policy });
-    await experiment('stock::list');
+    await search('stock::list');
     expect(docs()).toHaveLength(1);
     const restrictedScore = lexicalHits()[0].lexicalScore;
     expect(mockDetailed).toHaveBeenCalledWith('stock::list', 30, 0.2, ['stock'], ['stock:stock::list']);
     policy.mockImplementation((_server, tools) => tools);
-    await experiment('stock::list');
+    await search('stock::list');
     expect(docs()).toHaveLength(3);
     expect(lexicalHits()[0].lexicalScore).not.toBe(restrictedScore);
     policy.mockImplementationOnce((_server, tools) => tools).mockImplementation(() => []);
-    expect((await experiment('stock::list')).tools).toEqual([]);
-    expect((await experiment('stock::list')).tools).toEqual([]);
+    expect((await search('stock::list')).tools).toEqual([]);
+    expect((await search('stock::list')).tools).toEqual([]);
     expect(mockDetailed).toHaveBeenCalledTimes(3);
     expect(score).toHaveBeenCalledTimes(3);
   });
@@ -628,7 +416,8 @@ describe('hybrid search in Smart Routing', () => {
     const connect = jest.fn();
     Object.defineProperty(stock, 'client', { get: connect });
     mockGroups.mockResolvedValue([{ name: 'stock', tools: ['list'] }]);
-    expect((await experiment('stock::list')).tools).toEqual([]);
+    mockDetailed.mockResolvedValue(ok(hit('list')));
+    expect((await search('stock::list')).tools[0].description).toBe('stored description');
     expect(docs()).toEqual([]);
     mockGroups.mockResolvedValue([{ name: 'stock', tools: 'all' }]);
     mockDetailed.mockResolvedValue(ok(hit('list')));
@@ -654,13 +443,13 @@ describe('hybrid search in Smart Routing', () => {
       ['unmatched', 3, 0.2, ['stock'], ['stock:stock::list']],
       ['unmatched', 3, 0.2, ['idle']],
     ]);
-    expect(docs().map(doc => doc.id)).toEqual(['stock:stock::list']);
+    expect(docs().map((doc) => doc.id)).toEqual(['stock:stock::list']);
     mockDetailed.mockResolvedValueOnce({ status: 'degraded', results: [hit('list', 0, 0.5)] }).mockResolvedValueOnce(ok(emptyHit));
-    const fallback = await experiment('stock::list', union, 2, options);
+    const fallback = await search('stock::list', 2, options);
     expect(fallback.tools.map((tool: Tool) => tool.name)).toEqual(['idle::cached', 'stock::list']);
     expect(metrics()).toMatchObject({ fallbackReason: 'vector_degraded' });
     mockDetailed.mockResolvedValueOnce({ status: 'degraded', results: [] }).mockResolvedValueOnce({ status: 'error', results: [] });
-    expect((await experiment('list', union, 1, options)).tools).toEqual([]);
+    expect((await search('list', 1, options)).tools).toEqual([]);
     expect(metrics()).toMatchObject({ fallbackReason: 'vector_error' });
     expect(mockDetailed).toHaveBeenCalledTimes(6);
   });

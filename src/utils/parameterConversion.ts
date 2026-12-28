@@ -32,6 +32,28 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
   return propDef;
 }
 
+/** True when the original schema explicitly accepts JSON null. */
+function schemaAllowsNull(propDef: Record<string, any>): boolean {
+  if (propDef.nullable === true) {
+    return true;
+  }
+  if (Array.isArray(propDef.type) && propDef.type.includes('null')) {
+    return true;
+  }
+  for (const key of ['anyOf', 'oneOf']) {
+    if (
+      Array.isArray(propDef[key]) &&
+      propDef[key].some(
+        (member: unknown) =>
+          !!member && typeof member === 'object' && (member as { type?: unknown }).type === 'null',
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Parse a string holding a JSON array, such as `["a","b"]` from a query string.
  * Splitting it on commas instead would keep the brackets and quotes in the items.
@@ -156,7 +178,16 @@ export function convertParametersToTypes(
           // Handle object conversion if needed
           if (typeof value === 'string') {
             try {
-              convertedParams[key] = JSON.parse(value);
+              const parsed = JSON.parse(value);
+              if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                convertedParams[key] = parsed;
+              } else if (parsed === null && schemaAllowsNull(propDef)) {
+                // Nullable object schemas accept JSON null. Keep the string
+                // "null" only when the schema is a strict object.
+                convertedParams[key] = null;
+              } else {
+                convertedParams[key] = value;
+              }
             } catch {
               // If parsing fails, keep as is
               convertedParams[key] = value;

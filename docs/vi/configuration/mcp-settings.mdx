@@ -121,7 +121,7 @@ Một mục máy chủ có dạng `"<server-name>": ServerConfig`. Các trườn
 Với đặc tả công khai và API được bảo vệ, hãy chọn **Không có** trong **Xác thực & Bảo mật → Tải tài liệu đặc tả**. Cách này bỏ qua thông tin xác thực API và header tĩnh khi tải xuống. Chọn **Dùng xác thực của API** để dùng chung thông tin xác thực của API, hoặc chọn một loại xác thực để đặt thông tin xác thực riêng cho tài liệu. Các `$ref` bên ngoài được tải mà không có thông tin xác thực và việc chuyển hướng bị tắt. Với tài liệu có `$ref` bên ngoài được bảo vệ, hãy dùng `openapi.schema` để nhúng nội tuyến tài liệu.
 </Note>
 
-Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`.
+Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gửi `["red", "blue"]` dưới dạng `color=red&color=blue`. Nếu tài liệu OpenAPI đặt `explode: false` cho tham số này, MCPHub gửi `color=red,blue`. Dấu phẩy bên trong mỗi phần tử được mã hóa thành `%2C`. Mảng theo kiểu `pipeDelimited` hoặc `spaceDelimited` cũng được nối thành một giá trị, trừ khi `explode` là `true`: `color=red%7Cblue` hoặc `color=red%20blue`.
 
 #### OAuth cá nhân cho OpenAPI
 
@@ -761,6 +761,22 @@ Quản trị viên có thể bật tùy chọn này tại **Cài đặt → Các
 ```
 
 Sau khi cấu hình danh sách passthrough của máy chủ, hãy gửi `X-MCP-Authorization: Bearer <mcphub-key>` và `Authorization: Bearer <upstream-user-token>` kèm mỗi request MCP. Header upstream tĩnh và thông tin xác thực cá nhân vẫn là các tùy chọn xác thực riêng; chúng không thay thế token của bên gọi theo từng request.
+
+## Tìm kiếm kết hợp trong Định tuyến thông minh
+
+`systemConfig.smartRouting.hybridSearchEnabled` là một giá trị boolean, mặc định là `false`. Đặt thành `true` để bật [tìm kiếm kết hợp](/vi/features/smart-routing). Biến môi trường `SMART_ROUTING_HYBRID_SEARCH_ENABLED` được ưu tiên hơn giá trị đã lưu.
+
+```json
+{
+  "systemConfig": {
+    "smartRouting": {
+      "hybridSearchEnabled": true
+    }
+  }
+}
+```
+
+Khi bật Định tuyến thông minh, MCPHub dùng BM25 và phương pháp kết hợp thứ hạng nghịch đảo (RRF) ngay trong tiến trình để xếp hạng lại các ứng viên từ tìm kiếm vector. Thao tác này giữ nguyên cấu trúc phản hồi và không gọi thêm mô hình ngôn ngữ lớn hay mô hình embedding. Đặt giá trị có hiệu lực về `false` để chỉ tìm kiếm bằng vector. Việc chuyển chế độ không yêu cầu tạo lại embedding cho các công cụ.
 
 ## Endpoint Admin MCP
 

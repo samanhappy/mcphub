@@ -67,6 +67,7 @@ const mockToggleServerStatus = jest.fn();
 const mockReconnectServer = jest.fn();
 const mockUpdateServerInfoVisibility = jest.fn();
 const mockUpdateServerInfoMetadata = jest.fn();
+const mockUpdateServerInfoRoute = jest.fn();
 const mockSyncServerMetadataEmbedding = jest.fn();
 const mockGetServersInfo = jest.fn();
 const mockGetCurrentUser = jest.fn();
@@ -106,6 +107,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
     mockUpdateServerInfoVisibility(...args),
   ),
   updateServerInfoMetadata: jest.fn((...args: unknown[]) => mockUpdateServerInfoMetadata(...args)),
+  updateServerInfoRoute: jest.fn((...args: unknown[]) => mockUpdateServerInfoRoute(...args)),
   syncServerMetadataEmbedding: jest.fn((...args: unknown[]) =>
     mockSyncServerMetadataEmbedding(...args),
   ),
@@ -130,6 +132,7 @@ jest.mock('../../src/services/userContextService.js', () => ({
   UserContextService: {
     getInstance: jest.fn(() => ({
       getCurrentUser: mockGetCurrentUser,
+      runWithContext: (action: () => unknown) => action(),
     })),
   },
 }));
@@ -567,6 +570,46 @@ describe('serverController - server name charset validation', () => {
         }),
       }),
     );
+  });
+
+  it('creates routes after their members and keeps the request order in the results', async () => {
+    const { json, response } = createResponse();
+    const stored: any[] = [];
+    mockServerDao.findAll.mockImplementation(async () => [...stored]);
+    mockAddServer.mockImplementation(async (name: string, config: object) => {
+      stored.push({ name, ...config });
+      return { success: true };
+    });
+    const route = (members: object) => ({ type: 'route', route: { primary: 'eu', members } });
+
+    await batchCreateServers(
+      {
+        body: {
+          servers: [
+            { name: 'search', config: route({ eu: 'eu', us: 'us' }) },
+            null,
+            { name: 'broken', config: route({ eu: 'eu', asia: 'missing' }) },
+            { name: 'eu', config: validConfig },
+            { name: 'us', config: validConfig },
+          ],
+        },
+        user: adminUser,
+      } as unknown as Request,
+      response,
+    );
+
+    expect(mockAddServer.mock.calls.map(([name]) => name)).toEqual(['eu', 'us', 'search']);
+    expect(json.mock.calls[0][0].data).toMatchObject({
+      successCount: 3,
+      failureCount: 2,
+      results: [
+        { name: 'search', success: true },
+        { name: 'unknown', success: false },
+        { name: 'broken', success: false, message: expect.stringContaining("'missing'") },
+        { name: 'eu', success: true },
+        { name: 'us', success: true },
+      ],
+    });
   });
 
   it('reports a non-object entry as a failed item in batch import', async () => {
@@ -3057,6 +3100,25 @@ describe('serverController - updateServer', () => {
       });
     });
 
+    it('points route servers at the new name', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        {
+          name: 'data_onec',
+          type: 'route',
+          route: { primary: 'test-server', members: { a: 'test-server', b: 'other' } },
+        },
+        { name: 'unrelated', type: 'route', route: { primary: 'other', members: { b: 'other' } } },
+        { name: 'other', type: 'sse', url: 'https://example.com/sse' },
+      ]);
+
+      await updateServer(mockRequest as Request, mockResponse as Response);
+
+      const route = { primary: 'renamed-server', members: { a: 'renamed-server', b: 'other' } };
+      expect(mockServerDao.update).toHaveBeenCalledTimes(1);
+      expect(mockServerDao.update).toHaveBeenCalledWith('data_onec', { route });
+      expect(mockUpdateServerInfoRoute).toHaveBeenCalledWith('data_onec', route);
+    });
+
     it('moves prefixed tool and prompt toggles to the new name', async () => {
       mockRequest.body.config = {
         ...mockRequest.body.config,
@@ -4180,9 +4242,17 @@ describe('serverController - getAllServers', () => {
 
   it.each([
     ['page', { page: 'abc', limit: '5' }],
+    ['page', { page: '2abc', limit: '5' }],
+    ['page', { page: '1.5', limit: '5' }],
+    ['page', { page: '1.0000000000000001', limit: '5' }],
+    ['page', { page: ['1', '2'], limit: '5' }],
     ['limit', { page: '1', limit: 'abc' }],
+    ['limit', { page: '1', limit: '5xyz' }],
+    ['limit', { page: '1', limit: '5.5' }],
+    ['limit', { page: '1', limit: '0x10' }],
+    ['limit', { page: '1', limit: ['5', '10'] }],
   ])(
-    'rejects a non-numeric %s with 400 instead of querying the DAO with NaN',
+    'rejects a malformed %s with 400 instead of silently truncating or querying the DAO with NaN',
     async (_name, query) => {
       mockGetServersInfo.mockResolvedValue([]);
       const json = jest.fn();

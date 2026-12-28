@@ -1,5 +1,6 @@
 import type { SystemConfig } from '../types/index.js';
 import type { AddressInfo } from 'net';
+import { stripTrailingSlashes } from './basePath.js';
 import {
   getBoundAddress,
   isWildcardHost,
@@ -71,6 +72,23 @@ export const resolveInstallBaseUrl = (
   normalizeInstallBaseUrl(systemConfig?.install?.baseUrl) ??
   getInstallBaseUrlFromEnv(env) ??
   normalizeInstallBaseUrl(fallback);
+
+/**
+ * Path prefix of the configured public URL (`''` when it has none), or
+ * `undefined` when no valid public URL is configured. It replaces BASE_PATH in
+ * public resource URLs, e.g. behind a prefix-rewriting proxy.
+ */
+export const getConfiguredPublicPathPrefix = (
+  systemConfig?: Pick<SystemConfig, 'install'> | null,
+): string | undefined => {
+  const configured = resolveInstallBaseUrl(systemConfig);
+  if (!configured) return undefined;
+  try {
+    return stripTrailingSlashes(new URL(configured).pathname);
+  } catch {
+    return undefined;
+  }
+};
 
 export const withResolvedInstallBaseUrl = (
   systemConfig?: SystemConfig | null,

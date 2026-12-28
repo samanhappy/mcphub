@@ -16,16 +16,38 @@ export class OAuthToken {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
+  // Raw value: empty once hashed storage is enabled (shouldStoreHashedOAuthCredentials)
   @Index()
-  @Column({ name: 'access_token', type: 'varchar', length: 512, unique: true })
-  accessToken: string;
+  @Column({ name: 'access_token', type: 'varchar', length: 512, nullable: true, unique: true })
+  accessToken?: string | null;
+
+  @Index()
+  @Column({ name: 'access_token_hash', type: 'varchar', length: 64, nullable: true, unique: true })
+  accessTokenHash?: string | null;
 
   @Column({ name: 'access_token_expires_at', type: 'timestamp' })
   accessTokenExpiresAt: Date;
 
+  // Raw value: empty once hashed storage is enabled (shouldStoreHashedOAuthCredentials)
   @Index()
   @Column({ name: 'refresh_token', type: 'varchar', length: 512, nullable: true, unique: true })
-  refreshToken?: string;
+  refreshToken?: string | null;
+
+  @Index()
+  @Column({ name: 'refresh_token_hash', type: 'varchar', length: 64, nullable: true, unique: true })
+  refreshTokenHash?: string | null;
+
+  // Stores the SHA-256 hash of a rotated-out refresh token while clearing
+  // refresh_token / refresh_token_hash so older readers cannot redeem it.
+  @Index()
+  @Column({
+    name: 'rotated_refresh_token_hash',
+    type: 'varchar',
+    length: 64,
+    nullable: true,
+    unique: true,
+  })
+  rotatedRefreshTokenHash?: string | null;
 
   @Column({ name: 'refresh_token_expires_at', type: 'timestamp', nullable: true })
   refreshTokenExpiresAt?: Date;
@@ -49,6 +71,13 @@ export class OAuthToken {
 
   @Column({ name: 'session_version', type: 'varchar', length: 64, nullable: true })
   sessionVersion?: string;
+
+  @Index()
+  @Column({ name: 'family_id', type: 'varchar', length: 64, nullable: true })
+  familyId?: string | null;
+
+  @Column({ name: 'rotated_at', type: 'timestamp', nullable: true })
+  rotatedAt?: Date | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt: Date;

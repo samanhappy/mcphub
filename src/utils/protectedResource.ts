@@ -1,8 +1,12 @@
 import type { Request } from 'express';
 import type { SystemConfig } from '../types/index.js';
 import config from '../config/index.js';
-import { getDefaultInstallBaseUrl, resolveInstallBaseUrl } from './installBaseUrl.js';
-import { stripTrailingSlashes } from './basePath.js';
+import {
+  getConfiguredPublicPathPrefix,
+  getDefaultInstallBaseUrl,
+  resolveInstallBaseUrl,
+} from './installBaseUrl.js';
+import { stripPathPrefix, stripTrailingSlashes } from './basePath.js';
 import { ADMIN_MCP_PATH, resolveAdminMcpSettings } from '../services/adminMcp/settings.js';
 
 export const getPublicInstallBaseUrl = (
@@ -31,14 +35,12 @@ export const getPublicResourceUrl = (req: Request, systemConfig?: SystemConfig |
   const baseUrl = getPublicInstallBaseUrl(req, systemConfig) ?? getDefaultInstallBaseUrl();
   const path = (req.originalUrl || req.path || '/').split('?')[0];
   const basePath = stripTrailingSlashes(config.basePath || '');
-  const resourcePath =
-    basePath && path.startsWith(`${basePath}/`) ? path.slice(basePath.length) : path;
+  // Express matches the mount path case-insensitively, so strip it the same way;
+  // otherwise `/HUB/mcp` would yield the audience `/hub/HUB/mcp`.
+  const resourcePath = stripPathPrefix(path, basePath) || path;
   const publicBase = new URL(baseUrl);
   // Without a configured public URL, the request already contains the deployment prefix.
-  const prefix =
-    systemConfig?.install?.baseUrl?.trim() || process.env.INSTALL_BASE_URL?.trim()
-      ? stripTrailingSlashes(publicBase.pathname)
-      : basePath;
+  const prefix = getConfiguredPublicPathPrefix(systemConfig) ?? basePath;
   return `${publicBase.origin}${prefix}${resourcePath}`;
 };
 

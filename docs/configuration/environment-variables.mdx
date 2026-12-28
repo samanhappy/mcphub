@@ -14,6 +14,7 @@ MCPHub reads the following environment variables at startup. The authoritative l
 | `MCPHUB_REPLICA_MODE` | `false` | Opt in to [multi-replica deployment](/configuration/replicas). Requires PostgreSQL, persistent shared keys, and `DB_SYNCHRONIZE=false`. |
 | `MCPHUB_NODE_ID` | hostname | Node identity in replica diagnostics, response headers, logs and metrics. |
 | `DB_SYNCHRONIZE` | `true` | Set to `false` on serving replicas; run `pnpm db:setup` separately with this set to `true`. |
+| `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS` | `false` | Store the client secrets and tokens issued by the built-in OAuth server as SHA-256 hashes only, and convert existing records at startup. Set to `true` [after every instance is upgraded](/configuration/replicas#hash-oauth-credentials-after-an-upgrade). |
 | `BASE_PATH` | `''` | Mount-point prefix when MCPHub is served under a sub-path (e.g. `/mcphub`). |
 | `SMART_ROUTING_PATH` | `$smart` | Smart Routing path segment, e.g. `my_smart` for `/mcp/my_smart`. Use 1–64 ASCII letters, digits, hyphens or underscores. Restart required. The legacy `$smart` endpoint remains available. Server/group names and group IDs must not conflict with this value. |
 | `DEFAULT_REQUEST_TIMEOUT` | `60000` | Default request timeout (ms) for upstream MCP server requests when a server does not set `options.timeout`. |
@@ -151,6 +152,7 @@ useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
 | --- | --- | --- |
 | `USE_DB` | unset | Force database mode (`true`) or file mode (`false`). |
 | `DB_URL` | unset | PostgreSQL connection URL. Required for database mode. |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | When `true` and database settings sync is enabled, reconcile the declared `systemConfig.network.allowedCidrs` at startup. See [Declarative upstream CIDR allowlist](/configuration/database-configuration#declarative-upstream-cidr-allowlist). |
 | `DB_POOL_SIZE` | `10` | Maximum connections **per pool**. Applied independently to the TypeORM pool and to the Better Auth pool, so it is not a process-wide cap — see the note below. |
 | `DB_POOL_IDLE_TIMEOUT` | `30000` | Idle pool connection timeout (ms). |
 | `DB_CONNECTION_TIMEOUT` | `60000` | Pool connection timeout and deadline (ms) for each complete reconnection initialization attempt, including its database queries. |

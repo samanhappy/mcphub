@@ -31,13 +31,14 @@ describe('hosted Market catalog', () => {
         q: 'a & b',
         category: 'other',
         transport: 'http',
+        capability: 'apps',
         url: 'https://example.com',
       },
     } as unknown as Request;
     await getHostedMarketCatalog(req, res);
 
     const [url, init] = upstream.mock.calls[0] as [URL, RequestInit];
-    expect(url.href).toBe(baseUrl + 'servers?q=a+%26+b&category=other&transport=http&page=2');
+    expect(url.href).toBe(baseUrl + 'servers?q=a+%26+b&category=other&transport=http&capability=apps&page=2');
     expect(init.redirect).toBe('error');
     expect(init.signal).toBeDefined();
     expect(json).toHaveBeenCalledWith(payload);

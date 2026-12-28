@@ -141,6 +141,13 @@ const mockServerDao = {
 
 jest.mock('../../src/dao/index.js', () => ({
   getServerDao: jest.fn(() => mockServerDao),
+  getGroupDao: jest.fn(() => ({
+    findByName: jest.fn(async () => null),
+    findById: jest.fn(async () => null),
+  })),
+  getUserDao: jest.fn(() => ({
+    findByUsername: jest.fn(async () => null),
+  })),
   getSystemConfigDao: jest.fn(() => ({
     get: jest.fn(async () => ({})),
   })),
@@ -149,6 +156,7 @@ jest.mock('../../src/dao/index.js', () => ({
   })),
   getBuiltinResourceDao: jest.fn(() => ({
     findEnabled: jest.fn(async () => []),
+    findByUri: jest.fn(async () => undefined),
   })),
 }));
 
@@ -840,5 +848,133 @@ describe('mcpService reconnect config integration', () => {
     expect(result.content[0].text).toContain('HTTP 400 Bad Request');
     expect(serverInfo.initialClientClose).not.toHaveBeenCalled();
     expect(mockReconnectClient.connect).not.toHaveBeenCalled();
+  });
+
+  it('re-binds active resource subscriptions and updates supportsResourceSubscribe on shared tool reconnect', async () => {
+    const initialSubscribe = jest.fn().mockResolvedValue({});
+    const initialHandlers = new Map<string, (n: any) => void>();
+    const initialClient = {
+      callTool: jest.fn().mockRejectedValue({ status: 404 }),
+      close: jest.fn(),
+      getServerCapabilities: jest.fn(() => ({ resources: { subscribe: true } })),
+      subscribeResource: initialSubscribe,
+      unsubscribeResource: jest.fn().mockResolvedValue({}),
+      setNotificationHandler: jest.fn((method: string, handler: (n: any) => void) => {
+        initialHandlers.set(method, handler);
+      }),
+    };
+
+    const newHandlers = new Map<string, (n: any) => void>();
+    const newSubscribe = jest.fn().mockResolvedValue({});
+    const originalCaps = mockReconnectClient.getServerCapabilities;
+    const originalSub = (mockReconnectClient as any).subscribeResource;
+    const originalUnsub = (mockReconnectClient as any).unsubscribeResource;
+    const originalSetHandler = (mockReconnectClient as any).setNotificationHandler;
+    mockReconnectClient.getServerCapabilities = jest.fn(() => ({
+      tools: {},
+      resources: { subscribe: true },
+    }));
+    (mockReconnectClient as any).subscribeResource = newSubscribe;
+    (mockReconnectClient as any).unsubscribeResource = jest.fn().mockResolvedValue({});
+    (mockReconnectClient as any).setNotificationHandler = jest.fn(
+      (method: string, handler: (n: any) => void) => {
+        newHandlers.set(method, handler);
+      },
+    );
+
+    const serverInfo = {
+      name: 'clock-server',
+      status: 'connected',
+      enabled: true,
+      supportsResourceSubscribe: false,
+      tools: [{ name: 'clock-server::get_current_time' }],
+      resources: [{ uri: 'doc://live', name: 'live' }],
+      client: initialClient,
+      transport: new StreamableHTTPClientTransport(new URL('https://example.com/mcp')),
+      options: {},
+    } as any;
+    mcpService.setServerInfosForTest([serverInfo]);
+
+    const delivered: Array<{ downstreamUri: string }> = [];
+    const revoked = jest.fn();
+    try {
+      await mcpService.subscribeResourceForClient({
+        uri: 'doc://live',
+        extra: { group: 'clock-server' },
+        sessionId: 'reconnect-sub-session',
+        protocol: 'legacy',
+        deliver: (event) => {
+          delivered.push({ downstreamUri: event.downstreamUri });
+        },
+        onRevoked: revoked,
+      });
+      expect(initialSubscribe).toHaveBeenCalledTimes(1);
+
+      const result = await mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'call_tool',
+            arguments: {
+              toolName: 'clock-server::get_current_time',
+              arguments: {},
+            },
+          },
+        },
+        {
+          sessionId: 'session-reconnect-sub',
+          server: 'clock-server',
+        },
+      );
+      expect(result.isError).toBe(false);
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(serverInfo.supportsResourceSubscribe).toBe(true);
+      expect(initialClient.close).toHaveBeenCalledTimes(1);
+      expect(newSubscribe).toHaveBeenCalledWith({ uri: 'doc://live' }, serverInfo.options);
+      expect(revoked).not.toHaveBeenCalled();
+
+      // Updates from the replaced old client must be ignored; new client delivers.
+      initialHandlers.get('notifications/resources/updated')?.({
+        method: 'notifications/resources/updated',
+        params: { uri: 'doc://live' },
+      });
+      newHandlers.get('notifications/resources/updated')?.({
+        method: 'notifications/resources/updated',
+        params: { uri: 'doc://live' },
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(delivered).toEqual([{ downstreamUri: 'doc://live' }]);
+
+      // Reconnecting to a server without subscribe drops capability and revokes.
+      mockReconnectClient.getServerCapabilities = jest.fn(() => ({ tools: {} }));
+      mockReconnectClient.callTool.mockRejectedValueOnce({ status: 404 });
+      await mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'call_tool',
+            arguments: {
+              toolName: 'clock-server::get_current_time',
+              arguments: {},
+            },
+          },
+        },
+        {
+          sessionId: 'session-reconnect-sub-2',
+          server: 'clock-server',
+        },
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(serverInfo.supportsResourceSubscribe).toBe(false);
+      expect(revoked).toHaveBeenCalledTimes(1);
+    } finally {
+      await mcpService.resourceSubscriptions.reset();
+      mockReconnectClient.getServerCapabilities = originalCaps;
+      (mockReconnectClient as any).subscribeResource = originalSub;
+      (mockReconnectClient as any).unsubscribeResource = originalUnsub;
+      (mockReconnectClient as any).setNotificationHandler = originalSetHandler;
+      mcpService.setServerInfosForTest([]);
+    }
   });
 });

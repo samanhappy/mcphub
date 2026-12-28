@@ -5,10 +5,9 @@ import {
   persistedEmbeddingModel,
   type SmartRoutingConfig,
 } from '../utils/smartRouting.js';
-import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
+import { hasPersonalAuthentication, isRouteOverPersonalPrimary } from '../utils/credentialTemplate.js';
 import { requireAdmin } from '../utils/requireAdmin.js';
 import { logger } from '../utils/logger.js';
-import { getCredentialBindingDao, getUserDao } from '../dao/DaoFactory.js';
 import {
   getAppDataSource,
   getDatabaseHealth,
@@ -16,8 +15,8 @@ import {
   isDatabaseConnected,
 } from '../db/connection.js';
 import { enqueueIndexClear } from '../services/embeddingSyncScheduler.js';
+import { collectBoundUserTools } from '../services/credentialServerIndexService.js';
 import {
-  getServerToolsForPrincipal,
   getServersInfo,
   syncCredentialServerToolEmbeddings,
   syncToolsAsVectorEmbeddings,
@@ -241,67 +240,6 @@ export const getSmartRoutingPerformance = async (req: Request, res: Response): P
 };
 
 /**
- * Usernames holding a personal credential binding for a server, ordered with
- * the server owner first so indexing favours the account that defines it.
- */
-const listBindingUsernames = async (serverName: string, owner?: string): Promise<string[]> => {
-  try {
-    const usernames = await getCredentialBindingDao().listUsernames(serverName);
-    const unique = [
-      ...new Set(usernames.filter((name) => typeof name === 'string' && name.trim().length > 0)),
-    ];
-    unique.sort((a, b) => {
-      if (a === owner) return -1;
-      if (b === owner) return 1;
-      return a.localeCompare(b);
-    });
-    return unique;
-  } catch (error) {
-    logger.warn(`Failed to list credential bindings for server "${serverName}":`, error);
-    return [];
-  }
-};
-
-/**
- * Collect the union of tools that the binding principals can see for a server.
- * Principals are resolved sequentially because each one may spawn its own
- * upstream connection; a reindex pass should not fan out across all of them.
- */
-const collectToolsForPrincipals = async (
-  serverName: string,
-  usernames: string[],
-): Promise<{ tools: Tool[]; principals: string[]; errors: string[] }> => {
-  const merged = new Map<string, Tool>();
-  const principals: string[] = [];
-  const errors: string[] = [];
-
-  for (const username of usernames) {
-    try {
-      const user = await getUserDao().findByUsername(username);
-      if (!user) {
-        errors.push(`${username}: user not found`);
-        continue;
-      }
-      const tools = await getServerToolsForPrincipal(serverName, {
-        username,
-        isAdmin: Boolean(user.isAdmin),
-        credentialEligible: true,
-      });
-      for (const tool of tools) {
-        if (tool?.name && !merged.has(tool.name)) {
-          merged.set(tool.name, tool);
-        }
-      }
-      principals.push(username);
-    } catch (error: any) {
-      errors.push(`${username}: ${error?.message ? String(error.message) : 'unknown error'}`);
-    }
-  }
-
-  return { tools: [...merged.values()], principals, errors };
-};
-
-/**
  * POST /api/smart-routing/reindex
  *
  * Force a full rebuild of all vector embeddings: every row in
@@ -376,14 +314,19 @@ export const reindexSmartRouting = async (req: Request, res: Response): Promise<
       if (server.enabled === false) {
         continue;
       }
+      // Indexed with its primary, from every user's tools. The list here is only this
+      // admin's, and a full sync of it would remove the other users' tools.
+      if (isRouteOverPersonalPrimary(server, servers)) {
+        continue;
+      }
 
       let tools: Tool[];
       let principals: string[] | undefined;
 
       if (hasPersonalAuthentication(server.config)) {
         // Personal-credential server: borrow the principals that can reach it.
-        const usernames = await listBindingUsernames(server.name, server.config?.owner);
-        if (usernames.length === 0) {
+        const collected = await collectBoundUserTools(server.name, server.config?.owner);
+        if (collected.usernames.length === 0) {
           skippedServers += 1;
           results.push({
             serverName: server.name,
@@ -395,7 +338,6 @@ export const reindexSmartRouting = async (req: Request, res: Response): Promise<
           continue;
         }
 
-        const collected = await collectToolsForPrincipals(server.name, usernames);
         principals = collected.principals;
         tools = collected.tools;
         if (tools.length === 0) {

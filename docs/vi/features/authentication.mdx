@@ -69,6 +69,8 @@ JWT, [passkey](#passkey) và các OAuth grant của MCPHub được gắn với 
 
 Nâng cấp từ thông tin xác thực chưa có phiên bản phiên yêu cầu đăng nhập lại và kết nối lại các OAuth client. Các bản triển khai dùng cơ sở dữ liệu sẽ thêm cột `session_version` cho phép null vào `oauth_tokens` thông qua cơ chế đồng bộ schema thông thường khi khởi động. Hãy khởi động lại mọi replica khi nâng cấp.
 
+OAuth server tích hợp đọc được client secret và token lưu ở dạng văn bản thuần hoặc hash SHA-256. Theo mặc định, nó ghi văn bản thuần, nên bạn có thể nâng cấp từ v1.4.2 hoặc quay lại phiên bản đó mà không cần chuyển đổi dữ liệu. Để chỉ lưu hash, hãy [bật hash](/vi/configuration/replicas#hash-thông-tin-xác-thực-oauth-sau-khi-nâng-cấp) khi bạn không còn cần quay lại phiên bản cũ.
+
 `POST /api/auth/register` tuân theo chính sách tự đăng ký tùy chọn ở trên và luôn tạo người dùng không phải admin. Dùng API quản lý người dùng của quản trị viên để gán vai trò.
 
 Tài khoản admin đầu tiên được tạo khi khởi động bởi `initializeDefaultUser()`. Nếu chưa có người dùng nào, MCPHub tạo `admin` và dùng `ADMIN_PASSWORD` nếu được đặt. Khi chạy qua `pnpm dev`, nó dùng `admin123`; các cách khởi động khác tạo mật khẩu ngẫu nhiên và in ra nhật ký máy chủ.

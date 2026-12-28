@@ -446,6 +446,26 @@ describe('OpenAPIClient - binary response handling (#1877)', () => {
     },
   );
 
+  test.each(['application/json', 'text/plain', ''])(
+    'keeps integers past Number.MAX_SAFE_INTEGER served as %s unchanged',
+    (contentType) => {
+      const body =
+        '{"id":1867425398122405890,"ids":[-9007199254740993],"big":1e400,"n":42,"x":1.5,"s":"1867425398122405890"}';
+      const result = decodeOpenApiResponse(
+        {
+          status: 200,
+          headers: contentType ? { 'content-type': contentType } : {},
+          data: Buffer.from(body),
+        },
+        { name: 'get_order', path: '/orders/{id}' },
+        null,
+      );
+
+      expect(formatOpenApiToolResult(result)).toEqual({ content: [{ type: 'text', text: body }] });
+      expect((result as { n: number }).n).toBe(42);
+    },
+  );
+
   test('strips query parameters and fragments from resolvedTarget resource URIs', () => {
     const result = decodeOpenApiResponse(
       {

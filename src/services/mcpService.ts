@@ -129,6 +129,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { createResourceHandlers, normalizeResourceForList } from './mcpResources.js';
+import {
+  ResourceSubscriptionManager,
+  ResourceSubscriptionUnsupportedError,
+  type ResourceSubscriptionHandle,
+  type ResourceUpdateDelivery,
+  type SubscriptionProtocol,
+} from './mcpResourceSubscriptions.js';
 import type {
   FilteredGroupServersResult,
   IsolatedClientContext,
@@ -153,6 +160,10 @@ import {
 import { PrincipalRuntimeService } from './principalRuntimeService.js';
 import { UserContextService } from './userContextService.js';
 import { registerMcpEventHandlers } from './mcpEventsService.js';
+import {
+  refreshUpstreamCapabilityCatalogs,
+  summarizeUpstreamCapabilities,
+} from './upstreamCapabilities.js';
 import { deleteCredentialBindings, missingCredentialError } from './credentialBindingService.js';
 import {
   CredentialBindingError,
@@ -179,6 +190,7 @@ export {
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   type Client,
+  type OAuthClientProvider,
   SSEClientTransport,
   StreamableHTTPClientTransport,
   StreamableHTTPClientTransportOptions,
@@ -232,6 +244,14 @@ import {
 } from './toolEmbeddingSyncState.js';
 import { OpenAPIClient } from '../clients/openapi.js';
 import { GraphQLClient } from '../clients/graphql.js';
+import {
+  evaluateRouteServer,
+  extractRouteHeaderValue,
+  isRouteServerInfo,
+  projectPrimaryToolsForRoute,
+  ROUTE_HEADER_NAME,
+} from './routeServerService.js';
+import { authorizationService } from './authorizationService.js';
 import { RequestContextService } from './requestContextService.js';
 import { getDataService } from './services.js';
 import {
@@ -244,6 +264,7 @@ import {
   ServerConfigWithName,
 } from '../dao/index.js';
 import { initializeAllOAuthClients } from './oauthService.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 import { createOAuthProvider, MCPHubOAuthProvider } from './mcpOAuthProvider.js';
 import { isBearerKeyExpired } from '../utils/bearerKeyExpiry.js';
 import { initSmartRoutingService, isSmartRoutingGroup } from './smartRoutingService.js';
@@ -625,7 +646,12 @@ export const initUpstreamServers = async (): Promise<void> => {
   await registerAllTools(true);
 
   // Initialize smart routing service with references to mcpService functions
-  initSmartRoutingService(getVisibleServerInfos, filterToolsByConfig, filterToolsByGroup);
+  initSmartRoutingService(
+    getVisibleServerInfos,
+    filterToolsByConfig,
+    filterToolsByGroup,
+    resolveRoutesForRequest,
+  );
 };
 
 type McpServerDescriptor = {
@@ -636,7 +662,19 @@ type McpServerDescriptor = {
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
+  resourcesSubscribe?: boolean;
 };
+
+const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
+  infos.some(
+    (info) =>
+      info.enabled !== false &&
+      !isRequestScopedTarget(info.config) &&
+      (info.client
+        ? !isHubSelfConnection(info.client) &&
+          info.client.getServerCapabilities?.()?.resources?.subscribe === true
+        : info.config?.startOnDemand === true && info.supportsResourceSubscribe === true),
+  );
 
 // Blank parts are dropped; nothing left means no instructions at all, not "".
 const joinInstructions = (...parts: (string | undefined)[]): string | undefined =>
@@ -670,16 +708,19 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     // Built-in smart routing hints first, then the group's own text and the skills hint
     const smartRoutingInstructions =
       group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
+    const { filteredServerInfos } = await getFilteredServerInfosForGroup(getGroupLookupName(group));
     return {
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
+      resourcesSubscribe: hasResourceSubscriptionSupport(filteredServerInfos),
     };
   }
 
   const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
+  const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
     // A group with one visible server is still a group, even if its name matches.
@@ -703,6 +744,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       appendGroupSuffix: false,
       // Never substitute the hosted catalog for a missing upstream capability.
       skillsDelivery: proxy ? 'off' : skillsDelivery,
+      resourcesSubscribe,
     };
   }
 
@@ -720,6 +762,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
+    resourcesSubscribe,
   };
 };
 
@@ -732,20 +775,28 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
     const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
     const authorization =
       RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
-    if (group && authorization && !isSmartRoutingGroup(group)) {
-      const route = await findRouteGroup(group);
-      if (route) {
-        const { filteredServerInfos } = await getFilteredServerInfosForGroup(group, {
-          requireClient: true,
-        });
-        await registerMcpEventHandlers(server, route, authorization, filteredServerInfos);
+    if (group && authorization) {
+      const lookup = getGroupLookupName(group);
+      const route = lookup ? await findRouteGroup(lookup) : null;
+      if (route || group === '$smart') {
+        const { filteredServerInfos } = await getFilteredServerInfosForGroup(lookup);
+        await registerMcpEventHandlers(
+          server,
+          route,
+          authorization,
+          filteredServerInfos,
+          subscribeResourceForClient,
+          isSmartRoutingGroup(group),
+        );
       }
     }
     return server;
   }
 
   if (!servers[sessionId]) {
-    servers[sessionId] = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    downstreamServerSessionIds.set(server, sessionId);
+    servers[sessionId] = server;
   } else {
     logger.log(`MCP server already exists for sessionId: ${sessionId}`);
   }
@@ -754,6 +805,7 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
 
 export const deleteMcpServer = (sessionId: string): void => {
   delete servers[sessionId];
+  void resourceSubscriptions.unsubscribeSession(sessionId);
   // Clean up any per-session isolated upstream clients for this session
   cleanupIsolatedSession(sessionId);
 };
@@ -965,7 +1017,222 @@ const broadcastListChanged = (
   });
 };
 
+const resolveRouteOwnerPrincipal = async (
+  owner?: string,
+): Promise<import('./authorizationService.js').RequestPrincipal | null> => {
+  if (!owner) {
+    return null;
+  }
+  const user = await getUserDao().findByUsername(owner);
+  if (user) {
+    return user as import('./authorizationService.js').RequestPrincipal;
+  }
+  // Unknown/deleted owner: fail closed as a non-admin principal with no group memberships.
+  return { username: owner, isAdmin: false, userGroups: [] };
+};
+
+const canRouteOwnerUse = async (routeInfo: ServerInfo, member: ServerInfo): Promise<boolean> => {
+  const ownerPrincipal = await resolveRouteOwnerPrincipal(routeInfo.owner);
+  return !ownerPrincipal || authorizationService.can('server.discover', member, ownerPrincipal);
+};
+
+const evaluateRouteServerForOwner = async (
+  routeInfo: ServerInfo,
+  inventory: ServerInfo[],
+  extraCheck?: (member: ServerInfo) => boolean,
+): Promise<import('../types/index.js').RouteValidationStatus> => {
+  const ownerPrincipal = await resolveRouteOwnerPrincipal(routeInfo.owner);
+  return evaluateRouteServer(routeInfo, inventory, new Date(), (member) => {
+    if (ownerPrincipal && !authorizationService.can('server.discover', member, ownerPrincipal)) {
+      return false;
+    }
+    if (extraCheck && !extraCheck(member)) {
+      return false;
+    }
+    return true;
+  });
+};
+
+// The tools last handed to the search index for each shared route entry.
+const indexedRouteTools = new WeakMap<ServerInfo, { tools: Tool[]; at: number }>();
+// Dashboard polls re-evaluate routes, so a failing index must not be retried each time.
+const ROUTE_INDEX_RETRY_MS = 60_000;
+
+/** Evaluate a shared route entry and keep its search index in step with its tools. */
+const evaluateSharedRoute = async (routeInfo: ServerInfo): Promise<void> => {
+  const { status, primary } = await evaluateRouteServerForOwner(routeInfo, serverInfos);
+  // Like any disconnected server, a route keeps its rows through an outage.
+  if (status !== 'ok') return;
+  // A primary that has connected but not listed its tools yet is not an empty one.
+  const primaryInfo = getServerByName(primary ?? '');
+  if (
+    routeInfo.tools.length === 0 &&
+    !(primaryInfo && getServerCacheVersions(primaryInfo).tools > 0)
+  ) {
+    return;
+  }
+  const indexed = indexedRouteTools.get(routeInfo);
+  const shouldRetry =
+    needsToolEmbeddingSyncRetry(routeInfo) &&
+    Date.now() - (indexed?.at ?? 0) >= ROUTE_INDEX_RETRY_MS;
+  if (!shouldRetry && isDeepStrictEqual(indexed?.tools, routeInfo.tools)) return;
+  indexedRouteTools.set(routeInfo, { tools: routeInfo.tools, at: Date.now() });
+  trackToolEmbeddingSync(
+    routeInfo,
+    syncToolsAsVectorEmbeddings(routeInfo.name, routeInfo.tools, {
+      knownRuntimeToolNames: routeInfo.tools.map((tool) => tool.name),
+    }),
+    '[EMBED_SYNC_ERROR] Failed to sync route tool embeddings',
+  );
+};
+
+const revalidateAllRouteServers = async (): Promise<void> => {
+  for (const info of serverInfos) {
+    if (isRouteServerInfo(info) && info.enabled !== false) {
+      await evaluateSharedRoute(info);
+    }
+  }
+};
+
+/**
+ * Routes as the current request sees them, for Smart Routing. A route is left out
+ * when the caller cannot see its primary, whose tools it would otherwise reveal.
+ */
+const resolveRoutesForRequest = async (infos: ServerInfo[]): Promise<ServerInfo[]> => {
+  const resolved = await Promise.all(
+    infos.map(async (info) => {
+      if (!isRouteServerInfo(info) || info.enabled === false) return info;
+      if (!getVisibleServerByName(info.config?.route?.primary ?? '')) return undefined;
+      const copy = { ...info };
+      await evaluateRouteServerForOwner(copy, getRequestServers(serverInfos));
+      return copy;
+    }),
+  );
+  return resolved.filter((info): info is ServerInfo => info !== undefined);
+};
+
+/**
+ * A route as `viewer` sees it in the dashboard. Personal servers only connect per
+ * user, so a route over them is as healthy as the viewer's own connections.
+ */
+const presentRouteForViewer = async (
+  routeInfo: ServerInfo,
+  viewer: RequestPrincipal | null,
+  loadOwn: (info: ServerInfo) => Promise<ServerInfo>,
+): Promise<ServerInfo> => {
+  const route = routeInfo.config?.route;
+  if (!route || !viewer?.username || routeInfo.enabled === false) return routeInfo;
+  const targets = new Set([route.primary, ...Object.values(route.members)]);
+  const personal = serverInfos.filter(
+    (info) =>
+      targets.has(info.name) &&
+      hasPersonalAuthentication(info.config) &&
+      authorizationService.can('server.discover', info, viewer),
+  );
+  if (!personal.length) return routeInfo;
+  const own = new Map(
+    await Promise.all(
+      personal.map(async (info) => [info.name, await loadOwn(info)] as const),
+    ),
+  );
+  const copy = { ...routeInfo };
+  await evaluateRouteServerForOwner(
+    copy,
+    serverInfos.map((info) => own.get(info.name) ?? info),
+  );
+  return copy;
+};
+
+export const recheckRouteServer = async (
+  name: string,
+  principal?: import('./authorizationService.js').RequestPrincipal | null,
+): Promise<import('../types/index.js').RouteValidationStatus | null> => {
+  const routeInfo = serverInfos.find((info) => info.name === name);
+  if (!routeInfo || !isRouteServerInfo(routeInfo)) {
+    return null;
+  }
+
+  const ownerPrincipal = await resolveRouteOwnerPrincipal(routeInfo.owner);
+  const isMemberPermitted = (member: ServerInfo): boolean => {
+    if (ownerPrincipal && !authorizationService.can('server.discover', member, ownerPrincipal)) {
+      return false;
+    }
+    if (principal && !authorizationService.can('server.discover', member, principal)) {
+      return false;
+    }
+    return true;
+  };
+
+  // Refresh live tool lists on connected member servers when possible so manual
+  // re-checks detect upstream changes immediately.
+  const memberNames = new Set(Object.values(routeInfo.config?.route?.members ?? {}));
+  if (routeInfo.config?.route?.primary) {
+    memberNames.add(routeInfo.config.route.primary);
+  }
+  // The caller's own view of members that connect with personal credentials.
+  const own = new Map<string, ServerInfo>();
+  await Promise.allSettled(
+    [...memberNames].map(async (memberName) => {
+      const shared = serverInfos.find((info) => info.name === memberName);
+      if (!shared || shared.enabled === false || !isMemberPermitted(shared)) return;
+      const isPersonal = hasPersonalAuthentication(shared.config);
+      let release: (() => void) | undefined;
+      try {
+        let member = shared;
+        if (isPersonal) {
+          if (!principal?.username) return;
+          const lease = await principalRuntimes.acquire(memberName, principal);
+          release = lease.release;
+          member = lease.info;
+          own.set(memberName, member);
+        }
+        if (member.status !== 'connected' || !member.client) return;
+        const result = await member.client.listTools({}, member.options || {});
+        if (Array.isArray(result?.tools)) {
+          const normalizedTools = result.tools.map((tool) =>
+            normalizeToolForCache(member.name, tool),
+          );
+          // Later list-changed notifications compare against this cache, so a change
+          // must also reach the snapshot and search index now.
+          if (isDeepStrictEqual(member.tools, normalizedTools)) {
+            member.tools = preserveListFreshness(result.tools, normalizedTools);
+          } else if (isPersonal) {
+            updatePersonalToolsCache(member, result.tools, normalizedTools);
+          } else {
+            updateServerToolsCache(member, result.tools, { normalizedTools });
+          }
+        }
+        const serverVersion = member.client.getServerVersion?.();
+        if (serverVersion) {
+          member.version = serverVersion.version;
+          member.serverInfoName = serverVersion.name;
+        }
+      } catch (error) {
+        logger.warn(`Failed to refresh tools for route member '${memberName}'`, {
+          error: summarizeErrorForLogging(error),
+        });
+      } finally {
+        release?.();
+      }
+    }),
+  );
+
+  // Shared state follows the owner only; the requester's view stays in a copy.
+  await evaluateSharedRoute(routeInfo);
+  const status = evaluateRouteServer(
+    { ...routeInfo },
+    serverInfos.map((info) => own.get(info.name) ?? info),
+    new Date(),
+    isMemberPermitted,
+  );
+  broadcastListChanged('tool', (server) => server.sendToolListChanged());
+  return status;
+};
+
 export const broadcastToolListChanged = (): void => {
+  void revalidateAllRouteServers().catch((error) => {
+    logger.warn('Failed to revalidate route servers:', summarizeErrorForLogging(error));
+  });
   broadcastListChanged('tool', (server) => server.sendToolListChanged());
 };
 
@@ -1028,6 +1295,14 @@ export const updateServerInfoMetadata = (
   const serverInfo = getServerByName(serverName);
   if (serverInfo?.config) {
     serverInfo.config = withServerMetadata(serverInfo.config, metadata);
+  }
+};
+
+// Point a live route at renamed members; the caller broadcasts, which re-evaluates it.
+export const updateServerInfoRoute = (serverName: string, route: ServerConfig['route']): void => {
+  const serverInfo = getServerByName(serverName);
+  if (serverInfo?.config) {
+    serverInfo.config = { ...serverInfo.config, route };
   }
 };
 
@@ -1237,6 +1512,9 @@ export const syncToolsAsVectorEmbeddings = (
  * - otherwise (the reindex endpoint, which passes the union of every binding's
  *   tools): the list is complete, so rows of tools outside it are pruned.
  *
+ * A route over this server has no tools outside a user's request either, so its
+ * rows are written here too, from the same list.
+ *
  * Resolves to the number of tools handed to the vector store.
  */
 export const syncCredentialServerToolEmbeddings = async (
@@ -1259,6 +1537,16 @@ export const syncCredentialServerToolEmbeddings = async (
     ...options,
     knownRuntimeToolNames: batchRuntimeNames,
   });
+  for (const route of serverInfos) {
+    if (route.enabled === false || route.config?.route?.primary !== serverName) continue;
+    const primary = getServerByName(serverName);
+    if (!primary || !(await canRouteOwnerUse(route, primary))) continue;
+    await syncCredentialServerToolEmbeddings(
+      route.name,
+      projectPrimaryToolsForRoute(route.name, { name: serverName, tools }),
+      options?.partial ? { partial: true } : undefined,
+    );
+  }
   return enabledTools.length;
 };
 
@@ -1681,6 +1969,21 @@ export const updateServerToolsCache = (
   );
 };
 
+// One user's view of a personal server: never shared, and never the whole index.
+const updatePersonalToolsCache = (
+  serverInfo: ServerInfo,
+  tools: McpTool[],
+  normalizedTools: Tool[],
+): void => {
+  recordCapabilitySnapshot(serverInfo, tools);
+  serverInfo.tools = preserveListFreshness(tools, normalizedTools);
+  trackToolEmbeddingSync(
+    serverInfo,
+    syncCredentialServerToolEmbeddings(serverInfo.name, serverInfo.tools, { partial: true }),
+    '[EMBED_SYNC_ERROR] Failed to sync personal tool embeddings',
+  );
+};
+
 const updateServerPromptsCache = (
   serverInfo: ServerInfo,
   prompts: McpPrompt[],
@@ -2037,19 +2340,23 @@ export interface ServerConnectionStats {
 // Normalize and infer server type for safe client display
 const normalizeServerType = (
   type?: string,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route' | undefined => {
   if (!type) return undefined;
-  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'];
+  const allowed = ['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'];
   return allowed.includes(type) ? (type as any) : undefined;
 };
 
 const inferServerType = (
   conf?: ServerConfig,
-): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined => {
+): 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route' | undefined => {
   if (!conf) return undefined;
 
   const normalized = normalizeServerType(conf.type);
   if (normalized) return normalized;
+
+  if (conf.route?.primary || (conf.route?.members && Object.keys(conf.route.members).length > 0)) {
+    return 'route';
+  }
 
   // OpenAPI configs should be treated as openapi even when type is omitted
   if (conf.openapi?.url || conf.openapi?.schema) {
@@ -2108,6 +2415,7 @@ export const connected = (): boolean => {
 // Global cleanup function to close all connections
 export const cleanupAllServers = (): void => {
   cancelPendingForms();
+  void resourceSubscriptions.reset();
   stopPackageUpdateSweep();
   if (clientStateSweep) clearInterval(clientStateSweep);
   clientStateSweep = undefined;
@@ -2279,9 +2587,10 @@ export function createRequestContextAwareFetch(
   return wrappedFetch;
 }
 
-const attachFetchDisposal = <T extends { close?: () => Promise<void> }>(
+const attachFetchDisposal = <T extends StreamableHTTPClientTransport | SSEClientTransport>(
   transport: T,
   fetchWithDispose: { dispose?: () => Promise<void> },
+  createExchangeTransport?: () => Promise<T>,
 ): T => {
   if (typeof transport.close !== 'function' || typeof fetchWithDispose.dispose !== 'function') {
     return transport;
@@ -2289,6 +2598,20 @@ const attachFetchDisposal = <T extends { close?: () => Promise<void> }>(
   const close = transport.close.bind(transport);
   const dispose = fetchWithDispose.dispose.bind(fetchWithDispose);
   let closing: Promise<void> | undefined;
+  // SDK negotiation closes the transport on an OAuth challenge. Keep the
+  // provider's PKCE/discovery state, but never redeem through a disposed agent.
+  if (createExchangeTransport && typeof transport.finishAuth === 'function') {
+    const finish = transport.finishAuth.bind(transport);
+    transport.finishAuth = async (code: string | URLSearchParams, iss?: string) => {
+      const exchange = closing ? await createExchangeTransport() : undefined;
+      try {
+        const redeem = exchange ? exchange.finishAuth.bind(exchange) : finish;
+        return await (typeof code === 'string' ? redeem(code, iss) : redeem(code));
+      } finally {
+        await exchange?.close();
+      }
+    };
+  }
   transport.close = () => (closing ??= Promise.resolve().then(() => close()).finally(() => dispose()));
   return transport;
 };
@@ -2324,7 +2647,7 @@ export const createTransportFromConfig = async (
   name: string,
   conf: ServerConfig,
   principalUsername?: string,
-  authorizationProvider?: MCPHubOAuthProvider,
+  authorizationProvider?: OAuthClientProvider,
   credential?: RequestScopedCredential,
   canStartStdio?: () => boolean,
 ): Promise<any> => {
@@ -2412,6 +2735,9 @@ export const createTransportFromConfig = async (
     transport = attachFetchDisposal(
       new StreamableHTTPClientTransport(new URL(conf.url || ''), options),
       requestAwareFetch,
+      authProvider
+        ? () => createTransportFromConfig(name, conf, principalUsername, authProvider)
+        : undefined,
     );
   } else if (conf.url) {
     // SSE transport
@@ -2461,7 +2787,13 @@ export const createTransportFromConfig = async (
     options.fetch =
       personalOAuthContexts.get(conf)?.wrapFetch(requestAwareFetch) || requestAwareFetch;
 
-    transport = attachFetchDisposal(new SSEClientTransport(new URL(conf.url), options), requestAwareFetch);
+    transport = attachFetchDisposal(
+      new SSEClientTransport(new URL(conf.url), options),
+      requestAwareFetch,
+      authProvider
+        ? () => createTransportFromConfig(name, conf, principalUsername, authProvider)
+        : undefined,
+    );
   } else if (conf.command) {
     if (conf.requiresStdioOwnerGrant === true && !hasStdioOwnerPermission(ownerUser)) {
       throw new Error(
@@ -2816,9 +3148,13 @@ const callToolWithReconnectInner = async (
               clearInterval(serverInfo.keepAliveIntervalId);
               serverInfo.keepAliveIntervalId = undefined;
             }
+            const replacedClient = serverInfo.client;
+            if (replacedClient) replacedClient.onclose = undefined;
+            await resourceSubscriptions
+              .handleServerClosed(serverInfo.name, { permanent: false })
+              .catch(() => undefined);
             try {
-              if (serverInfo.client) serverInfo.client.onclose = undefined;
-              serverInfo.client?.close();
+              replacedClient?.close();
             } catch {
               /* empty */
             }
@@ -2831,7 +3167,11 @@ const callToolWithReconnectInner = async (
             serverInfo.client = newClient;
             serverInfo.transport = newTransport;
             serverInfo.status = 'connected';
+            serverInfo.supportsResourceSubscribe = isHubSelfConnection(newClient)
+              ? false
+              : newClient.getServerCapabilities?.()?.resources?.subscribe === true;
             setupServerKeepAlive(serverInfo, server);
+            void resourceSubscriptions.handleServerConnected(serverInfo);
           }
 
           // Point the local refs at the new connection for the next attempt.
@@ -2949,6 +3289,7 @@ const setupServerKeepAlive = (serverInfo: ServerInfo, serverConfig: ServerConfig
       if (current?.client !== client || current.status !== 'connected') return;
       current.status = 'disconnected';
       current.error = 'Upstream connection closed';
+      void resourceSubscriptions.handleServerClosed(current.name, { permanent: false });
       // Only arm stdio recovery after an established connection is lost.
       if (alwaysOnStdio) current.recovery ??= { attempts: 0 };
       setupServerKeepAlive(current, serverConfig);
@@ -3123,7 +3464,11 @@ const initializeClientsForPass = async (
       // OpenAPI servers have no deferred child process, so they connect normally.
       // Preserve existing runtime state (tools/prompts populated from a previous
       // connection) so the tool list stays visible to agents even while sleeping.
-      if (expandedConf.startOnDemand === true && isStdioServer(expandedConf)) {
+      const awaitsValues =
+        Boolean(serverName) &&
+        serverName !== name &&
+        existingServerInfos.some((info) => info.name === name && info.awaitingValues);
+      if (expandedConf.startOnDemand === true && isStdioServer(expandedConf) && !awaitsValues) {
         const existingOnDemand = existingServerInfos.find((s) => s.name === name);
         const configChanged =
           JSON.stringify(withoutReadOnlyMetadata(existingOnDemand?.config)) !==
@@ -3146,6 +3491,10 @@ const initializeClientsForPass = async (
         // closed client is never "ready".
         const needsRespawn =
           configChanged || (onDemandInfo.status === 'connected' && !onDemandInfo.client);
+        // A targeted reconnect (e.g. the user edited in the missing values) ends
+        // the waiting state. Keeping the flag would permanently bypass the
+        // hidden-values error masking in getServersInfo.
+        const endsWaiting = serverName === name && onDemandInfo.awaitingValues === true;
         Object.assign(onDemandInfo, {
           owner: expandedConf.owner,
           visibility: expandedConf.visibility,
@@ -3153,6 +3502,7 @@ const initializeClientsForPass = async (
           sharedWithUsers: expandedConf.sharedWithUsers,
           enabled: true,
           config: expandedConf,
+          ...(endsWaiting ? { awaitingValues: undefined, error: null } : {}),
           ...(needsRespawn
             ? {
                 status: 'disconnected' as const,
@@ -3228,6 +3578,25 @@ const initializeClientsForPass = async (
 
       let transport: any;
       let openApiClient;
+      if (expandedConf.type === 'route') {
+        const serverInfo: ServerInfo = {
+          name,
+          owner: expandedConf.owner,
+          visibility: expandedConf.visibility,
+          sharedWithUserGroups: expandedConf.sharedWithUserGroups,
+          sharedWithUsers: expandedConf.sharedWithUsers,
+          status: 'disconnected',
+          error: null,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: expandedConf.enabled === undefined ? true : expandedConf.enabled,
+          config: expandedConf,
+        };
+        nextServerInfos.push(serverInfo);
+        continue;
+      }
       if (expandedConf.type === 'graphql') {
         const serverInfo: ServerInfo = {
           name,
@@ -3645,10 +4014,13 @@ const initializeClientsForPass = async (
             logger.log(`Successfully connected client for server: ${name}`);
             const serverVersion = client.getServerVersion?.();
             info.version = serverVersion?.version;
+            info.serverInfoName = serverVersion?.name;
             info.instructions = client.getInstructions?.();
             // Record the resolved npx/uvx package version backing this server.
             applyResolvedPackageVersion(info, expandedConf);
             const capabilities: ServerCapabilities | undefined = client.getServerCapabilities();
+            info.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
+            info.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
             logger.log('Server capabilities', JSON.stringify(capabilities));
 
             // A self-connection only mirrors this hub's aggregate lists. Loading
@@ -3660,6 +4032,10 @@ const initializeClientsForPass = async (
               info.prompts = [];
               info.resources = [];
               info.resourceTemplates = [];
+              info.supportsResourceSubscribe = false;
+              info.capabilitySummary = undefined;
+              info.upstreamSkills = undefined;
+              info.upstreamEvents = undefined;
               info.status = 'connected';
               info.error = null;
               setupServerKeepAlive(info, expandedConf);
@@ -3816,10 +4192,12 @@ const initializeClientsForPass = async (
             current.status = 'connected';
             current.error = null;
             setupServerKeepAlive(current, expandedConf);
+            void resourceSubscriptions.handleServerConnected(current);
             // List handlers only expose capabilities from connected servers.
             if (discoveredTools !== undefined) broadcastToolListChanged();
             if (discoveredPrompts !== undefined) broadcastPromptListChanged();
             if (discoveredResources !== undefined) broadcastResourceListChanged();
+            void refreshUpstreamCapabilityCatalogs(current);
           }),
         )
         .catch(
@@ -3839,10 +4217,8 @@ const initializeClientsForPass = async (
               return;
             }
 
-            // Check if this is an OAuth authorization error
-            const isOAuthError =
-              error?.message?.includes('OAuth authorization required') ||
-              error?.message?.includes('Authorization required');
+            // Check if this is an OAuth authorization / re-authorization error
+            const isOAuthError = isOAuthReauthorizationError(error);
 
             if (isOAuthError) {
               // OAuth provider should have already set the status to 'oauth_required'
@@ -3907,6 +4283,7 @@ const initializeClientsForPass = async (
   entriesPublished = true;
   for (const info of displacedStdio) closeServerRuntime(info);
   retainPublishedServerLogs();
+  await revalidateAllRouteServers();
 
   // Populate the tool cache for on-demand stdio servers so their tools are
   // visible to agents, then put them back to sleep. Running here (rather than
@@ -4075,60 +4452,78 @@ export const getServersInfo = async (
   const scopedInfos = serverNames
     ? filterServerInfos.filter((info) => serverNames.has(info.name))
     : filterServerInfos;
-  const presentedInfos = await Promise.all(
-    scopedInfos.map(async (info) => {
-      if (
-        !hasPersonalAuthentication(info.config) ||
-        info.enabled === false ||
-        !principal?.username ||
-        principal.credentialEligible === false
-      )
-        return info;
-      let ownOAuth: ServerInfo['oauth'];
+  const presentInfo = async (info: ServerInfo): Promise<ServerInfo> => {
+    if (
+      !hasPersonalAuthentication(info.config) ||
+      info.enabled === false ||
+      !principal?.username ||
+      principal.credentialEligible === false
+    )
+      return info;
+    let ownOAuth: ServerInfo['oauth'];
+    try {
+      const personal = hasPersonalOAuth(info.config)
+        ? await PersonalOAuthContext.load(
+            info.name,
+            principal.username,
+            (await getServerDao().findById(info.name))!,
+          )
+        : undefined;
+      ownOAuth = personal
+        ? {
+            identityMode: 'personal' as const,
+            connected: hasUsablePersonalOAuthGrant(personal),
+            authorizationUrl: personal.authorizationUrl,
+          }
+        : undefined;
+      const lease = await principalRuntimes.acquire(
+        info.name,
+        principal,
+        options?.preferIdleCatalog ? 'dashboard' : 'tools',
+      );
       try {
-        const personal = hasPersonalOAuth(info.config)
-          ? await PersonalOAuthContext.load(
-              info.name,
-              principal.username,
-              (await getServerDao().findById(info.name))!,
-            )
-          : undefined;
-        ownOAuth = personal
-          ? {
-              identityMode: 'personal' as const,
-              connected: hasUsablePersonalOAuthGrant(personal),
-              authorizationUrl: personal.authorizationUrl,
-            }
-          : undefined;
-        const lease = await principalRuntimes.acquire(
-          info.name,
-          principal,
-          options?.preferIdleCatalog ? 'dashboard' : 'tools',
-        );
-        try {
-          return { ...lease.info, config: info.config, ...(ownOAuth ? { oauth: ownOAuth } : {}) };
-        } finally {
-          lease.release();
-        }
-      } catch (error) {
-        return {
-          ...info,
-          ...(ownOAuth ? { status: 'oauth_required' as const, oauth: ownOAuth } : {}),
-          error:
-            error instanceof CredentialBindingError || error instanceof UpstreamRequestError
-              ? error.message
-              : 'Unable to prepare upstream server',
-        };
+        return { ...lease.info, config: info.config, ...(ownOAuth ? { oauth: ownOAuth } : {}) };
+      } finally {
+        lease.release();
       }
-    }),
-  );
+    } catch (error) {
+      return {
+        ...info,
+        ...(ownOAuth ? { status: 'oauth_required' as const, oauth: ownOAuth } : {}),
+        error:
+          error instanceof CredentialBindingError || error instanceof UpstreamRequestError
+            ? error.message
+            : 'Unable to prepare upstream server',
+      };
+    }
+  };
+  // A route's members may be on another page, or shared by several routes.
+  const presentations = new Map<string, Promise<ServerInfo>>();
+  const presentOnce = (info: ServerInfo): Promise<ServerInfo> => {
+    let presented = presentations.get(info.name);
+    if (!presented) {
+      presented = presentInfo(info);
+      presentations.set(info.name, presented);
+    }
+    return presented;
+  };
 
+  await revalidateAllRouteServers();
+  const presentedInfos = await Promise.all(
+    scopedInfos.map((info) =>
+      isRouteServerInfo(info)
+        ? presentRouteForViewer(info, principal, presentOnce)
+        : presentOnce(info),
+    ),
+  );
   const infos = presentedInfos
     .filter((info) => requestedServerNames.has(info.name)) // Only include requested servers
     .map(
       ({
         name,
         version,
+        serverInfoName,
+        routeStatus,
         client,
         packageVersion,
         latestVersion,
@@ -4142,6 +4537,10 @@ export const getServersInfo = async (
         resources,
         createTime,
         capabilityCache,
+        awaitingValues,
+        capabilitySummary,
+        upstreamSkills: upstreamSkillCatalog,
+        upstreamEvents: upstreamEventCatalog,
         error,
         recovery,
         oauth,
@@ -4186,21 +4585,42 @@ export const getServersInfo = async (
           };
         });
 
+        // Catalogs are cached unfiltered at connect time; apply the current
+        // resource settings here so manifest toggles show without a reconnect.
+        const visibleSkillCatalog = upstreamSkillCatalog?.filter(
+          (skill) => serverConfig?.resources?.[skill.uri]?.enabled !== false,
+        );
+
         return {
           name,
           version,
           recovery: enabled ? recovery : undefined,
           protocolVersion:
-            enabled && status === 'connected' && resolvedType !== 'openapi' && resolvedType !== 'graphql'
+            enabled &&
+            status === 'connected' &&
+            resolvedType !== 'openapi' &&
+            resolvedType !== 'graphql' &&
+            resolvedType !== 'route'
               ? client?.getNegotiatedProtocolVersion?.()
               : undefined,
+          ...(serverInfoName ? { serverInfoName } : {}),
+          ...(routeStatus ? { routeStatus } : {}),
           instructions,
           owner,
           visibility,
           status,
-          error: error && hasHiddenValues ? 'Server connection failed' : error,
+          // The note about missing values names variables but contains no values.
+          error:
+            error && hasHiddenValues && !awaitingValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
+          ...(enabled && status === 'connected' && capabilitySummary ? { capabilitySummary } : {}),
+          ...(enabled && status === 'connected' && visibleSkillCatalog?.length
+            ? { upstreamSkills: visibleSkillCatalog }
+            : {}),
+          ...(enabled && status === 'connected' && upstreamEventCatalog?.length
+            ? { upstreamEvents: upstreamEventCatalog }
+            : {}),
           prompts: promptsWithEnabled,
           resources: resourcesWithEnabled,
           createTime,
@@ -4237,7 +4657,8 @@ export const getServersInfo = async (
             serverConfig?.repositoryUrl ||
             serverConfig?.documentationUrl ||
             serverConfig?.command ||
-            serverConfig?.staging
+            serverConfig?.staging ||
+            serverConfig?.route
               ? {
                   ...(serverConfig?.id ? { id: serverConfig.id } : {}),
                   ...(resolvedType ? { type: resolvedType } : {}),
@@ -4260,6 +4681,14 @@ export const getServersInfo = async (
                   // runner binary name (e.g. "npx", "uvx").
                   ...(serverConfig?.command ? { command: serverConfig.command } : {}),
                   ...(serverConfig?.staging ? { staging: { ...serverConfig.staging } } : {}),
+                  ...(serverConfig?.route
+                    ? {
+                        route: {
+                          ...serverConfig.route,
+                          members: { ...serverConfig.route.members },
+                        },
+                      }
+                    : {}),
                 }
               : undefined,
         };
@@ -4542,11 +4971,17 @@ const classifyUnavailableReason = (qualifiedName: string): string => {
   if (server.enabled === false) {
     return 'server-disabled';
   }
-  // Server exists and is enabled: distinguish a caller-hidden server from a
-  // tool/prompt that is missing (or group-filtered) on a visible server.
-  return getVisibleServerByName(serverName)
-    ? 'tool-or-prompt-not-found'
-    : 'server-hidden-from-caller';
+  // Server exists and is enabled: distinguish a caller-hidden server, a
+  // disconnected upstream, and a tool/prompt that is missing (or group-filtered)
+  // on a connected visible server.
+  const visible = getVisibleServerByName(serverName);
+  if (!visible) {
+    return 'server-hidden-from-caller';
+  }
+  if (visible.status !== 'connected') {
+    return 'server-disconnected';
+  }
+  return 'tool-or-prompt-not-found';
 };
 
 // Add new server
@@ -4565,6 +5000,48 @@ export const addServer = async (
   }
 };
 
+/**
+ * Connect servers that were just imported. Those that still need values stay
+ * disconnected instead of being started with empty credentials; editing them,
+ * or a restart, connects them.
+ */
+export const startImportedServers = async (
+  imported: ReadonlyArray<{ name: string; missingEnvVars?: string[] }>,
+): Promise<void> => {
+  const configs = new Map((await getServerDao().findAll()).map((conf) => [conf.name, conf]));
+  const ready: string[] = [];
+  for (const { name, missingEnvVars } of imported) {
+    const conf = configs.get(name);
+    if (!conf) continue;
+    // Servers with request credentials are never connected here anyway.
+    if (!missingEnvVars?.length || requiresRequestCredentials(conf)) {
+      ready.push(name);
+    } else if (!serverInfos.some((info) => info.name === name)) {
+      serverInfos = [
+        ...serverInfos,
+        {
+          name,
+          owner: conf.owner,
+          visibility: conf.visibility,
+          sharedWithUserGroups: conf.sharedWithUserGroups,
+          sharedWithUsers: conf.sharedWithUsers,
+          status: 'disconnected',
+          error: `Not connected: no value for ${missingEnvVars.join(', ')}`,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: true,
+          awaitingValues: true,
+        },
+      ];
+    }
+  }
+  // One pass connects every server that has no runtime entry yet, so it covers all
+  // of `ready`, and leaves alone the entries added above.
+  if (ready.length > 0) await notifyToolChanged(ready[0]);
+};
+
 // Remove server
 export const removeServer = async (
   name: string,
@@ -4581,7 +5058,7 @@ export const removeServer = async (
     // dropping the serverInfos reference. Without this, a stdio child launched
     // via npx / npm exec outlives the request and becomes an unkillable orphan
     // that leaks memory until the container is restarted.
-    closeServer(name);
+    closeServer(name, { permanent: true });
 
     try {
       await enqueueServerCleanup(name);
@@ -4658,7 +5135,8 @@ function checkAuthError(result: any) {
 
 // Close server client and transport (keeps the entry in serverInfos; the next
 // initializeClientsFromSettings rebuild drops it if it is no longer configured).
-export function closeServer(name: string) {
+export function closeServer(name: string, options?: { permanent?: boolean }) {
+  void resourceSubscriptions.handleServerClosed(name, { permanent: options?.permanent === true });
   principalRuntimes.invalidate({ serverName: name });
   const serverInfo = serverInfos.find((serverInfo) => serverInfo.name === name);
   if (serverInfo) {
@@ -4680,7 +5158,7 @@ export function closeServer(name: string) {
 }
 
 function disconnectStdioRuntime(info: ServerInfo): void {
-  closeServer(info.name);
+  closeServer(info.name, { permanent: true });
   info.status = 'disconnected';
   info.error = STDIO_PERMISSION_REVOKED;
 }
@@ -4717,6 +5195,11 @@ const { beginOnDemandToolCall, ensureServerReady, shutdownOnDemandServer } =
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged: (...args) => broadcastToolListChanged(...args),
+    summarizeUpstreamCapabilities,
+    refreshUpstreamCapabilityCatalogs,
+    onServerConnected: (info) => {
+      void resourceSubscriptions.handleServerConnected(info);
+    },
   });
 
 /**
@@ -4808,7 +5291,7 @@ export const toggleServerStatus = async (
   const applyRuntimeToggle = async (targetEnabled: boolean): Promise<void> => {
     // If disabling, disconnect the server and remove from active servers
     if (!targetEnabled) {
-      closeServer(name);
+      closeServer(name, { permanent: true });
 
       // Update the server info to show as disconnected and disabled
       const index = serverInfos.findIndex((s) => s.name === name);
@@ -5315,6 +5798,9 @@ const { handleListToolsRequestImpl, handleCallToolRequestImpl, resolvePinnedSmar
     withStagingTools,
     dispatchCodeModeToolCall: (request, extra) =>
       handleOriginalToolCallRequest(request, extra, extra?.policyGroupId),
+    refreshRouteServer: (routeInfo: ServerInfo) =>
+      evaluateRouteServerForOwner(routeInfo, getRequestServers(serverInfos)),
+    canRouteOwnerUse,
   });
 
 const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromptHandlers({
@@ -5330,6 +5816,7 @@ const {
   handleListResourcesRequestImpl,
   handleListResourceTemplatesRequestImpl,
   handleReadResourceRequestImpl,
+  resolveResourceSubscriptionTargetImpl,
 } = createResourceHandlers({
   getMcpAppsRouteContext,
   getGroupLookupName,
@@ -5554,6 +6041,7 @@ const createPrincipalRuntime = async (
           : undefined,
       );
       const capabilities = client.getServerCapabilities();
+      info.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
       let succeededPersonalCapabilities = 0;
       if (capabilities?.tools) {
         const { tools } = await info.client.listTools({}, info.options);
@@ -5621,7 +6109,11 @@ const createPrincipalRuntime = async (
       if (personalSecondaryFailure !== undefined && succeededPersonalCapabilities === 0) {
         throw personalSecondaryFailure;
       }
-      if (!info.requestScoped) info.version = client.getServerVersion()?.version;
+      if (!info.requestScoped) {
+        const serverVersion = client.getServerVersion?.();
+        info.version = serverVersion?.version;
+        info.serverInfoName = serverVersion?.name;
+      }
       // Record the resolved npx/uvx package version backing this server.
       applyResolvedPackageVersion(info, resolvedConfig);
       client.onclose = () => {
@@ -5695,8 +6187,49 @@ export const getServerToolsForPrincipal = async (
 };
 
 type McpHandler = (request: any, extra: any) => Promise<any>;
+
+const getRouteMemberForCall = (info: ServerInfo, extra: any): string | undefined => {
+  const route = info.config?.route;
+  const routeKey =
+    extractRouteHeaderValue(
+      extra?.headers?.[ROUTE_HEADER_NAME] ??
+        extra?.headers?.['X-MCP-Route'] ??
+        RequestContextService.getInstance().getHeader(ROUTE_HEADER_NAME),
+    ) ?? route?.defaultRoute;
+  return routeKey ? route?.members[routeKey] : undefined;
+};
+
+/** Add each route's primary and, for a call, the member its caller selected. */
+const withRouteTargets = (
+  infos: ServerInfo[],
+  call: { extra: any } | undefined,
+  allMembers = false,
+): ServerInfo[] => {
+  if (!infos.some(isRouteServerInfo)) return infos;
+  const expanded = new Map(infos.map((info) => [info.name, info]));
+  const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
+  for (const info of infos) {
+    const route = isRouteServerInfo(info) ? info.config?.route : undefined;
+    if (!route) continue;
+    const names = [
+      route.primary,
+      ...(allMembers ? Object.values(route.members) : []),
+      ...(call ? [getRouteMemberForCall(info, call.extra)] : []),
+    ];
+    for (const name of names) {
+      const member = name ? visibleByName.get(name) : undefined;
+      if (member && !expanded.has(member.name)) expanded.set(member.name, member);
+    }
+  }
+  return [...expanded.values()];
+};
+
 const withModernLists =
-  (handler: McpHandler, fields: Array<Exclude<UpstreamList, 'templates'>>): McpHandler =>
+  (
+    handler: McpHandler,
+    fields: Array<Exclude<UpstreamList, 'templates'>>,
+    options?: { keepCachedOnRefreshFailure?: boolean },
+  ): McpHandler =>
   async (request, extra) => {
     if (
       !getRequestServers(serverInfos).some((info) => info.client?.getProtocolEra?.() === 'modern')
@@ -5738,11 +6271,19 @@ const withModernLists =
         .sort((a, b) => b.prefix.length - a.prefix.length);
       if (targets.length) selected = [targets[0].info];
     }
+    if (fields[0] === 'tools') {
+      // A route serves its primary's tools and calls a member; neither is in its scope.
+      selected = withRouteTargets(
+        selected,
+        typeof requestedName === 'string' ? { extra } : undefined,
+      );
+    }
     const scoped = createRequestServerProjection(serverInfos);
     const requestClients: Client[] = [];
     try {
       await Promise.all(
         selected.map(async (info) => {
+          let isDisposableClient = false;
           try {
             let discoveryInfo = info;
             const serverConfig = info.config;
@@ -5752,6 +6293,7 @@ const withModernLists =
               !info.requestScoped &&
               serverConfig?.passthroughHeaders?.some(isSafePassthroughHeader)
             ) {
+              isDisposableClient = true;
               // Reuse neither snapshots nor pending work across forwarded identities.
               // A disposable modern client also isolates SDK tool definitions and read caches.
               const transport = await createTransportFromConfig(
@@ -5781,19 +6323,25 @@ const withModernLists =
               await connectClientWithDiagnostics(client, transport, info.options || {});
             }
             await refreshModernServerLists(discoveryInfo, fields);
-          } catch {
-            // Exclude only this upstream for this request. Keep its shared state
-            // intact so later requests retry; disconnected projections force TTL zero.
-            scoped.set(info.name, {
-              ...info,
-              status: 'disconnected',
-              client: undefined,
-              tools: [],
-              prompts: [],
-              resources: [],
-            });
+          } catch (error) {
+            const keepCached =
+              Boolean(options?.keepCachedOnRefreshFailure) && !isDisposableClient;
+            if (!keepCached) {
+              // Exclude only this upstream for this request. Keep its shared state
+              // intact so later requests retry; disconnected projections force TTL zero.
+              scoped.set(info.name, {
+                ...info,
+                status: 'disconnected',
+                client: undefined,
+                tools: [],
+                prompts: [],
+                resources: [],
+              });
+            }
             logger.warn('Failed to refresh upstream discovery for request', {
               serverName: info.name,
+              fallbackToCachedSnapshot: keepCached,
+              error: summarizeErrorForLogging(error),
             });
           }
         }),
@@ -5869,7 +6417,12 @@ const withPrincipalServers =
     // A call to a known target must not spawn or keep unrelated personal children alive.
     const selected =
       target && (operation === 'tool' || operation === 'prompt') ? [target] : candidates;
-    const templated = selected.filter((info) => requiresRequestCredentials(info.config));
+    const expandedSelected = withRouteTargets(
+      selected,
+      operation === 'tool' ? { extra } : undefined,
+      operation !== 'tool',
+    );
+    const templated = expandedSelected.filter((info) => requiresRequestCredentials(info.config));
     if (!templated.length) return handler(request, extra);
     const user = UserContextService.getInstance().getCurrentUser() as RequestPrincipal | null;
     const releases: Array<() => void | Promise<void>> = [];
@@ -5920,9 +6473,16 @@ const withPrincipalServers =
         operation !== 'list' &&
         operation !== 'tools-list' &&
         requestedName !== 'search_tools'
-          ? templated[0]
+          ? candidates[0]
           : undefined);
-      const failure = requiredTarget ? failures.get(requiredTarget.name) : undefined;
+      let failure = requiredTarget ? failures.get(requiredTarget.name) : undefined;
+      if (operation === 'tool' && isRouteServerInfo(requiredTarget)) {
+        // Only the route's primary and selected member were prepared for this call.
+        const routeFailures = [...failures.values()];
+        failure =
+          routeFailures.find((error) => error instanceof PersonalAuthorizationRequiredError) ??
+          routeFailures[0];
+      }
       if (failure) {
         if (operation === 'resource')
           return {
@@ -5956,11 +6516,8 @@ const withPrincipalServers =
               : { ...request, params: { ...request.params, name: `${prefix}${requestedName}` } };
         }
       }
-      const result = await withRequestServers([...scoped.values()], () =>
-        handler(resolvedRequest, extra),
-      );
-      if (operation === 'tools-list' && result.tools?.length === 0) {
-        const authorizationFailures = [...failures].filter(
+      const assertPersonallyAuthorized = (entries: Array<[string, Error]>) => {
+        const authorizationFailures = entries.filter(
           ([, error]) => error instanceof PersonalAuthorizationRequiredError,
         );
         if (authorizationFailures.length) {
@@ -5973,6 +6530,19 @@ const withPrincipalServers =
             },
           );
         }
+      };
+      if (operation === 'tools-list' && getGroupLookupName(group) && !isSmartRoutingGroup(group)) {
+        // This listing fails closed without the primary, so say what the user has to do.
+        const primaries = new Set(candidates.map((info) => info.config?.route?.primary));
+        const primaryFailures = [...failures].filter(([name]) => primaries.has(name));
+        assertPersonallyAuthorized(primaryFailures);
+        if (primaryFailures.length) throw primaryFailures[0][1];
+      }
+      const result = await withRequestServers([...scoped.values()], () =>
+        handler(resolvedRequest, extra),
+      );
+      if (operation === 'tools-list' && result.tools?.length === 0) {
+        assertPersonallyAuthorized([...failures]);
       }
       return result;
     } finally {
@@ -6083,13 +6653,30 @@ const withCacheHints =
     return { ...result, ttlMs, cacheScope: 'private' };
   };
 
-const listToolsWithPrincipal = withPrincipalServers(
-  withModernLists(withCacheHints(handleListToolsRequestImpl, false, 'tools'), ['tools']),
-  'tools-list',
+// Handlers evaluate routes against the caller's own servers, so give each request
+// its own copy: one caller's restrictions must not change the shared route state.
+const withRouteCopies =
+  (handler: McpHandler): McpHandler =>
+  (request, extra) => {
+    const infos = getRequestServers(serverInfos);
+    if (!infos.some(isRouteServerInfo)) return handler(request, extra);
+    return withRequestServers(
+      infos.map((info) => (isRouteServerInfo(info) ? { ...info } : info)),
+      () => handler(request, extra),
+    );
+  };
+
+const listToolsWithPrincipal = withRouteCopies(
+  withPrincipalServers(
+    withModernLists(withCacheHints(handleListToolsRequestImpl, false, 'tools'), ['tools']),
+    'tools-list',
+  ),
 );
-const callToolWithPrincipal = withPrincipalServers(
-  withModernLists(handleCallToolRequestImpl, ['tools']),
-  'tool',
+const callToolWithPrincipal = withRouteCopies(
+  withPrincipalServers(
+    withModernLists(handleCallToolRequestImpl, ['tools'], { keepCachedOnRefreshFailure: true }),
+    'tool',
+  ),
 );
 // Run before personal-runtime acquisition: rejected targets must not resolve credentials.
 const withToolPolicy = async (
@@ -6250,6 +6837,24 @@ const withToolPolicy = async (
       content: [{ type: 'text', text: `Error: Tool not available: ${requested}` }],
       isError: true,
     };
+  }
+  // Every endpoint needs a route's members in scope, including global and $smart.
+  const eligibleNames = new Set(eligible.map((info) => info.name));
+  const visibleByName = new Map(getVisibleServerInfos().map((info) => [info.name, info]));
+  for (const info of [...eligible]) {
+    if (!isRouteServerInfo(info) || !info.config?.route) continue;
+    const memberNames = new Set<string>(Object.values(info.config.route.members));
+    if (info.config.route.primary) memberNames.add(info.config.route.primary);
+    for (const memberName of memberNames) {
+      if (eligibleNames.has(memberName)) continue;
+      const memberInfo = visibleByName.get(memberName);
+      if (!memberInfo) continue;
+      const memberDecision = await evaluatePolicy(memberInfo.name, undefined, true, toolAction);
+      if (memberDecision.decision !== 'deny') {
+        eligibleNames.add(memberName);
+        eligible.push(memberInfo);
+      }
+    }
   }
   return withRequestServers(eligible, () => handler(request, extra));
 };
@@ -6512,7 +7117,7 @@ const withContentPolicy =
   };
 
 const getPromptWithPrincipal = withPrincipalServers(
-  withModernLists(handleGetPromptRequestImpl, ['prompts']),
+  withModernLists(handleGetPromptRequestImpl, ['prompts'], { keepCachedOnRefreshFailure: true }),
   'prompt',
 );
 const listPromptsWithPrincipal = withPrincipalServers(
@@ -6552,6 +7157,396 @@ export const handleGetPromptRequest: McpHandler = (request, extra) =>
 export const handleReadResourceRequest: McpHandler = (request, extra) =>
   withReplicaServerScope(() => readResourceAuthorized(request, extra));
 
+export const resourceSubscriptions = new ResourceSubscriptionManager((name) =>
+  getServerByName(name),
+);
+
+const downstreamServerSessionIds = new WeakMap<Server, string>();
+
+const getDownstreamSessionId = (server: Server | undefined, sessionId?: string): string => {
+  if (sessionId) return sessionId;
+  if (!server) return '';
+  let assigned = downstreamServerSessionIds.get(server);
+  if (!assigned) {
+    assigned = `server:${randomUUID()}`;
+    downstreamServerSessionIds.set(server, assigned);
+  }
+  return assigned;
+};
+
+export interface SubscribeResourceOptions {
+  uri: string;
+  extra?: any;
+  sessionId?: string;
+  protocol: SubscriptionProtocol;
+  /** Pin a derived event to the same server as the authorized resource read. */
+  eventTarget?: { name: string; id: string; authorized: () => Promise<boolean> };
+  downstreamSubscriptionId?: string | number;
+  signal?: AbortSignal;
+  deliver: (event: ResourceUpdateDelivery) => Promise<void> | void;
+  onRevoked?: () => void;
+}
+
+export const subscribeResourceForClient = async (
+  options: SubscribeResourceOptions,
+): Promise<ResourceSubscriptionHandle> => {
+  const { uri, protocol, downstreamSubscriptionId, signal, deliver, onRevoked } = options;
+  const extra = options.extra ?? {};
+  const sessionId = options.sessionId || extra.sessionId || '';
+  const group = getMcpRequestGroup(extra);
+  const lookupGroup = getGroupLookupName(group);
+  const userContextService = UserContextService.getInstance();
+  const requestContextService = RequestContextService.getInstance();
+  const capturedUser = userContextService.getCurrentUser();
+  const capturedRequestContext = requestContextService.getRequestContext();
+  const subscriptionAuthRecheck = capturedRequestContext?.subscriptionAuthRecheck;
+  const userExistedAtSubscribe = capturedUser?.username
+    ? Boolean(await getUserDao().findByUsername(capturedUser.username))
+    : false;
+  const baseRequestContext = capturedRequestContext
+    ? {
+        ...capturedRequestContext,
+        headers: {},
+        authorizationMemo: undefined,
+      }
+    : undefined;
+
+  const withFreshScope = async <T>(
+    action: (liveUser: IUser | null) => Promise<T>,
+  ): Promise<T | null> => {
+    let recheckedUser = capturedUser;
+    let allowedServerIds: readonly string[] | undefined;
+    let allowedServerNames: readonly string[] | undefined;
+    let freshRequestContext = baseRequestContext;
+
+    if (subscriptionAuthRecheck) {
+      const auth = await subscriptionAuthRecheck();
+      if (!auth.valid) {
+        return null;
+      }
+      recheckedUser = auth.user ?? null;
+      allowedServerIds = auth.allowedServerIds;
+      allowedServerNames = auth.allowedServerNames;
+      if (freshRequestContext) {
+        freshRequestContext = {
+          ...freshRequestContext,
+          username: auth.user?.username,
+          keyId: auth.keyId,
+          keyName: auth.keyName,
+          keyKind: auth.kind,
+          excludedServers: auth.excludedServerNames,
+          hostedAuth: auth.hostedAuth,
+          authMethod: auth.authMethod,
+          verifiedActor: auth.verifiedActor,
+          authorizationMemo: undefined,
+        };
+      }
+    }
+
+    let liveUser: IUser | null = recheckedUser ?? null;
+    const authMethod = freshRequestContext?.authMethod;
+    const shouldCheckLocalUser =
+      liveUser?.username &&
+      authMethod !== 'hosted_key' &&
+      authMethod !== 'forward_auth' &&
+      (liveUser as RequestPrincipal).credentialEligible !== false;
+    if (shouldCheckLocalUser && liveUser) {
+      const storedUser = await getUserDao().findByUsername(liveUser.username);
+      if (storedUser) {
+        if (storedUser.disabled) return null;
+        liveUser = storedUser;
+      } else if (
+        userExistedAtSubscribe ||
+        authMethod === 'dashboard_jwt' ||
+        authMethod === 'better_auth' ||
+        authMethod === 'oauth_server' ||
+        authMethod === 'bearer_key_user'
+      ) {
+        return null;
+      }
+    }
+
+    const execute = () =>
+      withReplicaServerScope(async () => {
+        if (lookupGroup) {
+          const liveGroup = await findRouteGroup(lookupGroup);
+          if (liveGroup && !canAccessGroupRoute(liveGroup, liveUser ?? undefined)) {
+            return null;
+          }
+        }
+        return action(liveUser);
+      });
+
+    const withKey = () => {
+      if (allowedServerIds) {
+        return withPersonalKeyServers(allowedServerIds, execute);
+      }
+      if (allowedServerNames) {
+        return withKeyAllowedServers(allowedServerNames, execute, {
+          suppressHubBuiltins: !group,
+        });
+      }
+      return execute();
+    };
+
+    const withReq = () =>
+      freshRequestContext
+        ? requestContextService.runWithCustomRequestContext(freshRequestContext, withKey)
+        : withKey();
+
+    return userContextService.runWithContext(withReq, liveUser);
+  };
+
+  const resolveWithModernRefresh = withModernLists(
+    async (_request, requestExtra) => resolveResourceSubscriptionTargetImpl(uri, requestExtra),
+    ['resources'],
+  );
+
+  return withReplicaServerScope(async () => {
+    const { filteredServerInfos: candidateServers } =
+      await getFilteredServerInfosForGroup(lookupGroup);
+    const personalCandidates = candidateServers.filter((info) =>
+      hasPersonalAuthentication(info.config),
+    );
+    const leases = new Map<string, { info: ServerInfo; release: () => void | Promise<void> }>();
+    let transferredLeaseName: string | undefined;
+    let releaseWakeHold: (() => void) | undefined;
+    let releaseLease: (() => void | Promise<void>) | undefined;
+
+    try {
+      if (personalCandidates.length > 0) {
+        const user = userContextService.getCurrentUser() as RequestPrincipal | null;
+        if (
+          user?.username &&
+          user.credentialEligible !== false &&
+          requestContextService.getKeyKindContext() !== 'system'
+        ) {
+          await Promise.all(
+            personalCandidates.map(async (info) => {
+              try {
+                const lease = await principalRuntimes.acquire(info.name, user, 'live');
+                leases.set(info.name, lease);
+              } catch {
+                // Skip unconfigured or unauthorized personal servers so other
+                // servers in the same group remain subscribable.
+              }
+            }),
+          );
+        }
+      }
+
+      const scoped = createRequestServerProjection(serverInfos);
+      for (const [name, lease] of leases) {
+        scoped.set(name, lease.info);
+      }
+
+      return await withRequestServers([...scoped.values()], async () => {
+        const resolved = await resolveWithModernRefresh(
+          { method: 'resources/subscribe', params: { uri } },
+          extra,
+        );
+        if (resolved.status === 'not_found') {
+          throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+        }
+        if (resolved.status === 'unsupported') {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetName = resolved.serverInfo.name;
+        // withModernLists may resolve against a disposable passthrough discovery client;
+        // always bind subscriptions to the canonical live runtime instead.
+        const canonicalInfo =
+          leases.get(targetName)?.info ??
+          getRequestServers(serverInfos).find((info) => info.name === targetName) ??
+          resolved.serverInfo;
+        if (isRequestScopedTarget(canonicalInfo.config)) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const targetDefinition = await getServerDao().findById(targetName);
+        const targetServerId = targetDefinition?.id;
+        const eventTarget = options.eventTarget;
+        if (eventTarget && (eventTarget.name !== targetName || eventTarget.id !== targetServerId)) {
+          throw new ProtocolError(-32002, 'Resource not found');
+        }
+        let activeInfo = canonicalInfo;
+        let isPersonalRuntime = false;
+
+        if (hasPersonalAuthentication(activeInfo.config)) {
+          const lease = leases.get(targetName);
+          if (!lease) {
+            throw new ProtocolError(-32002, `Resource not found: ${uri}`, { uri });
+          }
+          activeInfo = lease.info;
+          releaseLease = lease.release;
+          transferredLeaseName = targetName;
+          isPersonalRuntime = true;
+        } else if (activeInfo.config?.startOnDemand && !activeInfo.client) {
+          releaseWakeHold = beginOnDemandToolCall(activeInfo);
+          await ensureServerReady(activeInfo);
+          activeInfo.lastUsedAt = Date.now();
+        }
+
+        if (!activeInfo.client?.getServerCapabilities?.()?.resources?.subscribe) {
+          throw new ProtocolError(
+            -32601,
+            `Resource subscriptions are not supported for resource: ${uri}`,
+          );
+        }
+
+        const authorizeDelivery = async (): Promise<boolean> => {
+          const allowed = await withFreshScope(async (liveUser) => {
+            const liveDefinition = await getServerDao().findById(targetName);
+            if (liveDefinition) {
+              if (liveDefinition.enabled === false) return false;
+              if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
+                return false;
+              }
+              if (
+                getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0
+              ) {
+                return false;
+              }
+            } else if (targetServerId) {
+              return false;
+            }
+
+            if (isPersonalRuntime) {
+              const principal = liveUser as RequestPrincipal | null;
+              if (
+                !principal?.username ||
+                principal.credentialEligible === false ||
+                requestContextService.getKeyKindContext() === 'system'
+              ) {
+                return false;
+              }
+              let checkLease: { info: ServerInfo; release: () => void | Promise<void> } | undefined;
+              try {
+                checkLease = await principalRuntimes.acquire(targetName, principal, 'live');
+              } catch {
+                return false;
+              }
+              try {
+                const checkScoped = createRequestServerProjection(serverInfos);
+                checkScoped.set(targetName, checkLease.info);
+                const check = await withRequestServers([...checkScoped.values()], () =>
+                  resolveResourceSubscriptionTargetImpl(uri, extra),
+                );
+                return (
+                  check.status === 'ok' &&
+                  check.serverInfo.name === targetName &&
+                  check.upstreamUri === resolved.upstreamUri &&
+                  check.serverInfo.status === 'connected'
+                );
+              } finally {
+                await checkLease.release();
+              }
+            }
+
+            const check = await resolveResourceSubscriptionTargetImpl(uri, extra);
+            return (
+              check.status === 'ok' &&
+              check.serverInfo.name === targetName &&
+              check.upstreamUri === resolved.upstreamUri &&
+              check.serverInfo.status === 'connected'
+            );
+          });
+          return allowed === true;
+        };
+
+        const authorize = eventTarget
+          ? async () => (await eventTarget.authorized()) && (await authorizeDelivery())
+          : authorizeDelivery;
+        if (eventTarget && (!(await authorize()) || signal?.aborted)) {
+          throw new ProtocolError(-32002, 'Resource not found');
+        }
+        const leaseToTransfer = releaseLease;
+        releaseLease = undefined;
+        return await resourceSubscriptions.subscribe({
+          id: randomUUID(),
+          sessionId,
+          serverName: targetName,
+          serverInfo: activeInfo,
+          downstreamUri: resolved.downstreamUri,
+          upstreamUri: resolved.upstreamUri,
+          protocol,
+          downstreamSubscriptionId,
+          isPersonalRuntime,
+          acquireOnDemandHold: isPersonalRuntime ? undefined : beginOnDemandToolCall,
+          releaseLease: leaseToTransfer,
+          requestOptions: activeInfo.options,
+          signal,
+          authorizeDelivery: authorize,
+          deliver,
+          onRevoked,
+        });
+      });
+    } catch (error) {
+      await releaseLease?.();
+      if (error instanceof ResourceSubscriptionUnsupportedError) {
+        throw new ProtocolError(-32601, error.message);
+      }
+      throw error;
+    } finally {
+      releaseWakeHold?.();
+      await Promise.all(
+        [...leases.entries()]
+          .filter(([name]) => name !== transferredLeaseName)
+          .map(([, lease]) => Promise.resolve().then(() => lease.release())),
+      );
+    }
+  });
+};
+
+export const handleSubscribeResourceRequest = async (
+  request: any,
+  extra: any,
+  server?: Server,
+) => {
+  const uri = request?.params?.uri;
+  if (typeof uri !== 'string' || !uri) {
+    throw new ProtocolError(-32602, 'Invalid params: uri is required');
+  }
+  const sessionId = getDownstreamSessionId(server, extra?.sessionId);
+  await subscribeResourceForClient({
+    uri,
+    extra,
+    sessionId,
+    protocol: 'legacy',
+    signal: extra?.signal,
+    deliver: async (event) => {
+      if (!server) {
+        throw new Error('Downstream MCP server is unavailable');
+      }
+      await server.sendResourceUpdated({
+        uri: event.downstreamUri,
+        ...(event.meta ? { _meta: event.meta } : {}),
+      });
+    },
+  });
+  return {};
+};
+
+export const handleUnsubscribeResourceRequest = async (
+  request: any,
+  extra: any,
+  server?: Server,
+) => {
+  const uri = request?.params?.uri;
+  if (typeof uri !== 'string' || !uri) {
+    throw new ProtocolError(-32602, 'Invalid params: uri is required');
+  }
+  const sessionId = getDownstreamSessionId(server, extra?.sessionId);
+  await resourceSubscriptions.unsubscribeBySessionAndUri(sessionId, uri);
+  return {};
+};
+
 // Create McpServer instance
 type CreateMcpServerOptions = {
   group?: string;
@@ -6559,6 +7554,7 @@ type CreateMcpServerOptions = {
   appendGroupSuffix?: boolean;
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
+  resourcesSubscribe?: boolean;
 };
 
 export const createMcpServer = (
@@ -6584,7 +7580,10 @@ export const createMcpServer = (
       capabilities: {
         tools: { listChanged: true },
         prompts: { listChanged: true },
-        resources: { listChanged: true },
+        resources: {
+          listChanged: true,
+          ...(normalizedOptions.resourcesSubscribe ? { subscribe: true } : {}),
+        },
         ...MCP_APPS_CAPABILITIES,
         experimental: {
           ...MCP_APPS_CAPABILITIES.experimental,
@@ -6602,6 +7601,17 @@ export const createMcpServer = (
   server.setRequestHandler('prompts/list', handleListPromptsRequest);
   server.setRequestHandler('resources/list', handleListResourcesRequest);
   server.setRequestHandler('resources/templates/list', handleListResourceTemplatesRequest);
+  server.setRequestHandler('resources/subscribe', (request, extra) =>
+    handleSubscribeResourceRequest(request, extra, server),
+  );
+  server.setRequestHandler('resources/unsubscribe', (request, extra) =>
+    handleUnsubscribeResourceRequest(request, extra, server),
+  );
+  const previousOnClose = server.onclose;
+  server.onclose = () => {
+    void resourceSubscriptions.unsubscribeSession(getDownstreamSessionId(server));
+    previousOnClose?.();
+  };
   const source = normalizedOptions.upstreamSkills;
   if (source) {
     registerUpstreamSkillHandlers(server, source);

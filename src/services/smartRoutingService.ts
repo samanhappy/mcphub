@@ -47,6 +47,7 @@ import { normalizeCodeModeConfig, type ResolvedCodeModeConfig } from './codeMode
 // Reference to serverInfos from mcpService - will be set via init
 let serverInfosRef: ServerInfo[] = [];
 let getServerInfosFn: () => ServerInfo[] = () => serverInfosRef;
+let resolveRoutesFn: ((servers: ServerInfo[]) => Promise<ServerInfo[]>) | undefined;
 let filterToolsByConfigFn: (
   serverName: string,
   tools: Tool[],
@@ -77,12 +78,14 @@ export const initSmartRoutingService = (
     serverConfig?: IGroupServerConfig,
     options?: { skipPolicy?: boolean },
   ) => Promise<Tool[]>,
+  resolveRoutes?: (servers: ServerInfo[]) => Promise<ServerInfo[]>,
 ) => {
   // Store the getter to avoid stale references while staying ESM-safe
   getServerInfosFn = getServerInfos;
   serverInfosRef = getServerInfos();
   filterToolsByConfigFn = filterToolsByConfig;
   filterToolsByGroupFn = filterToolsByGroup;
+  resolveRoutesFn = resolveRoutes;
 };
 
 /**
@@ -287,17 +290,6 @@ const searchToolsInputSchema = {
 export interface SearchToolsOptions {
   tags?: string[];
   servers?: string[];
-}
-
-/** In-process evaluation only. Never read from MCP request arguments. */
-export interface HybridExperimentOptions {
-  mode: 'v0' | 'v1' | 'e1' | 'e1_wk' | 'e1_zf' | 'e2' | 'l1' | 'h1' | 'h2' | 'h3' | 'rerank' | 'union';
-  candidateWindow?: number;
-  fieldWeighted?: boolean;
-  enableBigrams?: boolean;
-  enablePhrases?: boolean;
-  rrfK?: number;
-  minLexicalOnlyScore?: number;
 }
 
 const getServerTags = (server: ServerInfo, storedConfig?: { tags?: unknown } | null): string[] => {
@@ -558,7 +550,8 @@ const getAvailableServers = async (
   const policy =
     existingPolicy ??
     (await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined));
-  const serving = getServerInfos().filter(canServeToolRequests);
+  const infos = getServerInfos();
+  const serving = ((await resolveRoutesFn?.(infos)) ?? infos).filter(canServeToolRequests);
   const servers: ServerInfo[] = [];
   for (const server of serving) {
     const decision =
@@ -971,12 +964,9 @@ const executeScopedVectorSearch = async (params: ScopedSearch): Promise<VectorTo
 };
 
 type VectorBranch = Awaited<ReturnType<typeof searchToolsByVectorDetailed>>;
-type SearchHit =
-  | (VectorToolSearchHit & { matchSource?: 'vector' | 'hybrid' })
-  | { serverName: string; toolName: string; matchSource: 'lexical' };
 
 // SQL applies LIMIT independently per branch, before server scores change the order.
-const restoreV0Hits = (branches: VectorBranch[], limitNum: number) =>
+const restoreVectorWindow = (branches: VectorBranch[], limitNum: number) =>
   branches.flatMap(({ results }) => results.filter((hit) => hit.sqlRank < limitNum)).sort(bySimilarity);
 
 // Deduplicate only after choosing the SQL window: a later row can have a higher blended score.
@@ -985,7 +975,8 @@ const scopedVectorHits = (hits: DetailedVectorToolSearchHit[], params: ScopedSea
   for (const hit of hits) {
     const entry = params.entryByServerName.get(hit.serverName);
     if (!entry) continue;
-    if (entry.visibleTools.length) {
+    // Loaded servers drop stale, disabled, app-only, or denied rows (#2016); idle servers without a list keep stored hits.
+    if (entry.allServerToolsCount > 0) {
       if (!entry.toolEffectiveTagsByName.has(hit.toolName)) continue;
       if (params.hasTagFilter && !eligibleTools(entry, params).some((tool) => tool.name === hit.toolName)) continue;
     }
@@ -1001,7 +992,6 @@ const buildLexicalCatalog = (
   includeServerDescription: boolean,
 ) => {
   const documents: HybridLexicalDocument[] = [];
-  const tools = new Map<string, { serverName: string; toolName: string }>();
   for (const entry of params.entryByServerName.values()) {
     // Group allow-list placeholders on an idle server are not discovered tools.
     if (!entry.allServerToolsCount) continue;
@@ -1014,7 +1004,6 @@ const buildLexicalCatalog = (
       const toolConfig = entry.configFor(tool.name);
       const masked = applyHiddenParams(tool, toolConfig);
       entry.maskedTools.set(tool, masked);
-      tools.set(id, { serverName: server.name, toolName: tool.name });
       documents.push({
         id,
         visibleToolName: projectNameForGroup(tool.name, server.name, serverConfigsByName),
@@ -1027,78 +1016,19 @@ const buildLexicalCatalog = (
       });
     }
   }
-  return { documents, tools };
-};
-
-const normalizeComparable = (text: string) =>
-  text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
-
-const GENERIC_VISIBLE_NAMES = new Set(
-  `get list search find create update delete query check fetch read write run upload download
-   tool tools document documents doc docs item items info data status file files record records
-   result results helper service server resource resources object objects value values content
-   contents text name id ids type config setting settings
-   查 查询 查看 获取 搜索 查找 创建 删除 修改 更新 上传 下载 执行 运行 看`.split(/\s+/),
-);
-
-// Keep identifier components intact. A short Han name is safe only as a whole visible name.
-const containsBoundedName = (text: string, name: string) => {
-  if (!name || name.length >= text.length) return false;
-  const ascii = /[a-z0-9]/.test(name);
-  if (!ascii) {
-    const han = name.match(/\p{Script=Han}/gu);
-    if ((han ?? Array.from(name)).length < 3) return false;
-  }
-  const identifier = /[a-z0-9_-]/;
-  for (let i = text.indexOf(name); i >= 0; i = text.indexOf(name, i + 1)) {
-    // A server:runtimeName storage key must not act like a visible name in a sentence.
-    if (text[i - 1] === ':') continue;
-    if (!ascii || (!identifier.test(text[i - 1] ?? '') && !identifier.test(text[i + name.length] ?? ''))) return true;
-  }
-  return false;
-};
-
-// Decide uniqueness before intersecting with vector hits, never from the top K alone.
-const uniqueVisibleMatch = (query: string, documents: HybridLexicalDocument[]) => {
-  const normalized = normalizeComparable(query);
-  if (!normalized || GENERIC_VISIBLE_NAMES.has(normalized)) return;
-  const separator = getNameSeparator();
-  const allowBare = !/^\p{Script=Han}{1,2}$/u.test(normalized);
-  const exact: string[] = [];
-  const bounded: string[] = [];
-  for (const { id, visibleToolName, exposedServerName } of documents) {
-    const name = normalizeComparable(visibleToolName);
-    if (GENERIC_VISIBLE_NAMES.has(name)) continue;
-    const prefix = normalizeComparable(`${exposedServerName}${separator}`);
-    if (name === normalized || (allowBare && name.startsWith(prefix) && name.slice(prefix.length) === normalized)) {
-      exact.push(id);
-    } else if (containsBoundedName(normalized, name)) {
-      bounded.push(id);
-    }
-  }
-  const matches = exact.length ? exact : bounded;
-  return matches.length === 1 ? matches[0] : undefined;
+  return documents;
 };
 
 const executeHybridSearch = async (
   params: ScopedSearch,
   config: SmartRoutingConfig,
   serverConfigsByName: Map<string, IGroupServerConfig>,
-  experiment: HybridExperimentOptions,
-): Promise<SearchHit[]> => {
+): Promise<VectorToolSearchHit[]> => {
   const started = performance.now();
   const { query, limitNum, thresholdNum } = params;
-  const { mode } = experiment;
-  const e1 = mode === 'e1' || mode === 'e1_wk' || mode === 'e1_zf';
-  const rerank = mode === 'rerank' || mode === 'h1' || mode === 'h2';
-  const hasExplicitThreshold = config.similarityThreshold != null;
-  const scopes = mode === 'l1' ? [] : getVectorScopes(params);
-  if (mode !== 'l1' && !scopes.length) return [];
-  const defaultWindow = mode === 'e1_wk' ? limitNum : limitNum * HYBRID_WINDOW_MULTIPLIER;
-  const windowSize = Math.min(
-    MAX_SEARCH_LIMIT,
-    Math.max(limitNum, experiment.candidateWindow ?? defaultWindow),
-  );
+  const scopes = getVectorScopes(params);
+  if (!scopes.length) return [];
+  const windowSize = Math.min(MAX_SEARCH_LIMIT, limitNum * HYBRID_WINDOW_MULTIPLIER);
   const branches = await Promise.all(
     scopes.map((scope) => searchToolsByVectorDetailed(query, windowSize, thresholdNum, ...scope)),
   );
@@ -1110,87 +1040,45 @@ const executeHybridSearch = async (
   let fallbackReason: string | null = null;
   const metrics = {
     event: 'smart_routing_hybrid_search',
-    mode,
-    vectorStatus: mode === 'l1' ? 'skipped' : vectorStatus,
+    mode: 'rerank',
+    vectorStatus,
     vectorCount: branches.reduce((count, branch) => count + branch.results.length, 0),
     lexicalDocCount: 0,
     lexicalHitCount: 0,
     fusedCount: 0,
   };
-  const vectorHit = (hit: DetailedVectorToolSearchHit): SearchHit =>
-    mode === 'e2' ? { ...hit, matchSource: 'vector' } : hit;
   const fallback = (reason: string) => {
     fallbackReason = reason;
-    // Restore V0 from every non-error branch so a mixed degraded+ok query does not drop authorized hits.
+    // Restore each usable SQL prefix so a failed branch never drops healthy hits.
     const usable = branches.filter((branch) => branch.status !== 'error');
-    return Array.from(scopedVectorHits(restoreV0Hits(usable, limitNum), params).values(), vectorHit);
+    return Array.from(scopedVectorHits(restoreVectorWindow(usable, limitNum), params).values());
   };
 
   try {
-    if (mode === 'v1') return branches.flatMap((branch) => branch.results).sort(bySimilarity);
     if (vectorStatus !== 'ok') return fallback(`vector_${vectorStatus}`);
+    const vectors = scopedVectorHits(
+      branches.flatMap((branch) => branch.results).sort(bySimilarity),
+      params,
+    );
+    if (!vectors.size) return fallback('no_overlap');
 
-    const vectors = scopedVectorHits(branches.flatMap((branch) => branch.results).sort(bySimilarity), params);
-    const zeroHitRecall = mode === 'e1_zf' && !vectors.size && !hasExplicitThreshold;
-    if (rerank && !vectors.size) return fallback('no_overlap');
-    if (e1 && !vectors.size && !zeroHitRecall) return [];
-
-    const { documents, tools } = buildLexicalCatalog(
+    const documents = buildLexicalCatalog(
       params,
       serverConfigsByName,
       config.serverDescriptionMode === 'full',
     );
     metrics.lexicalDocCount = documents.length;
-    if ((e1 && !zeroHitRecall) || mode === 'e2') {
-      const id = uniqueVisibleMatch(query, documents);
-      const hits: SearchHit[] = [];
-      if (id && vectors.has(id)) {
-        hits.push(vectorHit(vectors.get(id)!));
-        vectors.delete(id);
-      } else if (id && mode === 'e2' && !hasExplicitThreshold) {
-        hits.push({ ...tools.get(id)!, matchSource: 'lexical' });
-      }
-      for (const hit of vectors.values()) hits.push(vectorHit(hit));
-      return hits;
-    }
-
-    const union = mode === 'union' || mode === 'h3' || zeroHitRecall;
-    const allowLexicalOnly = union && !hasExplicitThreshold;
-    const lexical = scoreLexicalDocuments(query, documents, {
-      mode: experiment.fieldWeighted === false ? 'flat' : 'fieldWeighted',
-      enableBigrams: experiment.enableBigrams,
-      enablePhrases: experiment.enablePhrases,
-      evaluateLexicalOnly: allowLexicalOnly,
-    });
+    const lexical = scoreLexicalDocuments(query, documents);
     metrics.lexicalHitCount = lexical.hits.length;
-    if (lexical.skipped) return zeroHitRecall ? [] : fallback(lexical.skipReason ?? 'lexical_skipped');
-
-    if (mode === 'l1') {
-      return lexical.hits.map(({ id }) => ({ ...tools.get(id)!, matchSource: 'lexical' }));
-    }
-    if (rerank && !lexical.hits.some(({ id }) => vectors.has(id))) {
-      return fallback('no_overlap');
-    }
+    if (lexical.skipped) return fallback(lexical.skipReason ?? 'lexical_skipped');
+    if (!lexical.hits.some(({ id }) => vectors.has(id))) return fallback('no_overlap');
 
     const fused = fuseHybridCandidates({
       vectorIds: [...vectors.keys()],
       lexicalHits: lexical.hits,
-      mode: union ? 'union' : 'rerank',
-      boostExactVisibleName: mode !== 'h1',
-      allowLexicalOnly,
-      rrfK: experiment.rrfK,
-      minLexicalOnlyScore: experiment.minLexicalOnlyScore,
     });
     metrics.fusedCount = fused.length;
-    return fused.flatMap<SearchHit>(({ id, matchSource }) => {
-      if (matchSource === 'lexical') {
-        const tool = tools.get(id);
-        return tool ? [{ ...tool, matchSource }] : [];
-      }
-      const hit = vectors.get(id);
-      if (!hit) return [];
-      return [union ? { ...hit, matchSource } : hit];
-    });
+    return fused.map(({ id }) => vectors.get(id)!);
   } catch {
     return fallback('lexical_error');
   } finally {
@@ -1198,33 +1086,13 @@ const executeHybridSearch = async (
   }
 };
 
-/** Forward only the public arguments, even if a caller supplies extra properties. */
-export const handleSearchToolsRequest = (
+export const handleSearchToolsRequest = async (
   query: string,
   limit: number,
   sessionId: string,
   requestGroup?: string,
   optionsOrAnnotateTool?: SearchToolsOptions | StagedToolAnnotator,
   annotateToolArg?: StagedToolAnnotator,
-): Promise<any> =>
-  handleSearchToolsRequestInternal(
-    query,
-    limit,
-    sessionId,
-    requestGroup,
-    optionsOrAnnotateTool,
-    annotateToolArg,
-  );
-
-/** The experiment argument is available only to in-process evaluation callers. */
-export const handleSearchToolsRequestInternal = async (
-  query: string,
-  limit: number,
-  sessionId: string,
-  requestGroup?: string,
-  optionsOrAnnotateTool?: SearchToolsOptions | StagedToolAnnotator,
-  annotateToolArg?: StagedToolAnnotator,
-  hybridExperiment?: HybridExperimentOptions,
 ): Promise<ReturnType<typeof buildSearchTextResult>> => {
   if (!query || typeof query !== 'string') {
     throw new Error('Query parameter is required and must be a string');
@@ -1250,9 +1118,7 @@ export const handleSearchToolsRequestInternal = async (
   const thresholdNum =
     smartRoutingConfig.similarityThreshold ?? getHeuristicSimilarityThreshold(query);
 
-  const experiment: HybridExperimentOptions | undefined =
-    hybridExperiment ?? (smartRoutingConfig.hybridSearchEnabled ? { mode: 'rerank' } : undefined);
-  const useHybrid = experiment && experiment.mode !== 'v0';
+  const useHybrid = Boolean(smartRoutingConfig.hybridSearchEnabled);
   if (!useHybrid) logger.log(`Using similarity threshold: ${thresholdNum} for query: "${query}"`);
 
   // Determine server filtering based on route scope ($smart, $smart/{group}, or explicit group/server)
@@ -1411,8 +1277,8 @@ export const handleSearchToolsRequestInternal = async (
     needsToolLevelTagFilter,
     policyActive: policy.active,
   };
-  const searchResults: SearchHit[] = useHybrid
-    ? await executeHybridSearch(searchParams, smartRoutingConfig, serverConfigsByName, experiment)
+  const searchResults = useHybrid
+    ? await executeHybridSearch(searchParams, smartRoutingConfig, serverConfigsByName)
     : await executeScopedVectorSearch(searchParams);
   if (!useHybrid) logger.log(`Search results: ${JSON.stringify(searchResults)}`);
 
@@ -1478,13 +1344,14 @@ export const handleSearchToolsRequestInternal = async (
               };
             }
           }
+        } else {
+          // The index can keep rows of tools the server no longer has (a per-user
+          // sync never prunes them); describe_tool and call_tool reject those names
+          return null;
         }
       }
 
-      // A lexical-only candidate has no stored embedding to fall back to.
-      if (result.matchSource === 'lexical') return null;
-
-      // Fallback to search result if server or tool not found or disabled
+      // Fallback to search result if the server has no tool list or the tool is disabled
       const fallbackToolConfig = entry.configFor(result.toolName);
       const fallbackTags = getEffectiveToolTags(serverTags, fallbackToolConfig);
       if (
@@ -1524,10 +1391,7 @@ export const handleSearchToolsRequestInternal = async (
     const result = searchResults[index];
     return tool && {
       ...tool,
-      ...(result.matchSource === 'lexical'
-        ? {}
-        : { score: roundScore(result.toolSimilarity ?? result.similarity) }),
-      ...(result.matchSource ? { matchSource: result.matchSource } : {}),
+      score: roundScore(result.toolSimilarity ?? result.similarity),
     };
   });
   const modelVisibleTools = scoredTools.filter((tool) => tool !== null);
@@ -1579,7 +1443,6 @@ export const handleSearchToolsRequestInternal = async (
             serverName: tool.serverName,
             ...(Array.isArray(tool.tags) && tool.tags.length > 0 ? { tags: tool.tags } : {}),
             ...(tool.score !== undefined ? { score: tool.score } : {}),
-            ...(tool.matchSource ? { matchSource: tool.matchSource } : {}),
           },
     );
 

@@ -69,6 +69,30 @@ describe('OpenAPI input schema conversion', () => {
     });
     expect(fromOpenApiSchema({ type: ['string', 'null'] })).toEqual({ type: ['string', 'null'] });
   });
+
+  it('turns boolean exclusive bounds into the JSON Schema number form', () => {
+    const converted = fromOpenApiSchema({
+      type: 'object',
+      properties: {
+        amount: { type: 'number', minimum: 0, exclusiveMinimum: true },
+        ratio: { type: 'number', maximum: 1, exclusiveMaximum: true },
+        limit: { type: 'integer', minimum: 1, exclusiveMinimum: false },
+      },
+    });
+
+    expect(converted.properties).toEqual({
+      amount: { type: 'number', exclusiveMinimum: 0 },
+      ratio: { type: 'number', exclusiveMaximum: 1 },
+      limit: { type: 'integer', minimum: 1 },
+    });
+    expect(accepts(converted, { amount: 0.5, ratio: 0.5, limit: 1 })).toBe(true);
+    expect(accepts(converted, { amount: 0 })).toBe(false);
+    expect(accepts(converted, { ratio: 1 })).toBe(false);
+    expect(fromOpenApiSchema({ type: 'number', exclusiveMinimum: 0 })).toEqual({
+      type: 'number',
+      exclusiveMinimum: 0,
+    });
+  });
 });
 
 describe('OpenAPI schema conversion', () => {

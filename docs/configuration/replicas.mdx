@@ -27,6 +27,18 @@ DB_SYNCHRONIZE=false MCPHUB_REPLICA_MODE=true MCPHUB_NODE_ID=a pnpm start
 
 Serving replicas do not create extensions, synchronize tables or rebuild vector indexes at startup. A missing schema, unseeded database, missing persistent secrets, or serving-node `MCPHUB_SETTINGS_SYNC` is a startup error. Keep local binaries, environment variables and files consistent when using stdio servers; their child-process and local filesystem state is not shared.
 
+## Hash OAuth credentials after an upgrade
+
+By default, MCPHub keeps the client secrets and tokens issued by the built-in OAuth server in the plaintext format that v1.4.2 and earlier use. It can read both formats, so replicas can be upgraded one at a time and rolled back without converting data. A later release will store hashes by default.
+
+To store only SHA-256 hashes now, on replicas or a single instance:
+
+1. For PostgreSQL, prepare the schema with `pnpm db:setup`, or apply `docs/migrations/0022-oauth-credential-hash.sql` and `docs/migrations/0024-oauth-token-replay-revocation.sql` if you manage the schema yourself. A single instance with schema synchronization enabled does this at startup.
+2. Upgrade every instance and confirm that none runs v1.4.2 or earlier.
+3. Back up `mcp_settings.json` or the database, then set `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS=true` on every instance and restart. Existing clients and tokens keep working.
+
+The conversion cannot be undone. v1.4.2 and earlier treat a client whose secret is stored only as a hash as public, so they accept any secret for it, and they cannot find hashed tokens. To return to one of those versions after step 3, restore the backup, or regenerate every client secret immediately after the rollback. Turning the setting off affects only new writes.
+
 ## Deploy Docker images with Compose
 
 The repository includes a deployment example in [`examples/replicas/`](https://github.com/samanhappy/mcphub/tree/main/examples/replicas): two MCPHub containers, a persistent PostgreSQL database, a one-off setup job, and Nginx. It requires Docker Compose v2 with `--wait` support and uses the official `samanhappy/mcphub` image. The example uses `latest`; pin `MCPHUB_IMAGE` to a released version or digest for production.

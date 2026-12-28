@@ -41,6 +41,14 @@ it('uses the configured environment URL and replaces the internal prefix', () =>
   expect(getPublicResourceUrl(req)).toBe('https://env.example/external/mcp/team%20one');
 });
 
+it('strips BASE_PATH case-insensitively so the audience matches the routed endpoint', () => {
+  delete process.env.INSTALL_BASE_URL;
+  const upper = { ...req, originalUrl: '/INTERNAL/mcp-admin' } as Request;
+  expect(getPublicResourceUrl(upper)).toBe('http://localhost:3000/internal/mcp-admin');
+  process.env.INSTALL_BASE_URL = 'https://env.example/external';
+  expect(getPublicResourceUrl(upper)).toBe('https://env.example/external/mcp-admin');
+});
+
 it('prefers stored public settings over the environment and forwarded headers', () => {
   process.env.INSTALL_BASE_URL = 'https://env.example/external';
   expect(getPublicResourceUrl(req, { install: { baseUrl: 'https://settings.example/' } })).toBe(

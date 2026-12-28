@@ -139,7 +139,7 @@ Subcommands:
   categories                       list categories
   tags                             list tags`,
 
-  install: `mcphub install <name> [--remote <url>] [--type npm|docker|uvx|pip|binary]
+  install: `mcphub install <name> [--remote <url>] [--type npm|docker|uvx|pip|binary|http]
                           [--to hub|file|stdout] [--out <path>]
                           [--env K=V ...] [--dry-run] [--yes] [--force]
 

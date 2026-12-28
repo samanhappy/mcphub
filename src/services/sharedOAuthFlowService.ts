@@ -62,7 +62,8 @@ export const waitForFreshAuthorizationUrl = async (
     if (
       serverInfo &&
       serverInfo.status !== 'connecting' &&
-      serverInfo.status !== 'oauth_required'
+      (serverInfo.status !== 'oauth_required' ||
+        (!serverInfo.oauth?.authorizationUrl && !serverInfo.connectingPromise))
     ) {
       return serverInfo;
     }
@@ -298,6 +299,49 @@ const toAuthorizationResult = (
  * detached provider would refresh the URL but leave the live transport unable
  * to exchange the code (the provider rejects a superseded state).
  */
+const startExplicitSharedReauthorization = async (
+  serverName: string,
+  serverInfo: NonNullable<ReturnType<typeof getServerByName>>,
+): Promise<void> => {
+  const latestConfig = await loadServerConfig(serverName);
+  if (
+    !latestConfig ||
+    latestConfig.enabled === false ||
+    !latestConfig.url ||
+    latestConfig.type === 'openapi' ||
+    latestConfig.oauth?.enabled === false ||
+    hasPersonalOAuth(latestConfig)
+  ) {
+    return;
+  }
+
+  const { client, runtimeGeneration } = serverInfo;
+  const expandedConfig = await expandServerConfig(latestConfig);
+  const {
+    MCPHubOAuthProvider,
+    OAuthAuthorizationRequiredError,
+    OAuthDiscoveryUnavailableError,
+  } = await import('./mcpOAuthProvider.js');
+  const provider = await MCPHubOAuthProvider.create(serverName, expandedConfig, {
+    isCurrent: () => isSameConnection(serverName, client, runtimeGeneration),
+  });
+
+  try {
+    await provider.startMcpAuthorization();
+  } catch (error) {
+    if (error instanceof OAuthAuthorizationRequiredError) {
+      return;
+    }
+    if (error instanceof OAuthDiscoveryUnavailableError) {
+      logger.warn('OAuth discovery unavailable while starting shared re-authorization', {
+        serverName,
+      });
+      return;
+    }
+    throw error;
+  }
+};
+
 export const getOrStartSharedOAuthAuthorization = (
   serverName: string,
 ): Promise<SharedOAuthAuthorizationResult> => {
@@ -355,6 +399,15 @@ const startSharedOAuthAuthorization = async (
     await ensureSharedOAuthAuthorizationAfterReconnect(serverName, {
       previousPendingState: previousState,
     });
+    refreshed = getServerByName(serverName);
+  } else if (
+    refreshed?.status === 'oauth_required' &&
+    !hasFreshAuthorizationUrl(refreshed, previousState)
+  ) {
+    // When an expired access token cannot be refreshed (e.g. no refresh_token),
+    // reconnect settles into oauth_required without a URL. Start an explicit
+    // re-authorization flow so the user can sign in again without disconnecting first.
+    await startExplicitSharedReauthorization(serverName, refreshed);
     refreshed = getServerByName(serverName);
   }
 

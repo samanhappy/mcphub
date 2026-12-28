@@ -115,13 +115,14 @@ jest.mock('../../src/services/userContextService.js', () => ({
       isAdmin: jest.fn(() => true),
       setCurrentUser: jest.fn(),
       clearCurrentUser: jest.fn(),
-      runWithContext: jest.fn(),
+      runWithContext: (action: () => unknown) => action(),
     })),
   },
 }));
 jest.mock('../../src/services/requestContextService.js', () => ({
   RequestContextService: {
     getInstance: jest.fn(() => ({
+      runWithoutRequestContext: (action: () => unknown) => action(),
       getHostedAuthContext: jest.fn(() => null),
       getBearerKeyContext: jest.fn(() => ({})),
       getGroupContext: jest.fn(),

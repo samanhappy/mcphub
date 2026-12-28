@@ -149,6 +149,9 @@ async function toggle(client: ApiClient, args: string[], globals: GlobalFlags): 
   const { positional, flags } = extractFlags(args, { boolean: ['--on', '--off'] });
   const name = positional[0];
   if (!name) throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
+  if (flags['--on'] && flags['--off']) {
+    throw new CliUsageError('--on and --off cannot be used together');
+  }
   const body: Record<string, unknown> = {};
   if (flags['--on']) body.enabled = true;
   if (flags['--off']) body.enabled = false;

@@ -1,0 +1,42 @@
+{
+  "name": "chatmcp",
+  "display_name": "Chat Desktop App",
+  "description": "– An Open Source Cross-platform GUI Desktop application compatible with Linux, macOS, and Windows, enabling seamless interaction with MCP servers across dynamically selectable LLMs, by **[AIQL](https://github.com/AI-QL/chat-mcp)**",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AI-QL/chat-mcp"
+  },
+  "homepage": "https://github.com/AI-QL/chat-mcp",
+  "author": {
+    "name": "AIQL"
+  },
+  "license": "Apache-2.0",
+  "categories": [
+    "MCP Tools"
+  ],
+  "tags": [
+    "LLM",
+    "Electron",
+    "cross-platform"
+  ],
+  "installations": {
+    "npm": {
+      "type": "npm",
+      "command": "npx",
+      "args": [
+        "-y",
+        "https://github.com/AI-QL/chat-mcp"
+      ],
+      "env": {
+        "SEARCH_PATH": "${SEARCH_PATH}"
+      }
+    }
+  },
+  "arguments": {
+    "SEARCH_PATH": {
+      "description": "This environment variable specifies the system's executable search path, which determines where the operating system looks for executable files when running commands.",
+      "required": false,
+      "example": "C:\\Program Files\\nodejs;C:\\Windows\\System32"
+    }
+  }
+}

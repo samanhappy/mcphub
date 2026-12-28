@@ -3,8 +3,10 @@ import path from 'path';
 import { shippedLocales } from '../utils/shippedLocales';
 import type { ServerFormData } from '../../frontend/src/types';
 import {
+  countServerMetadataFields,
   getAvailableServerFormTabs,
   getServerFormConfiguredTabs,
+  hasServerMetadata,
   validateServerForm,
 } from '../../frontend/src/utils/serverFormUi';
 
@@ -347,10 +349,46 @@ describe('serverFormUi helpers', () => {
     });
   });
 
+  describe('metadata helpers', () => {
+    it('counts only non-empty optional metadata fields', () => {
+      expect(countServerMetadataFields(createBaseForm())).toBe(0);
+      expect(hasServerMetadata(createBaseForm())).toBe(false);
+
+      expect(
+        countServerMetadataFields(
+          createBaseForm({
+            description: '   ',
+            tags: [],
+            repositoryUrl: '  ',
+            documentationUrl: '',
+          }),
+        ),
+      ).toBe(0);
+
+      expect(
+        countServerMetadataFields(
+          createBaseForm({
+            description: 'Time utility',
+            tags: ['utility'],
+          }),
+        ),
+      ).toBe(2);
+      expect(
+        hasServerMetadata(
+          createBaseForm({
+            documentationUrl: 'https://docs.example.com',
+          }),
+        ),
+      ).toBe(true);
+    });
+  });
+
   describe('server form section i18n coverage', () => {
     const requiredKeys = [
       'sectionBasicInfo',
       'sectionConnection',
+      'sectionMetadata',
+      'sectionMetadataHint',
       'sectionAuth',
       'sectionAccess',
       'sectionRuntime',

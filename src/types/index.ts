@@ -112,12 +112,18 @@ export interface MarketServerAuthor {
   name: string;
 }
 
-export interface MarketServerInstallation {
-  type: string;
-  command: string;
-  args: string[];
-  env?: Record<string, string>;
-}
+export type MarketServerInstallation =
+  | {
+      type: 'http';
+      url: string;
+      headers?: Record<string, string>;
+    }
+  | {
+      type: 'stdio' | 'npm' | 'uvx' | 'docker' | 'cli' | 'python' | 'custom';
+      command: string;
+      args: string[];
+      env?: Record<string, string>;
+    };
 
 export interface MarketServerArgument {
   description: string;
@@ -137,6 +143,8 @@ export interface MarketServerTool {
   inputSchema: Record<string, any>;
 }
 
+export type MarketServerCapability = 'apps' | 'skills' | 'events';
+
 export interface MarketServer {
   name: string;
   display_name: string;
@@ -147,6 +155,7 @@ export interface MarketServer {
   license: string;
   categories: string[];
   tags: string[];
+  capabilities?: MarketServerCapability[];
   examples: MarketServerExample[];
   installations: {
     [key: string]: MarketServerInstallation;
@@ -411,7 +420,8 @@ export interface UserConfig {
 // OAuth Client for MCPHub's own authorization server
 export interface IOAuthClient {
   clientId: string; // OAuth client ID
-  clientSecret?: string; // OAuth client secret (optional for public clients with PKCE)
+  clientSecret?: string; // Plaintext OAuth client secret (only on creation/legacy unmigrated records)
+  clientSecretHash?: string; // SHA-256 hex digest of clientSecret stored at rest
   name: string; // Human-readable client name
   redirectUris: string[]; // Allowed redirect URIs
   grants: string[]; // Allowed grant types (e.g., ['authorization_code', 'refresh_token'])
@@ -489,13 +499,19 @@ export interface IOAuthAuthorizationCode {
   username: string; // User who authorized
   codeChallenge?: string; // PKCE code challenge
   codeChallengeMethod?: string; // PKCE code challenge method
+  familyId?: string; // Per-grant family ID carried to issued tokens for replay/reuse revocation
+  usedAt?: Date; // Timestamp when the authorization code was consumed
+  compromised?: boolean; // Set when replay is detected so in-flight token issuance is aborted
 }
 
 // OAuth Token (for MCPHub's authorization server)
 export interface IOAuthToken {
-  accessToken: string; // Access token
+  accessToken?: string; // Plaintext access token (only on issuance/legacy unmigrated records)
+  accessTokenHash?: string; // SHA-256 hex digest of accessToken stored at rest
   accessTokenExpiresAt: Date; // Access token expiration
-  refreshToken?: string; // Refresh token (optional)
+  refreshToken?: string; // Plaintext refresh token (only on issuance/legacy unmigrated records)
+  refreshTokenHash?: string; // SHA-256 hex digest of refreshToken stored at rest
+  rotatedRefreshTokenHash?: string; // SHA-256 hex digest of rotated-out refreshToken (invisible to legacy readers)
   refreshTokenExpiresAt?: Date; // Refresh token expiration
   scope?: string; // Granted scopes
   clientId: string; // Client ID
@@ -503,6 +519,8 @@ export interface IOAuthToken {
   approvalId?: string; // Preserved through refresh-token rotation
   sessionVersion?: string; // Credential version at issuance
   username: string; // Username
+  familyId?: string; // Grant family ID shared across refresh-token rotations
+  rotatedAt?: Date; // Set when this refresh token has been rotated out (kept for reuse detection)
 }
 
 // OAuth Server Configuration
@@ -716,7 +734,7 @@ export interface ServerConfig {
   id?: string; // Stable policy identity; runtime routing remains name-based.
   credentialTemplate?: CredentialSlot[]; // Metadata only; every slot requires a personal binding.
   staging?: ServerStagingConfig; // Server-level file staging trust (#1056); adapter required, shared is admin-only.
-  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql'; // Type of server
+  type?: 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | 'route'; // Type of server
   description?: string; // Optional server note/description for management UI
   tags?: string[];
   repositoryUrl?: string; // Optional link to the server's source repository (#1495)
@@ -875,6 +893,37 @@ export interface ServerConfig {
     security?: OpenAPISecurityConfig; // Security configuration for endpoint calls
     passthroughHeaders?: string[]; // Header names to pass through from tool call requests to the endpoint
   };
+  // Route-context configuration for selecting among identical MCP servers via X-MCP-Route (#1961)
+  route?: ServerRouteConfig;
+}
+
+export interface ServerRouteConfig {
+  primary: string; // Real server name whose tools/list and serverInfo serve as the reference
+  requireIdentical?: boolean; // Strict identity check against primary (defaults to true)
+  defaultRoute?: string; // Optional explicit default route synonym when X-MCP-Route is omitted
+  members: Record<string, string>; // Map of X-MCP-Route synonym -> real server name
+}
+
+export type RouteMemberCheckStatus = 'ok' | 'error' | 'unavailable';
+
+export interface RouteMemberStatus {
+  synonym: string;
+  serverName: string;
+  isPrimary: boolean;
+  status: RouteMemberCheckStatus;
+  reason?: string;
+  checkedAt: string;
+}
+
+export interface RouteValidationStatus {
+  status: 'ok' | 'error';
+  primary: string;
+  primarySynonym?: string;
+  requireIdentical: boolean;
+  defaultRoute?: string;
+  reason?: string;
+  checkedAt: string;
+  members: RouteMemberStatus[];
 }
 
 // One predefined GraphQL operation exposed as a tool (#1657). Exactly one of
@@ -918,6 +967,26 @@ export interface OpenAPISecurityConfig {
   };
 }
 
+// Runtime-only upstream capability projections for the dashboard. Never
+// persisted or round-tripped into a ServerConfig.
+export interface UpstreamCapabilitySummary {
+  skills?: boolean;
+  events?: boolean;
+  apps?: boolean;
+}
+
+export interface UpstreamSkillSummary {
+  uri: string;
+  name: string;
+  description?: string;
+}
+
+export interface UpstreamEventSummary {
+  name: string;
+  description?: string;
+  delivery: string[];
+}
+
 // Information about a server's status and tools
 export interface ServerInfo {
   capabilityCache?: CapabilityCacheStatus;
@@ -928,7 +997,10 @@ export interface ServerInfo {
   // runtimes, never persisted, and used to give staged stdio children the
   // matching per-principal cwd on reconnect.
   principalUsername?: string;
+  serverInfoName?: string; // Upstream serverInfo.name reported during MCP initialization
   version?: string; // Upstream server version reported during MCP initialization
+  awaitingValues?: boolean; // Imported without values it needs; not connected until edited or restarted
+  routeStatus?: RouteValidationStatus; // Live member validation state for type='route' servers (#1961)
   // Resolved package version for stdio servers launched via npx/uvx (see #1166).
   // Read from the runner's install cache (npm _npx / uv tool environments),
   // distinct from `version` which is what the server reports about itself.
@@ -949,6 +1021,10 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
+  capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
+  upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only
+  upstreamEvents?: UpstreamEventSummary[]; // Last listed upstream event catalog; display only
   client?: Client; // Client instance for communication (MCP clients)
   transport?: SSEClientTransport | StdioClientTransport | StreamableHTTPClientTransport; // Transport mechanism used
   openApiClient?: any; // OpenAPI client instance for openapi type servers
@@ -1199,6 +1275,7 @@ export interface TemplateServerConfig extends Omit<ServerConfig, 'owner' | 'oaut
 export interface TemplateGroup {
   name: string;
   description?: string;
+  instructions?: string;
   skillsDelivery?: SkillsDeliveryMode;
   servers: IGroupServerConfig[];
 }
@@ -1229,6 +1306,7 @@ export interface TemplateImportDetail {
   name: string;
   action: 'created' | 'skipped' | 'failed';
   message?: string;
+  missingEnvVars?: string[]; // Values a created server still needs before it can connect
 }
 
 // ─── Context Footprint (token cost) feature ───────────────────────────────

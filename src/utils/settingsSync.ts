@@ -39,6 +39,7 @@ import {
 } from './serverSecretEncryption.js';
 import { logger } from './logger.js';
 import { isLegacyServerId } from './serverIdentity.js';
+import { validateAllowedCidrs } from './ssrf.js';
 import { validateToolPolicies } from './toolPolicy.js';
 
 const deriveFingerprint = promisify(pbkdf2);
@@ -67,7 +68,9 @@ const declarationSchema = z.object({
       z
         .object({
           id: z.string().uuid().optional(),
-          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql']).optional(),
+          type: z
+            .enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'])
+            .optional(),
           url: z.string().optional(),
           command: z.string().optional(),
           args: z.array(z.string()).optional(),
@@ -128,6 +131,14 @@ const declarationSchema = z.object({
           enabled: z.boolean().optional(),
           visibility: z.enum(['private', 'group', 'public']).optional(),
           oauth: z.record(z.string(), z.unknown()).optional(),
+          route: z
+            .object({
+              primary: z.string().min(1),
+              requireIdentical: z.boolean().optional(),
+              defaultRoute: z.string().optional(),
+              members: z.record(z.string(), z.string()),
+            })
+            .optional(),
         })
         .passthrough(),
     )
@@ -173,7 +184,8 @@ const declarationSchema = z.object({
       }),
     )
     .optional(),
-  // Only `toolPolicies` is reconciled; other systemConfig sections stay seed-only.
+  // Only `toolPolicies` and, when opted in, `network.allowedCidrs` are reconciled;
+  // everything else in systemConfig stays seed-only.
   systemConfig: z.object({ toolPolicies: z.unknown().optional() }).passthrough().optional(),
 });
 
@@ -202,6 +214,34 @@ const declaredToolPolicies = (
     );
   }
   return value;
+};
+
+/**
+ * The allowlist relaxes SSRF protection for every upstream, so a range left in
+ * an existing settings file must not take effect without a separate opt-in.
+ */
+export const isAllowedCidrsSyncEnabled = (): boolean =>
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS === 'true';
+
+/**
+ * The declared upstream CIDR allowlist, or `undefined` when its sync is not
+ * enabled or the file does not declare it. Invalid values, including `null`,
+ * reject the whole sync before the transaction starts; `[]` clears the list.
+ */
+const declaredAllowedCidrs = (
+  systemConfig: Record<string, unknown> | undefined,
+): string[] | undefined => {
+  if (!isAllowedCidrsSyncEnabled()) return undefined;
+  const { network } = z
+    .object({ network: z.object({ allowedCidrs: z.unknown().optional() }).optional() })
+    .parse(systemConfig ?? {});
+  const value = network?.allowedCidrs;
+  if (value === undefined) return undefined;
+  if (!validateAllowedCidrs(value))
+    throw new Error(
+      'Settings sync: systemConfig.network.allowedCidrs must be an array of CIDR ranges such as 10.40.2.10/32; use [] to clear it or omit the key to keep the stored list',
+    );
+  return [...new Set(value)];
 };
 
 // Stable object ordering makes a formatting-only Git change harmless to authorization.
@@ -293,6 +333,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
   if (userGroups && new Set(userGroups.map((group) => group.name)).size !== userGroups.length)
     throw new Error('Duplicate user group names in settings');
   const toolPolicies = declaredToolPolicies(declaration.systemConfig);
+  const allowedCidrs = declaredAllowedCidrs(declaration.systemConfig);
 
   // Normalize before opening a transaction so invalid declarations cannot partially apply.
   const servers = await Promise.all(
@@ -303,9 +344,25 @@ export async function syncSettingsToDatabase(): Promise<void> {
         (config.type === 'stdio' && !config.command) ||
         ((config.type === 'sse' || config.type === 'streamable-http') && !config.url) ||
         (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema) ||
-        (config.type === 'graphql' && !config.url)
+        (config.type === 'graphql' && !config.url) ||
+        (config.type === 'route' && !config.route?.primary)
       ) {
         throw new Error(`Server ${serverName} has no connection configuration`);
+      }
+      if (config.type === 'route' && config.route) {
+        for (const [synonym, targetName] of Object.entries(config.route.members)) {
+          if (targetName === serverName) {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference itself`,
+            );
+          }
+          const targetDecl = declaration.mcpServers?.[targetName];
+          if (targetDecl?.type === 'route') {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference another route server '${targetName}'`,
+            );
+          }
+        }
       }
       const oauth = config.oauth ? { ...config.oauth } : undefined;
       // Tokens and pending authorization are runtime state, never declarations.
@@ -339,6 +396,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
     userGroups: { created: 0, updated: 0, unchanged: 0 },
   };
   let toolPoliciesResult = '';
+  let allowedCidrsResult = '';
 
   await getAppDataSource().transaction(async (manager) => {
     const serverRepo = manager.getRepository(Server);
@@ -537,23 +595,35 @@ export async function syncSettingsToDatabase(): Promise<void> {
         }
       }
     }
-    if (toolPolicies !== undefined) {
-      // Last, after any server id rotation has remapped the stored rules: the
-      // declared array replaces them as a whole, in upsert and prune mode alike.
+    if (toolPolicies !== undefined || allowedCidrs !== undefined) {
+      // Last, after any server id rotation has remapped the stored rules and
+      // fake-IP exceptions: the declared arrays replace the stored ones as a
+      // whole, in upsert and prune mode alike.
       const configRepo = manager.getRepository(SystemConfig);
-      const existing = await configRepo.findOne({ where: { id: SYSTEM_CONFIG_ROW_ID } });
+      const existing = await configRepo.findOne({
+        where: { id: SYSTEM_CONFIG_ROW_ID },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const patch: Partial<SystemConfig> = {};
+      if (toolPolicies !== undefined) {
+        const unchanged =
+          existing && isDeepStrictEqual(existing.toolPolicies ?? null, toolPolicies);
+        if (!unchanged) patch.toolPolicies = toolPolicies;
+        toolPoliciesResult = `${unchanged ? 'unchanged' : 'replaced'} (${toolPolicies.length} rules)`;
+      }
+      if (allowedCidrs !== undefined) {
+        const unchanged =
+          existing && isDeepStrictEqual(existing.network?.allowedCidrs ?? null, allowedCidrs);
+        // Only the allowlist is declared; keep the other network settings.
+        if (!unchanged) patch.network = { ...existing?.network, allowedCidrs };
+        allowedCidrsResult = `${unchanged ? 'unchanged' : 'replaced'} (${allowedCidrs.length} ranges)`;
+      }
       if (!existing) {
         await configRepo.save(
-          configRepo.create({ ...createDefaultSystemConfigFields(), toolPolicies }),
+          configRepo.create({ ...createDefaultSystemConfigFields(), ...patch }),
         );
-        toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
-      } else if (isDeepStrictEqual(existing.toolPolicies ?? null, toolPolicies)) {
-        toolPoliciesResult = `unchanged (${toolPolicies.length} rules)`;
-      } else {
-        await configRepo.update({ id: existing.id ?? SYSTEM_CONFIG_ROW_ID }, {
-          toolPolicies,
-        } as never);
-        toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
+      } else if (Object.keys(patch).length > 0) {
+        await configRepo.update({ id: existing.id ?? SYSTEM_CONFIG_ROW_ID }, patch as never);
       }
     }
     if (userGroups !== undefined) {
@@ -572,4 +642,6 @@ export async function syncSettingsToDatabase(): Promise<void> {
     );
   if (toolPolicies !== undefined)
     logger.log(`Settings sync: systemConfig.toolPolicies ${toolPoliciesResult}`);
+  if (allowedCidrs !== undefined)
+    logger.log(`Settings sync: systemConfig.network.allowedCidrs ${allowedCidrsResult}`);
 }

@@ -17,6 +17,7 @@ import {
   closeAdminMcpHandler,
   handleAdminMcpRequest,
 } from '../../src/services/adminMcp/handler.js';
+import { parseResourceTarget } from '../../src/utils/oauthConsentResource.js';
 import { ADMIN_MCP_ENV } from '../../src/services/adminMcp/settings.js';
 import { withServerLogContext } from '../../src/utils/serverLogContext.js';
 import type { McpSettings, SystemConfig } from '../../src/types/index.js';
@@ -114,9 +115,9 @@ const callJson = async (client: Client, name: string, args: Record<string, unkno
 
 // Raw requests go to the hub's own listener: the OAuth resource binding
 // compares the token with the URL the request reached.
-const initialize = (token?: string) => {
+const initialize = (token?: string, path = '/mcp-admin') => {
   let req = request(hubUrl)
-    .post('/mcp-admin')
+    .post(path)
     .set('Content-Type', 'application/json')
     .set('Accept', 'application/json, text/event-stream');
   if (token) req = req.set('Authorization', `Bearer ${token}`);
@@ -201,6 +202,7 @@ beforeAll(async () => {
   });
   hubUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   issuedTokens.set('oauth-admin-bound', { username: 'admin', resourcePath: '/mcp-admin' });
+  issuedTokens.set('oauth-admin-case', { username: 'admin', resourcePath: '/MCP-ADMIN' });
   issuedTokens.set('oauth-admin-mcp', { username: 'admin', resourcePath: '/mcp' });
   issuedTokens.set('oauth-alice-bound', { username: 'alice', resourcePath: '/mcp-admin' });
 });
@@ -275,6 +277,12 @@ describe('admin MCP endpoint authentication', () => {
   it('accepts an all-access system key and an OAuth token bound to the endpoint', async () => {
     await initialize('all-token').expect(200);
     await initialize('oauth-admin-bound').expect(200);
+  });
+
+  it('labels every resource spelling the endpoint accepts as admin on the consent screen', async () => {
+    // Express routes case-insensitively, so this token does reach the endpoint.
+    await initialize('oauth-admin-case', '/MCP-ADMIN').expect(200);
+    expect(parseResourceTarget(`${hubUrl}/MCP-ADMIN`).kind).toBe('admin');
   });
 });
 

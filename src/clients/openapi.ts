@@ -49,6 +49,8 @@ export interface OpenAPIToolInfo {
   parameters?: OpenAPIV3.ParameterObject[];
   requestBody?: OpenAPIV3.RequestBodyObject;
   responses?: OpenAPIV3.ResponsesObject;
+  // Set when the operation or its path declares servers of its own.
+  baseUrl?: string;
 }
 
 type OpenAPIOAuth2Config = OAuth2SecurityConfig;
@@ -83,6 +85,14 @@ function encodePathParameterValue(value: unknown): string {
   }
   return encodeURIComponent(String(value));
 }
+
+// Separators of the query styles that can join an array into one value. Pipes and
+// spaces have to be percent-encoded in a URL, commas do not.
+const QUERY_ARRAY_SEPARATORS: Record<string, string> = {
+  form: ',',
+  spaceDelimited: '%20',
+  pipeDelimited: '%7C',
+};
 
 // Path Item parameters apply to every operation under that path; an operation
 // parameter with the same name and location overrides the path-level one.
@@ -481,12 +491,17 @@ export class OpenAPIClient {
   }
 
   private updateBaseUrlFromServers(): void {
-    if (!this.spec?.servers || this.spec.servers.length === 0) {
-      return;
+    this.baseUrl = this.resolveServerUrl(this.spec?.servers) ?? this.baseUrl;
+  }
+
+  // Resolves the first of the declared servers, or undefined when there is none
+  // or its URL is relative and the spec has no source URL to resolve it against.
+  private resolveServerUrl(servers?: OpenAPIV3.ServerObject[]): string | undefined {
+    const server = servers?.[0];
+    if (!server) {
+      return undefined;
     }
 
-    // Get the first server's URL
-    const server = this.spec.servers[0];
     let serverUrl = server.url;
 
     // OpenAPI server URLs may contain {variable} templates that must be
@@ -507,18 +522,19 @@ export class OpenAPIClient {
       // Relative path, use protocol and host from original spec URL
       if (this.config.openapi?.url) {
         const originalUrl = new URL(this.config.openapi.url);
-        this.baseUrl = `${originalUrl.protocol}//${originalUrl.host}${serverUrl}`;
+        return `${originalUrl.protocol}//${originalUrl.host}${serverUrl}`;
       }
     } else if (serverUrl.startsWith('http://') || serverUrl.startsWith('https://')) {
       // Absolute path
-      this.baseUrl = serverUrl;
+      return serverUrl;
     } else {
       // Relative path but doesn't start with /, might be relative to current path
       if (this.config.openapi?.url) {
         const originalUrl = new URL(this.config.openapi.url);
-        this.baseUrl = `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
+        return `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
       }
     }
+    return undefined;
   }
 
   private extractTools(): void {
@@ -609,6 +625,10 @@ export class OpenAPIClient {
           parameters: operation.parameters as OpenAPIV3.ParameterObject[],
           requestBody: operation.requestBody as OpenAPIV3.RequestBodyObject,
           responses: operation.responses,
+          // Servers of an operation, or else of its path, replace the document's.
+          baseUrl: this.resolveServerUrl(
+            operation.servers?.length ? operation.servers : pathItem.servers,
+          ),
         };
 
         this.tools.push(tool);
@@ -771,19 +791,22 @@ export class OpenAPIClient {
       for (const param of queryParamDefs) {
         const value = args[param.name];
         if (value === undefined) continue;
-        if (!Array.isArray(value) || (param.style ?? 'form') !== 'form') {
+        const style = param.style ?? 'form';
+        const separator = QUERY_ARRAY_SEPARATORS[style];
+        if (!Array.isArray(value) || !separator) {
           queryParams[param.name] = value;
           continue;
         }
 
         const items = value.filter((item) => item !== undefined);
         if (!items.length) continue;
-        if (param.explode === false) {
+        // OpenAPI defaults to explode only for form-style parameters.
+        if (!(param.explode ?? style === 'form')) {
           // Encode each item before joining so only separator commas stay literal.
-          const csv = items.map((item) => encodeURIComponent(String(item))).join(',');
-          arrayQueryParts.push(`${encodeURIComponent(param.name)}=${csv}`);
+          const joined = items.map((item) => encodeURIComponent(String(item))).join(separator);
+          arrayQueryParts.push(`${encodeURIComponent(param.name)}=${joined}`);
         } else {
-          // OpenAPI defaults to repeated names for form-style query arrays.
+          // Exploded arrays repeat the name in every style.
           const repeated = new URLSearchParams();
           for (const item of items) repeated.append(param.name, String(item));
           arrayQueryParts.push(repeated.toString());
@@ -890,7 +913,7 @@ export class OpenAPIClient {
         // 'http://host/api' resolves to '/ping'), 404-ing every tool call
         // (#1098). Absolute URLs bypass the join and resolve as-is.
         let joinedPath = String(requestConfig.url ?? '/');
-        let resolveBase = this.baseUrl || undefined;
+        let resolveBase = tool.baseUrl ?? (this.baseUrl || undefined);
         if (resolveBase && !/^https?:\/\//i.test(joinedPath)) {
           const parsedBase = new URL(resolveBase);
           const basePath = parsedBase.pathname.replace(/\/+$/, '');

@@ -3,8 +3,12 @@ name: CI/CD Pipeline
 on:
   push:
     branches: [main, develop]
+    paths-ignore:
+      - 'servers/**'
   pull_request:
     branches: [main, develop]
+    paths-ignore:
+      - 'servers/**'
 
 permissions:
   contents: read

@@ -1,0 +1,101 @@
+{
+  "name": "nordic-tender-radar",
+  "display_name": "Nordic Tender & Brreg Buyer Dossier Radar (x402 MCP)",
+  "description": "Hosted Streamable HTTP MCP server combining EU/Nordic TED v3 public procurement tenders with matched official Norway Brreg audited buyer financials in a single dossier call ($0.02-$0.05 Base Mainnet USDC via x402 v2 or Polar.sh Pro API key).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bergvictor/nordic-tender-radar-n8n"
+  },
+  "homepage": "https://nordic-tender-radar.levitinvlad.workers.dev/",
+  "author": {
+    "name": "bergvictor",
+    "url": "https://github.com/bergvictor"
+  },
+  "license": "MIT",
+  "categories": [
+    "Analytics",
+    "Finance",
+    "Web Services"
+  ],
+  "tags": [
+    "x402",
+    "mcp",
+    "base-usdc",
+    "nordic",
+    "procurement",
+    "ted",
+    "brreg",
+    "b2b-intelligence"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://nordic-tender-radar.levitinvlad.workers.dev/mcp",
+      "description": "Hosted Streamable HTTP MCP endpoint supporting Base Mainnet USDC x402 pay-per-call ($0.02-$0.05) and Pro Bearer keys.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Generate a Nordic tender + buyer dossier",
+      "description": "Fetch live Norwegian software tenders enriched with audited buyer financials",
+      "prompt": "Run pro_dossier for Norwegian software tenders to see buyer revenue and operating profit."
+    }
+  ],
+  "tools": [
+    {
+      "name": "pro_tenders",
+      "description": "Search up to 25 live EU/Nordic TED v3 public tenders ($0.02 Base USDC via x402).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "pro_company",
+      "description": "Fetch official Norwegian Brreg audited company financials ($0.02 Base USDC via x402).",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "orgNumber"
+        ],
+        "properties": {
+          "orgNumber": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "pro_dossier",
+      "description": "Combined Nordic Tender + matched Brreg buyer financial health dossier ($0.05 Base USDC via x402).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "keyword": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  ],
+  "is_official": false,
+  "is_archived": false
+}

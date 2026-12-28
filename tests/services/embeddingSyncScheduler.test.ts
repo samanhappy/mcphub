@@ -4,6 +4,8 @@ import {
   EmbeddingSyncScheduler,
   type EmbeddingSyncExecutor,
 } from '../../src/services/embeddingSyncScheduler.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
+import { UserContextService } from '../../src/services/userContextService.js';
 import { logger } from '../../src/utils/logger.js';
 import { getServerLogContext, withServerLogContext } from '../../src/utils/serverLogContext.js';
 
@@ -580,6 +582,38 @@ describe('EmbeddingSyncScheduler', () => {
       ['alpha', 'alpha'],
       ['beta', 'beta'],
       ['full-resync', undefined],
+    ]);
+  });
+
+  it('runs jobs without the user or the request that scheduled the drain', async () => {
+    const mocks = createMockExecutor();
+    const scheduler = new EmbeddingSyncScheduler(mocks.executor);
+    const users = UserContextService.getInstance();
+    const requests = RequestContextService.getInstance();
+    const seen: unknown[] = [];
+    const record = async () => {
+      seen.push([users.getCurrentUser(), requests.getHeaders()]);
+    };
+    mocks.saveServerTools.mockImplementation(record);
+    mocks.syncAllServerTools.mockImplementation(record);
+    const bob = { username: 'bob', password: '', isAdmin: false };
+
+    await requests.runWithCustomRequestContext({ headers: { authorization: 'bob-key' } }, () =>
+      users.runWithContext(async () => {
+        const jobs = [
+          scheduler.enqueueServerSync('alpha', [makeTool('a')]),
+          scheduler.requestFullResync('test'),
+        ];
+        await Promise.all(jobs);
+        // The caller itself keeps both.
+        expect(users.getCurrentUser()).toEqual(bob);
+        expect(requests.getHeader('authorization')).toBe('bob-key');
+      }, bob),
+    );
+
+    expect(seen).toEqual([
+      [null, null],
+      [null, null],
     ]);
   });
 });

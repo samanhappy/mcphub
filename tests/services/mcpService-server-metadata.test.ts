@@ -388,6 +388,35 @@ describe('mcpService initialize metadata', () => {
       expect((server as any)._instructions).toBeUndefined();
     });
 
+    it('advertises resources.subscribe on bare $smart and $smart/<group> when a visible upstream supports it', async () => {
+      mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
+      mockClient.getServerCapabilities.mockReturnValue({
+        tools: {},
+        prompts: {},
+        resources: { subscribe: true },
+      });
+      mockFindAll.mockResolvedValue(twoServers);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'weather-server', tools: 'all', prompts: 'all', resources: 'all' },
+      ]);
+      mockFindGroupByName.mockResolvedValue(groupWith('Search first.', ['weather-server']));
+      await initUpstreamServers();
+
+      const bareSmart = await getMcpServer('smart-sub-bare', '$smart');
+      expect(mockFindGroupByName).not.toHaveBeenCalled();
+      expect(bareSmart.getCapabilities().resources).toEqual({
+        listChanged: true,
+        subscribe: true,
+      });
+
+      const groupSmart = await getMcpServer('smart-sub-group', '$smart/team-a');
+      expect(mockFindGroupByName).toHaveBeenCalledWith('team-a');
+      expect(groupSmart.getCapabilities().resources).toEqual({
+        listChanged: true,
+        subscribe: true,
+      });
+    });
+
     it('sends no group instructions to a caller who cannot access the group', async () => {
       mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
       mockFindGroupByName.mockResolvedValue({

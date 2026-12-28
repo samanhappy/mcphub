@@ -54,9 +54,12 @@ import {
   reinstallServer,
   updateServerInfoVisibility,
   updateServerInfoMetadata,
+  updateServerInfoRoute,
   syncServerMetadataEmbedding,
+  recheckRouteServer,
 } from '../services/mcpService.js';
 import { clearAllCaches } from '../utils/cacheUtils.js';
+import { getRouteReferenceError, routesLast } from '../services/routeReferences.js';
 import { enqueueServerCleanup, requestFullResync } from '../services/embeddingSyncScheduler.js';
 import { createSafeJSON } from '../utils/serialization.js';
 import appConfig, { expandEnvVars, getNameSeparator } from '../config/index.js';
@@ -130,6 +133,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'oauth',
   'openapi',
   'graphql',
+  'route',
   'proxy',
   'credentialTemplate',
   'proxySkills',
@@ -331,14 +335,33 @@ const clearDescriptionOverride = (
   return nextItems;
 };
 
+/**
+ * Parse an optional pagination query value. Missing or empty values keep the
+ * fallback. A provided value must be a positive safe integer string so inputs
+ * like `2abc`, `1.5`, `0`, or repeated query arrays are rejected with 400.
+ */
+const parsePaginationQuery = (raw: unknown, fallback: number | undefined): number | null | undefined => {
+  if (raw === undefined || raw === '') {
+    return fallback;
+  }
+  if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) {
+    return null;
+  }
+  const parsed = Number(raw);
+  if (!Number.isSafeInteger(parsed) || parsed < 1) {
+    return null;
+  }
+  return parsed;
+};
+
 export const getAllServers = async (req: Request, res: Response): Promise<void> => {
   try {
     // Parse pagination parameters from query string
-    const page = req.query.page ? parseInt(req.query.page as string, 10) : 1;
-    const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : undefined;
+    const page = parsePaginationQuery(req.query.page, 1);
+    const limit = parsePaginationQuery(req.query.limit, undefined);
 
     // Validate pagination parameters
-    if (!Number.isInteger(page) || page < 1) {
+    if (page === null || page === undefined) {
       res.status(400).json({
         success: false,
         message: 'Page number must be greater than 0',
@@ -346,7 +369,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       return;
     }
 
-    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > 1000)) {
+    if (limit !== undefined && (limit === null || limit > 1000)) {
       res.status(400).json({
         success: false,
         message: 'Limit must be between 1 and 1000',
@@ -759,12 +782,13 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
       !normalizedConfig.openapi?.url &&
       !normalizedConfig.openapi?.schema &&
       !normalizedConfig.graphql &&
+      !normalizedConfig.route &&
       !normalizedConfig.command
     ) {
       res.status(400).json({
         success: false,
         message:
-          'Server configuration must include either a URL, OpenAPI specification URL or schema, or command',
+          'Server configuration must include either a URL, OpenAPI specification URL or schema, GraphQL configuration, route configuration, or command',
       });
       return;
     }
@@ -772,13 +796,30 @@ export const createServer = async (req: Request, res: Response): Promise<void> =
     // Validate the server type if specified
     if (
       normalizedConfig.type &&
-      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
+      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'].includes(
+        normalizedConfig.type,
+      )
     ) {
       res.status(400).json({
         success: false,
-        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
+        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql, route',
       });
       return;
+    }
+
+    if (normalizedConfig.type === 'route') {
+      const routeRefError = await validateRouteServerReferences(
+        name,
+        normalizedConfig,
+        getRequestUser(req),
+      );
+      if (routeRefError) {
+        res.status(400).json({
+          success: false,
+          message: routeRefError,
+        });
+        return;
+      }
     }
 
     // Validate that URL is provided for sse, streamable-http and graphql types
@@ -928,23 +969,26 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         !normalizedConfig.openapi?.url &&
         !normalizedConfig.openapi?.schema &&
         !normalizedConfig.graphql &&
+        !normalizedConfig.route &&
         !normalizedConfig.command
       ) {
         return {
           valid: false,
           message:
-            'Server configuration must include either a URL, OpenAPI specification URL or schema, or command',
+            'Server configuration must include either a URL, OpenAPI specification URL or schema, GraphQL configuration, route configuration, or command',
         };
       }
 
       // Validate server type if specified
       if (
         normalizedConfig.type &&
-        !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
+        !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'].includes(
+          normalizedConfig.type,
+        )
       ) {
         return {
           valid: false,
-          message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
+          message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql, route',
         };
       }
 
@@ -995,7 +1039,12 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
     const currentUser = getRequestUser(req);
     const defaultOwner = currentUser?.username || 'admin';
 
-    for (const server of servers as unknown[]) {
+    // Each entry yields one result, reported in the order of the request below.
+    const entries = routesLast(
+      (servers as unknown[]).map((server, index) => ({ server, index })),
+      ({ server }) => (server as AddServerRequest | null)?.config,
+    );
+    for (const { server } of entries) {
       // Report a null or non-object entry as a failed item instead of throwing,
       // which would answer 500 for the whole batch.
       if (!server || typeof server !== 'object' || Array.isArray(server)) {
@@ -1059,6 +1108,23 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
           continue;
         }
 
+        if (normalizedConfig.type === 'route') {
+          const routeRefError = await validateRouteServerReferences(
+            serverName,
+            normalizedConfig,
+            currentUser,
+          );
+          if (routeRefError) {
+            results.push({
+              name: serverName,
+              success: false,
+              message: routeRefError,
+            });
+            failureCount++;
+            continue;
+          }
+        }
+
         assignServerOwner(req, normalizedConfig);
         normalizedConfig.owner ??= defaultOwner;
 
@@ -1095,7 +1161,10 @@ export const batchCreateServers = async (req: Request, res: Response): Promise<v
         success: successCount > 0,
         successCount,
         failureCount,
-        results,
+        results: entries
+          .map(({ index }, position) => ({ index, result: results[position] }))
+          .sort((a, b) => a.index - b.index)
+          .map(({ result }) => result),
       },
     };
 
@@ -1309,12 +1378,13 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       !normalizedConfig.openapi?.url &&
       !normalizedConfig.openapi?.schema &&
       !normalizedConfig.graphql &&
+      !normalizedConfig.route &&
       !normalizedConfig.command
     ) {
       res.status(400).json({
         success: false,
         message:
-          'Server configuration must include either a URL, OpenAPI specification URL or schema, or command',
+          'Server configuration must include either a URL, OpenAPI specification URL or schema, GraphQL configuration, route configuration, or command',
       });
       return;
     }
@@ -1322,13 +1392,30 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
     // Validate the server type if specified
     if (
       normalizedConfig.type &&
-      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql'].includes(normalizedConfig.type)
+      !['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'].includes(
+        normalizedConfig.type,
+      )
     ) {
       res.status(400).json({
         success: false,
-        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql',
+        message: 'Server type must be one of: stdio, sse, streamable-http, openapi, graphql, route',
       });
       return;
+    }
+
+    if (normalizedConfig.type === 'route') {
+      const routeRefError = await validateRouteServerReferences(
+        name,
+        normalizedConfig,
+        getRequestUser(req),
+      );
+      if (routeRefError) {
+        res.status(400).json({
+          success: false,
+          message: routeRefError,
+        });
+        return;
+      }
     }
 
     // Validate that URL is provided for sse, streamable-http and graphql types
@@ -1470,6 +1557,9 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
       // Update references in bearer keys
       const bearerKeyDao = getBearerKeyDao();
       await bearerKeyDao.updateServerName(name, targetName);
+
+      // Update references in route servers
+      await renameRouteReferences(name, targetName);
 
       // Move tool and prompt toggles to the new prefix. A request without the
       // map would keep the stored one through the update merge, old keys and
@@ -1797,6 +1887,79 @@ export const toggleServer = async (req: Request, res: Response): Promise<void> =
   }
 };
 
+const renameRouteReferences = async (oldName: string, newName: string): Promise<void> => {
+  const serverDao = getServerDao();
+  for (const { name, route } of await serverDao.findAll()) {
+    if (!route) continue;
+    const entries = Object.entries(route.members ?? {});
+    if (route.primary !== oldName && !entries.some(([, member]) => member === oldName)) continue;
+    const updated = {
+      ...route,
+      primary: route.primary === oldName ? newName : route.primary,
+      members: Object.fromEntries(
+        entries.map(([synonym, member]) => [synonym, member === oldName ? newName : member]),
+      ),
+    };
+    await serverDao.update(name, { route: updated });
+    await runAfterTransactionCommit(() => updateServerInfoRoute(name, updated));
+  }
+};
+
+const validateRouteServerReferences = async (
+  serverName: string,
+  config: ServerConfig,
+  principal?: RequestUser | null,
+): Promise<string | null> => {
+  return getRouteReferenceError(serverName, config, await getServerDao().findAll(), principal);
+};
+
+export const recheckRouteServerHandler = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { name } = req.params;
+    if (!name) {
+      res.status(400).json({
+        success: false,
+        message: 'Server name is required',
+      });
+      return;
+    }
+
+    const existingServer = await loadAuthorizedServer(req, res, name);
+    if (!existingServer) {
+      return;
+    }
+
+    if (existingServer.type !== 'route' && !existingServer.route) {
+      res.status(400).json({
+        success: false,
+        message: `Server '${name}' is not a route server`,
+      });
+      return;
+    }
+
+    const routeStatus = await recheckRouteServer(existingServer.name, getRequestUser(req));
+    if (!routeStatus) {
+      res.status(404).json({
+        success: false,
+        message: `Route server '${name}' is not active`,
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: routeStatus,
+      message: `Route server ${name} re-checked successfully`,
+    });
+  } catch (error) {
+    logger.error('Failed to re-check route server:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to re-check route server',
+    });
+  }
+};
+
 export const reloadServer = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name } = req.params;
@@ -2099,9 +2262,9 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
 // Toggle tool status for a specific server
 export const toggleTool = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { enabled } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2248,7 +2411,7 @@ const respondToStagingUpdate = (
  */
 export const updateToolFileStaging = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.name);
+    const serverName = req.params.name;
     const { tool, enabled, inputParams, outputParams } = (req.body ?? {}) as {
       tool?: unknown;
       enabled?: unknown;
@@ -2351,7 +2514,7 @@ export const updateToolFileStaging = async (req: Request, res: Response): Promis
  */
 export const updateServerStaging = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.name);
+    const serverName = req.params.name;
     const body = req.body as unknown;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
       res.status(400).json({ success: false, message: 'Request body must be an object' });
@@ -2414,9 +2577,9 @@ export const updateServerStaging = async (req: Request, res: Response): Promise<
 // Update tool description for a specific server
 export const updateToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { description } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2495,8 +2658,8 @@ export const updateToolDescription = async (req: Request, res: Response): Promis
 
 export const updateToolResultCompression = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const disableResultCompression: unknown = req.body?.disableResultCompression;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2553,8 +2716,8 @@ export const updateToolResultCompression = async (req: Request, res: Response): 
 // empty list removes the setting.
 export const updateToolHiddenParams = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { hiddenParams } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2673,8 +2836,8 @@ export const updateToolHiddenParams = async (req: Request, res: Response): Promi
 // Update tool-level tags for a specific server tool. An empty list removes tool-own tags.
 export const updateToolTags = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const rawTags: unknown = req.body?.tags;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2771,8 +2934,8 @@ export const updateToolTags = async (req: Request, res: Response): Promise<void>
 // Reset tool description override for a specific server back to the upstream default
 export const resetToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
       res.status(400).json({
@@ -4022,8 +4185,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 // Toggle prompt status for a specific server
 export const togglePrompt = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
     const { enabled } = req.body;
@@ -4099,8 +4262,8 @@ export const togglePrompt = async (req: Request, res: Response): Promise<void> =
 // Update prompt description for a specific server
 export const updatePromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
     const { description } = req.body;
@@ -4178,7 +4341,7 @@ export const updatePromptDescription = async (req: Request, res: Response): Prom
 
 export const resetPromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
 
@@ -4246,8 +4409,8 @@ export const resetPromptDescription = async (req: Request, res: Response): Promi
 // Toggle resource status for a specific server
 export const toggleResource = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/resource names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
     const { enabled } = req.body;
@@ -4323,8 +4486,8 @@ export const toggleResource = async (req: Request, res: Response): Promise<void>
 // Update resource description for a specific server
 export const updateResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/resource names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
     const { description } = req.body;
@@ -4402,7 +4565,7 @@ export const updateResourceDescription = async (req: Request, res: Response): Pr
 
 export const resetResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
 

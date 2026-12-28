@@ -608,9 +608,43 @@ const normalizeGraphQl = (
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 };
 
+const normalizeRoute = (route?: ServerConfig['route']): ServerConfig['route'] | undefined => {
+  if (!route || typeof route !== 'object') {
+    return undefined;
+  }
+
+  const primary = trimToUndefined(route.primary);
+  const defaultRoute = trimToUndefined(route.defaultRoute);
+  const members: Record<string, string> = {};
+  if (route.members && typeof route.members === 'object' && !Array.isArray(route.members)) {
+    for (const [rawKey, rawServer] of Object.entries(route.members)) {
+      const key = trimToUndefined(rawKey);
+      const serverName = trimToUndefined(rawServer);
+      if (key && serverName) {
+        members[key] = serverName;
+      }
+    }
+  }
+
+  if (!primary && Object.keys(members).length === 0 && !defaultRoute) {
+    return undefined;
+  }
+
+  return {
+    primary: primary ?? '',
+    requireIdentical: route.requireIdentical !== false,
+    ...(defaultRoute ? { defaultRoute } : {}),
+    members,
+  };
+};
+
 const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']> | undefined => {
   if (config.type) {
     return config.type;
+  }
+
+  if (config.route?.primary || (config.route?.members && Object.keys(config.route.members).length > 0)) {
+    return 'route';
   }
 
   if (config.openapi?.url || config.openapi?.schema) {
@@ -807,6 +841,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   }
   const openapi = normalizeOpenApi(config.openapi);
   const graphql = normalizeGraphQl(config.graphql);
+  const route = normalizeRoute(config.route);
   if (normalizedType === 'openapi' && oauth?.identityMode === 'personal') {
     if (
       !oauth.clientId ||
@@ -932,6 +967,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.enableKeepAlive = undefined;
     normalized.keepAliveInterval = undefined;
     normalized.openapi = openapi;
+    normalized.route = undefined;
     return normalized;
   }
 
@@ -947,6 +983,48 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.keepAliveInterval = undefined;
     normalized.openapi = undefined;
     normalized.graphql = graphql;
+    normalized.route = undefined;
+    return normalized;
+  }
+
+  if (normalizedType === 'route') {
+    if (!route?.primary) {
+      throw new ServerConfigValidationError('Route server requires route.primary');
+    }
+    const memberEntries = Object.entries(route.members);
+    if (memberEntries.length === 0) {
+      throw new ServerConfigValidationError('Route server requires at least one member in route.members');
+    }
+    // The key is sent in the X-MCP-Route header, so it has to survive as a header value.
+    const invalidKey = memberEntries.find(([key]) => !/^[\x20-\x7e]+$/.test(key))?.[0];
+    if (invalidKey !== undefined) {
+      throw new ServerConfigValidationError(
+        `Route key '${invalidKey}' must use printable ASCII characters only`,
+      );
+    }
+    const memberServerNames = new Set(memberEntries.map(([, serverName]) => serverName));
+    if (!memberServerNames.has(route.primary)) {
+      throw new ServerConfigValidationError(
+        `Route primary server '${route.primary}' must be listed in route.members`,
+      );
+    }
+    if (route.defaultRoute && !Object.prototype.hasOwnProperty.call(route.members, route.defaultRoute)) {
+      throw new ServerConfigValidationError(
+        `Route defaultRoute '${route.defaultRoute}' must match a key in route.members`,
+      );
+    }
+    normalized.url = undefined;
+    normalized.command = undefined;
+    normalized.args = undefined;
+    normalized.env = undefined;
+    normalized.headers = undefined;
+    normalized.passthroughHeaders = undefined;
+    normalized.oauth = undefined;
+    normalized.enableKeepAlive = undefined;
+    normalized.keepAliveInterval = undefined;
+    normalized.openapi = undefined;
+    normalized.graphql = undefined;
+    normalized.route = route;
     return normalized;
   }
 
@@ -965,6 +1043,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
       ? positiveKeepAliveInterval(config.keepAliveInterval)
       : undefined;
     normalized.openapi = undefined;
+    normalized.route = undefined;
     return normalized;
   }
 
@@ -979,6 +1058,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   normalized.keepAliveInterval = undefined;
   normalized.openapi = undefined;
   normalized.graphql = undefined;
+  normalized.route = undefined;
 
   return normalized;
 };

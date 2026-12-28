@@ -1,5 +1,21 @@
 import { parseResourceTarget } from '../../src/utils/oauthConsentResource.js';
 
+const originalInstallBaseUrl = process.env.INSTALL_BASE_URL;
+const originalBasePath = process.env.BASE_PATH;
+const restoreEnv = (name: string, value: string | undefined) => {
+  if (value === undefined) delete process.env[name];
+  else process.env[name] = value;
+};
+
+beforeEach(() => {
+  delete process.env.INSTALL_BASE_URL;
+  delete process.env.BASE_PATH;
+});
+afterEach(() => {
+  restoreEnv('INSTALL_BASE_URL', originalInstallBaseUrl);
+  restoreEnv('BASE_PATH', originalBasePath);
+});
+
 describe('parseResourceTarget', () => {
   it('maps a bare install URL (aggregate /mcp connector) to "all"', () => {
     expect(parseResourceTarget('https://mcphub.example.com/')).toEqual({
@@ -66,7 +82,15 @@ describe('parseResourceTarget', () => {
         kind: 'all',
         path: '/hub',
       });
+      expect(parseResourceTarget('https://mcphub.example.com/hub/')).toMatchObject({
+        kind: 'all',
+        path: '/hub',
+      });
       expect(parseResourceTarget('https://mcphub.example.com/hub/mcp')).toMatchObject({
+        kind: 'all',
+        path: '/hub/mcp',
+      });
+      expect(parseResourceTarget('https://mcphub.example.com/hub/mcp/')).toMatchObject({
         kind: 'all',
         path: '/hub/mcp',
       });
@@ -87,6 +111,63 @@ describe('parseResourceTarget', () => {
       if (oldBase === undefined) delete process.env.BASE_PATH;
       else process.env.BASE_PATH = oldBase;
     }
+  });
+
+  it('matches fixed route segments case-insensitively, like Express, and keeps name case', () => {
+    process.env.BASE_PATH = '/hub';
+    expect(parseResourceTarget('https://example.com/MCP-Admin')).toMatchObject({
+      kind: 'admin',
+      path: '/MCP-Admin',
+    });
+    expect(parseResourceTarget('https://example.com/HUB/mcp-ADMIN/').kind).toBe('admin');
+    expect(parseResourceTarget('https://example.com/Hub/MCP').kind).toBe('all');
+    expect(parseResourceTarget('https://example.com/hub/MCP/$smart').kind).toBe('smart');
+    expect(parseResourceTarget('https://example.com/hub/SSE/GitHub')).toMatchObject({
+      kind: 'target',
+      name: 'GitHub',
+    });
+    expect(parseResourceTarget('https://example.com/hub/Alice/MCP/GitHub')).toMatchObject({
+      kind: 'target',
+      name: 'GitHub',
+      user: 'Alice',
+    });
+  });
+
+  it.each([
+    ['INSTALL_BASE_URL', 'https://example.com/proxy/', undefined],
+    [
+      'the stored install URL',
+      'https://env.example/other',
+      { install: { baseUrl: 'https://example.com/proxy' } },
+    ],
+  ])('strips the path prefix of %s', (_label, envUrl, systemConfig) => {
+    process.env.INSTALL_BASE_URL = envUrl;
+    process.env.BASE_PATH = '/internal';
+    const parse = (path: string) => parseResourceTarget(`https://example.com${path}`, systemConfig);
+    expect(parse('/proxy')).toMatchObject({ kind: 'all', path: '/proxy' });
+    expect(parse('/proxy/mcp')).toMatchObject({ kind: 'all', path: '/proxy/mcp' });
+    expect(parse('/proxy/mcp-admin').kind).toBe('admin');
+    const target = parse('/proxy/mcp/github');
+    expect(target).toMatchObject({ kind: 'target', name: 'github' });
+    expect(target.user).toBeUndefined();
+    expect(parse('/proxy/alice/mcp/github')).toMatchObject({ name: 'github', user: 'alice' });
+    // BASE_PATH still applies when the public prefix does not match.
+    expect(parse('/internal/mcp').kind).toBe('all');
+    expect(parse('/proxyish/mcp').kind).toBe('unknown');
+  });
+
+  it('falls back to BASE_PATH when the configured public URL is invalid', () => {
+    process.env.INSTALL_BASE_URL = 'not a url';
+    process.env.BASE_PATH = '/hub';
+    expect(parseResourceTarget('https://example.com/hub/mcp').kind).toBe('all');
+  });
+
+  it('keeps the admin warning under an unrecognized prefix, but not for a server of that name', () => {
+    expect(parseResourceTarget('https://example.com/unexpected/mcp-admin').kind).toBe('admin');
+    expect(parseResourceTarget('https://example.com/mcp/mcp-admin')).toMatchObject({
+      kind: 'target',
+      name: 'mcp-admin',
+    });
   });
 
   it('surfaces unrecognized URIs as unknown rather than throwing', () => {

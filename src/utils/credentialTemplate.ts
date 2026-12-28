@@ -36,6 +36,21 @@ export const hasPersonalAuthentication = (config?: ServerConfig): boolean =>
   hasCredentialTemplate(config) ||
   (config?.oauth?.enabled !== false && config?.oauth?.identityMode === 'personal');
 
+/**
+ * Whether `server` is a route whose tools depend on who is looking, because its
+ * primary connects with each user's own credentials.
+ */
+export const isRouteOverPersonalPrimary = (
+  server: { config?: ServerConfig },
+  servers: ReadonlyArray<{ name: string; config?: ServerConfig }>,
+): boolean => {
+  const primary = server.config?.route?.primary;
+  return (
+    primary !== undefined &&
+    hasPersonalAuthentication(servers.find(({ name }) => name === primary)?.config)
+  );
+};
+
 export const credentialSlotId = (slot: CredentialSlot): string => `${slot.target}.${slot.name}`;
 
 export const hasUrlCredentialSlots = (config: ServerConfig): boolean =>

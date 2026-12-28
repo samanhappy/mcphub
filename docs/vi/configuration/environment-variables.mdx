@@ -14,6 +14,7 @@ MCPHub đọc các biến môi trường sau khi khởi động. Danh sách có 
 | `MCPHUB_REPLICA_MODE` | `false` | Chọn bật [triển khai nhiều replica](/vi/configuration/replicas). Yêu cầu PostgreSQL, các khóa dùng chung cố định và `DB_SYNCHRONIZE=false`. |
 | `MCPHUB_NODE_ID` | hostname | Danh tính node trong chẩn đoán replica, header response, nhật ký và metric. |
 | `DB_SYNCHRONIZE` | `true` | Đặt `false` trên các replica phục vụ; chạy `pnpm db:setup` riêng với giá trị này là `true`. |
+| `MCPHUB_HASH_LEGACY_OAUTH_CREDENTIALS` | `false` | Chỉ lưu hash SHA-256 của client secret và token do OAuth server tích hợp cấp, đồng thời chuyển đổi các bản ghi hiện có khi khởi động. Đặt thành `true` [sau khi mọi instance đã được nâng cấp](/vi/configuration/replicas#hash-thông-tin-xác-thực-oauth-sau-khi-nâng-cấp). |
 | `BASE_PATH` | `''` | Tiền tố điểm mount khi MCPHub được phục vụ dưới một sub-path (ví dụ `/mcphub`). |
 | `SMART_ROUTING_PATH` | `$smart` | Phân đoạn đường dẫn của Smart Routing, ví dụ `my_smart` cho `/mcp/my_smart`. Dùng 1–64 ký tự ASCII gồm chữ cái, chữ số, dấu gạch ngang hoặc gạch dưới. Cần khởi động lại. Endpoint legacy `$smart` vẫn khả dụng. Tên máy chủ/nhóm và ID nhóm không được trùng với giá trị này. |
 | `DEFAULT_REQUEST_TIMEOUT` | `60000` | Timeout request mặc định (ms) cho các request tới máy chủ MCP upstream khi máy chủ không đặt `options.timeout`. |
@@ -151,6 +152,7 @@ useDatabase = (USE_DB === 'true') OR (USE_DB unset AND DB_URL is set)
 | --- | --- | --- |
 | `USE_DB` | chưa đặt | Buộc dùng Database Mode (`true`) hoặc chế độ tệp (`false`). |
 | `DB_URL` | chưa đặt | URL kết nối PostgreSQL. Bắt buộc cho Database Mode. |
+| `MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS` | `false` | Khi là `true` và đồng bộ cài đặt cơ sở dữ liệu được bật, đối chiếu `systemConfig.network.allowedCidrs` đã khai báo khi khởi động. Xem [Danh sách CIDR upstream được phép khai báo](/vi/configuration/database-configuration#danh-sách-cidr-upstream-được-phép-khai-báo). |
 | `DB_POOL_SIZE` | `10` | Số kết nối tối đa **cho mỗi pool**. Áp dụng độc lập cho pool TypeORM và pool Better Auth, nên đây không phải giới hạn toàn tiến trình — xem lưu ý bên dưới. |
 | `DB_POOL_IDLE_TIMEOUT` | `30000` | Timeout kết nối pool ở trạng thái nhàn rỗi (ms). |
 | `DB_CONNECTION_TIMEOUT` | `60000` | Timeout kết nối pool và thời hạn (ms) cho mỗi lần thử khởi tạo kết nối lại hoàn chỉnh, bao gồm các truy vấn cơ sở dữ liệu của nó. |

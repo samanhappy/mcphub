@@ -453,4 +453,30 @@ describe('setupClientKeepAlive', () => {
     expect(serverInfo.keepAliveIntervalId).toBeUndefined();
     expect(jest.getTimerCount()).toBe(0);
   });
+
+  it('transitions to oauth_required and stops retrying when keep-alive hits an expired OAuth token', async () => {
+    jest.useFakeTimers();
+    const ping = jest.fn().mockRejectedValue(new Error('OAuth access token expired; reconnect'));
+    const reconnectServer = jest.fn().mockResolvedValue(undefined);
+    const serverInfo = makeServerInfo(
+      new StreamableHTTPClientTransport(new URL('https://example.com/mcp')),
+      ping,
+    );
+
+    await setupClientKeepAlive(
+      serverInfo,
+      { type: 'streamable-http', url: 'https://example.com/mcp', enableKeepAlive: true },
+      { reconnectServer },
+    );
+
+    await jest.advanceTimersByTimeAsync(60000);
+
+    expect(ping).toHaveBeenCalledTimes(1);
+    expect(serverInfo.status).toBe('oauth_required');
+    expect(serverInfo.error).toBeNull();
+    expect(serverInfo.recovery).toBeUndefined();
+    expect(serverInfo.keepAliveIntervalId).toBeUndefined();
+    expect(reconnectServer).not.toHaveBeenCalled();
+    expect(jest.getTimerCount()).toBe(0);
+  });
 });

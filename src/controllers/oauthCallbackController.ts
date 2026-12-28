@@ -46,6 +46,7 @@ import { issueAuthorizationCodeForContinuation, resolveIssuer } from './oauthSer
 import { resolveUserSession } from '../utils/userSession.js';
 import { validateAuthorizationIss } from '../utils/oauthIssuer.js';
 import type { ServerInfo } from '../types/index.js';
+import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { OAUTH_STATE_TTL_MS } from '../utils/oauthStateTtl.js';
 
@@ -862,6 +863,7 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
     // For StreamableHTTPClientTransport, we need to call finishAuth() on the transport
     // This will exchange the authorization code for tokens automatically
     if (serverInfo.transport && 'finishAuth' in serverInfo.transport) {
+      let stage = 'token_exchange';
       try {
         logger.log('Calling transport.finishAuth for server', { serverName: serverInfo.name });
         const currentTransport = serverInfo.transport as any;
@@ -920,6 +922,7 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
         // server now holds the resulting tokens. Mark it consumed so a replayed
         // callback with the same state is rejected (single-use, GHSA-vc28-27px-x492).
         consumedOAuthStates.set(stateParam, Date.now());
+        stage = 'reconnect';
 
         logger.log('Successfully exchanged authorization code for tokens', {
           serverName: serverInfo.name,
@@ -1013,18 +1016,6 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
           serverInfo.error = `Failed to connect after OAuth callback: ${
             connectError instanceof Error ? connectError.message : String(connectError)
           }`;
-          logger.error('Error connecting client after OAuth callback', {
-            serverName: serverInfo.name,
-            error: connectError,
-          });
-          if (connectError instanceof Error) {
-            logger.error('Connect error details after OAuth callback', {
-              serverName: serverInfo.name,
-              message: connectError.message,
-              stack: connectError.stack,
-            });
-          }
-
           try {
             await reconnectClient.close();
           } catch (clientCloseError) {
@@ -1109,16 +1100,13 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
           ),
         );
       } catch (error) {
+        const cause =
+          error instanceof Error && error.cause ? summarizeErrorForLogging(error.cause) : undefined;
         logger.error('Failed to complete OAuth flow for server', {
           serverName: serverInfo.name,
-          error,
-        });
-        logger.error('OAuth callback error details', {
-          serverName: serverInfo.name,
-          errorType: typeof error,
-          errorName: error?.constructor?.name,
-          errorMessage: error instanceof Error ? error.message : String(error),
-          errorStack: error instanceof Error ? error.stack : 'No stack trace',
+          stage,
+          error: summarizeErrorForLogging(error),
+          cause: cause && { name: cause.name, code: cause.code },
         });
 
         return res
