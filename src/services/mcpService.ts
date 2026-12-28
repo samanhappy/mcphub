@@ -2491,6 +2491,9 @@ const getHttpErrorStatusCode = (error: unknown): number | undefined => {
   return undefined;
 };
 
+/** The tool ran and reported a 401 in its own result, so the call must not be sent again. */
+class ToolResultAuthError extends Error {}
+
 const isRecoverableHttp4xxError = (error: unknown): boolean => {
   const statusCode = getHttpErrorStatusCode(error);
   if (statusCode !== undefined) {
@@ -3318,8 +3321,8 @@ const callToolWithReconnectInner = async (
 
           logger.log(`Successfully reconnected to server: ${serverInfo.name}`);
 
-          // Continue to next attempt
-          continue;
+          // Continue to next attempt, unless the tool already ran
+          if (!(error instanceof ToolResultAuthError)) continue;
         } catch (reconnectError) {
           logger.error('Failed to reconnect to server', {
             serverName: serverInfo.name,
@@ -3337,6 +3340,8 @@ const callToolWithReconnectInner = async (
             throw error;
           }
         }
+        // The connection is ready for the next call; repeating this one could duplicate its effects.
+        if (error instanceof ToolResultAuthError) throw error;
       } else {
         const status = error?.status ?? error?.response?.status ?? error?.code;
         const connectionFailed =
@@ -5281,7 +5286,7 @@ function checkAuthError(result: any) {
       // "true") — only an object payload can carry an auth error code, so guard
       // the property access to avoid crashing on non-object results.
       if (errorContent && typeof errorContent === 'object' && errorContent.code === 401) {
-        throw new Error('Error POSTing to endpoint (HTTP 401 Unauthorized)');
+        throw new ToolResultAuthError('Error POSTing to endpoint (HTTP 401 Unauthorized)');
       }
     }
   }
