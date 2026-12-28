@@ -1,0 +1,48 @@
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 830
+frontend/src/components/ui/StatusDot.tsx
+  h_18676a549cd52a 4,63,69,73-88,91-111,123,134,162-163,165-168,186
+frontend/src/index.css
+  h_18676a549cd52a 716-734
+frontend/src/pages/Dashboard.tsx
+  h_18676a549cd52a 286
+locales/ar.json
+  h_18676a549cd52a 615-619
+locales/en.json
+  h_18676a549cd52a 615-619
+locales/es.json
+  h_18676a549cd52a 615-619
+locales/fr.json
+  h_18676a549cd52a 615-619
+locales/ko.json
+  h_18676a549cd52a 613-619
+locales/pt-BR.json
+  h_18676a549cd52a 601-605
+locales/ru.json
+  h_18676a549cd52a 2311-2315
+locales/tr.json
+  h_18676a549cd52a 615-619
+locales/uk.json
+  h_18676a549cd52a 615-619
+locales/vi.json
+  h_18676a549cd52a 615-619
+locales/zh.json
+  h_18676a549cd52a 615-619
+src/services/mcpService.ts
+  h_18676a549cd52a 2522-2530,2540,2610-2621,3165-3168,3198-3200,3208-3210
+tests/frontend/authorizationStateBadge.test.ts
+  h_18676a549cd52a 1-103
+tests/services/mcpService-authorization-classify.test.ts
+  h_18676a549cd52a 295,303,308,324,340,345-377,394,417,461
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "adde61fc96011d5748915ec09c3122b30333ec05",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
