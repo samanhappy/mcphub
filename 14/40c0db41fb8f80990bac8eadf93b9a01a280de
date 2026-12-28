@@ -1,0 +1,19 @@
+locales/ko.json
+  s_c299e29e9eab1a::t_86d3c15944b5a7 613-616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1440c0db41fb8f80990bac8eadf93b9a01a280de",
+  "prompts": {},
+  "sessions": {
+    "s_c299e29e9eab1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bccb-e25b-7870-9dd2-dc1d78e991f1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
