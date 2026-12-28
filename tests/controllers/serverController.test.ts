@@ -147,6 +147,13 @@ jest.mock('../../src/services/upstreamOAuthDisconnectService.js', () => ({
   disconnectUpstreamOAuth: mockDisconnectUpstreamOAuth,
 }));
 
+const mockHasUsableSsoAdmin = jest.fn(async () => true);
+jest.mock('../../src/services/ssoAdminGuard.js', () => ({
+  LAST_SSO_ADMIN_MESSAGE: 'last sso admin',
+  hasUsableSsoAdmin: (...args: unknown[]) => mockHasUsableSsoAdmin(...(args as [])),
+  wouldRemoveLastUsableSsoAdmin: jest.fn(async () => false),
+}));
+
 const mockGetOrStartSharedOAuthAuthorization = jest.fn();
 jest.mock('../../src/services/sharedOAuthFlowService.js', () => ({
   ...(jest.requireActual('../../src/services/sharedOAuthFlowService.js') as object),
@@ -2097,6 +2104,7 @@ describe('serverController - updateSystemConfig', () => {
 
   it('persists a disablePasswordLogin-only Better Auth update', async () => {
     mockRequest.body = { auth: { betterAuth: { disablePasswordLogin: true } } };
+    (mockRequest as any).authVia = 'sso';
     mockSystemConfigDao.get.mockResolvedValue({
       routing: { skipAuth: false },
       auth: { betterAuth: { enabled: true, disableAutoCreate: true } },
@@ -2116,6 +2124,127 @@ describe('serverController - updateSystemConfig', () => {
         }),
       }),
     );
+  });
+
+  describe('Better Auth email-domain allowlist and password lock', () => {
+    const betterAuthConfigModule = jest.requireActual(
+      '../../src/services/betterAuthConfig.js',
+    ) as typeof import('../../src/services/betterAuthConfig.js');
+    const lockedRuntime = (allowedEmailDomains: string[] = []) =>
+      ({
+        ...betterAuthConfigModule.resolveBetterAuthRuntimeConfig(null),
+        disablePasswordLogin: true,
+        allowedEmailDomains,
+      }) as ReturnType<typeof betterAuthConfigModule.resolveBetterAuthRuntimeConfig>;
+    let resolveSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      mockHasUsableSsoAdmin.mockResolvedValue(true);
+      mockSystemConfigDao.get.mockResolvedValue({
+        routing: { skipAuth: false },
+        auth: { betterAuth: { enabled: true } },
+      });
+      resolveSpy = jest.spyOn(betterAuthConfigModule, 'resolveBetterAuthRuntimeConfig');
+    });
+
+    afterEach(() => resolveSpy.mockRestore());
+
+    it('persists normalized allowed email domains', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['@Example.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          auth: expect.objectContaining({
+            betterAuth: expect.objectContaining({ allowedEmailDomains: ['example.com'] }),
+          }),
+        }),
+      );
+    });
+
+    it('rejects invalid email domains without saving', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['user@a.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('user@a.com') }),
+      );
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects allowed email domains that are not an array of strings', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: 'example.com' } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses to disable password login from a password session', async () => {
+      mockRequest.body = { auth: { betterAuth: { disablePasswordLogin: true } } };
+      (mockRequest as any).authVia = 'password';
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'password_login_disable_requires_sso_admin' }),
+      );
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('lets an SSO admin disable password login', async () => {
+      mockRequest.body = { auth: { betterAuth: { disablePasswordLogin: true } } };
+      (mockRequest as any).authVia = 'sso';
+      resolveSpy.mockReturnValue(lockedRuntime());
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).not.toHaveBeenCalledWith(409);
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({ allowedEmailDomains: [] });
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    });
+
+    it('refuses an allowlist that leaves no usable SSO admin while password login is off', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['example.com'] } } };
+      resolveSpy.mockReturnValue(lockedRuntime(['example.com']));
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({ allowedEmailDomains: ['example.com'] });
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses enabling the lock with a list that excludes every SSO admin', async () => {
+      mockRequest.body = {
+        auth: { betterAuth: { disablePasswordLogin: true, allowedEmailDomains: ['other.com'] } },
+      };
+      (mockRequest as any).authVia = 'sso';
+      resolveSpy.mockReturnValue(lockedRuntime(['other.com']));
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('does not check SSO admins for an allowlist change while password login is on', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['example.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockHasUsableSsoAdmin).not.toHaveBeenCalled();
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    });
   });
 });
 
