@@ -6,6 +6,30 @@ import {
 } from '../../src/services/ssoEmailDomain.js';
 
 describe('parseEmailDomainList', () => {
+  it('reports entries that are not plain host names, such as wildcards or URLs', () => {
+    const entries = [
+      '*.example.com',
+      'https://example.com',
+      'example.com/',
+      'example.com.',
+      'example.com:443',
+      'exa_mple.com',
+      '-example.com',
+      'example-.com',
+      'example..com',
+    ];
+    expect(parseEmailDomainList(entries)).toEqual({ domains: [], invalid: entries });
+  });
+
+  it('accepts multi-label, hyphenated and punycode domains', () => {
+    expect(
+      parseEmailDomainList(['sub.example.co.uk', 'my-company.io', 'xn--bcher-kva.example']),
+    ).toEqual({
+      domains: ['sub.example.co.uk', 'my-company.io', 'xn--bcher-kva.example'],
+      invalid: [],
+    });
+  });
+
   it('normalizes case, whitespace and a leading @, and drops duplicates', () => {
     expect(parseEmailDomainList(['@Example.COM', ' corp.example.com ', 'example.com'])).toEqual({
       domains: ['example.com', 'corp.example.com'],

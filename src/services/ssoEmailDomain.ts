@@ -19,13 +19,20 @@ export interface SsoEmailIdentity {
 export const normalizeEmailDomain = (value: string): string =>
   value.trim().toLowerCase().replace(/^@/, '');
 
-const isValidDomain = (domain: string): boolean =>
-  domain.includes('.') && !domain.includes('@') && !/\s/.test(domain);
+// One DNS label: letters (any script), digits and inner hyphens, at most 63 long.
+const DOMAIN_LABEL = /^(?!-)[\p{L}\p{N}-]{1,63}(?<!-)$/u;
+
+// A host name with at least two labels. Wildcards, schemes, ports, paths and a
+// trailing dot are refused because no email domain could ever equal them.
+const isValidDomain = (domain: string): boolean => {
+  const labels = domain.split('.');
+  return labels.length >= 2 && labels.every((label) => DOMAIN_LABEL.test(label));
+};
 
 /**
  * Parses a list of bare domains (`example.com`) from an array or a
  * comma-separated string. Entries are lowercased, trimmed and stripped of one
- * leading `@`; anything that still is not a bare domain is returned in
+ * leading `@`; anything that still is not a plain host name is returned in
  * `invalid` so callers can reject it instead of silently widening access.
  */
 export const parseEmailDomainList = (value: unknown): EmailDomainList => {
