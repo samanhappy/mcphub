@@ -162,4 +162,75 @@ describe('OAuth callback reconnect integration', () => {
     expect(response.status).toBe(400);
     expect(finishAuth).not.toHaveBeenCalled();
   });
+
+  it('clears stale recovery state and cancels the pending retry timer after a successful reconnect', async () => {
+    resetOAuthStateTrackingForTests();
+    let retryTimerFired = false;
+    const pendingRetryTimer = setTimeout(() => {
+      retryTimerFired = true;
+    }, 200);
+    const clearIntervalSpy = jest.spyOn(global, 'clearInterval');
+    const serverInfo = {
+      name: 'oauth-server',
+      status: 'oauth_required' as const,
+      // Recovery state left behind by a failed reconnect while the old
+      // transport was down, plus the retry timer scheduled for it.
+      recovery: { attempts: 2, lastAttemptAt: Date.now() - 60000, nextAttemptAt: Date.now() + 10000 },
+      keepAliveIntervalId: pendingRetryTimer,
+      config: {
+        url: 'https://upstream.example.com/mcp',
+        oauth: {
+          dynamicRegistration: { enabled: true },
+          pendingAuthorization: { issuer: 'https://as.example.com/tenant', issRequired: false },
+        },
+      },
+      options: undefined,
+      transport: {
+        finishAuth: jest.fn().mockResolvedValue(undefined),
+        close: jest.fn().mockResolvedValue(undefined),
+      },
+      client: {
+        getServerCapabilities: jest.fn().mockReturnValue({ tools: {} }),
+        listTools: jest.fn().mockResolvedValue({ tools: [] }),
+      },
+      tools: [],
+      prompts: [],
+      resources: [],
+      oauth: {
+        authorizationUrl: 'https://as.example.com/authorize',
+        state: 'state-123',
+      },
+    };
+    const refreshedTransport = { close: jest.fn().mockResolvedValue(undefined) };
+    const app = express();
+    const limiter = rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 100,
+    });
+    app.use(limiter);
+    app.get('/oauth/callback', (req, res) => {
+      void handleOAuthCallback(req, res);
+    });
+
+    (getServerByOAuthState as jest.Mock).mockReturnValue(serverInfo);
+    (getServerByPendingOAuthState as jest.Mock).mockReturnValue(undefined);
+    (loadServerConfig as jest.Mock).mockResolvedValue(serverInfo.config);
+    (createTransportFromConfig as jest.Mock).mockResolvedValue(refreshedTransport);
+    (connectClientWithDiagnostics as jest.Mock).mockResolvedValue(undefined);
+
+    const response = await request(app)
+      .get('/oauth/callback')
+      .query({ code: 'auth-code', state: 'state-123' });
+
+    expect(response.status).toBe(200);
+    expect(serverInfo.status).toBe('connected');
+    expect(serverInfo.recovery).toBeUndefined();
+    expect(clearIntervalSpy).toHaveBeenCalledWith(pendingRetryTimer);
+    expect(serverInfo.keepAliveIntervalId).toBeUndefined();
+
+    // Give the stale timer its original chance to fire: it must stay cancelled.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(retryTimerFired).toBe(false);
+    clearIntervalSpy.mockRestore();
+  });
 });

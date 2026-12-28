@@ -673,7 +673,37 @@ describe('mcpService initialize metadata', () => {
         name: 'notion',
         oauth: {
           connected: true,
+          // Connected with stored credentials but no tool call has verified
+          // them yet (#1801): the state starts as unknown, never a re-auth prompt.
+          authorizationState: 'unknown',
         },
+      }),
+    ]);
+  });
+
+  it('hides the authorization badge when shared OAuth is disabled for the server (#1801)', async () => {
+    // With oauth.enabled: false the authorization endpoint answers 409, so a
+    // badge inviting a click would desync the card from the endpoint: no
+    // authorizationState is exposed even with stored credentials.
+    mockFindAll.mockResolvedValue([
+      {
+        name: 'local-oauth-off',
+        type: 'streamable-http',
+        url: 'https://mcp.example.com/mcp',
+        enabled: true,
+        oauth: {
+          enabled: false,
+          accessToken: 'access-token',
+        },
+      },
+    ]);
+
+    const result = await getServersInfo();
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        name: 'local-oauth-off',
+        oauth: { connected: true },
       }),
     ]);
   });
