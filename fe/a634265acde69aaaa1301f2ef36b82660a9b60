@@ -1,0 +1,14 @@
+.gitignore
+  h_18676a549cd52a 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fea634265acde69aaaa1301f2ef36b82660a9b60",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
