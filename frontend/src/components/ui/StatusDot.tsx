@@ -135,7 +135,7 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   const badgeClickable =
     !isOAuth && onAuthClick && (authorizationState === 'unknown' || authorizationState === 'unauthorized');
   return (
-    <span className={cn('inline-flex flex-col items-start gap-0.5', className)}>
+    <span className={cn('inline-flex flex-col items-start gap-0.5 max-w-full min-w-0', className)}>
       <StatusDot
         kind={kind}
         label={
