@@ -180,11 +180,11 @@ export interface OidcSignInDatabaseHooksOptions {
     betterAuthUserId: string,
     providerId: string,
   ) => Promise<{
-    user: { id: string; email?: string | null; name?: string | null };
+    user: { id: string; email?: string | null; name?: string | null; emailVerified?: boolean | null };
     accountId: string;
   } | null>;
   ensureMappedUser: (
-    identity: { id?: string; email?: string | null; name?: string | null },
+    identity: { id?: string; email?: string | null; name?: string | null; emailVerified?: boolean | null },
     options?: { sessionCreatedAt?: number },
   ) => Promise<IUser | null>;
 }

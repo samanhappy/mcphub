@@ -1,13 +1,19 @@
-import { betterAuth, BetterAuthOptions } from 'better-auth';
+import { APIError, betterAuth, BetterAuthOptions } from 'better-auth';
 import { genericOAuth } from 'better-auth/plugins';
 import { PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import defaultConfig, { loadSettings } from './config/index.js';
 import {
+  getBetterAuthRuntimeConfig,
   resolveBetterAuthBaseUrl,
   resolveBetterAuthRuntimeConfig,
   SsoProviderName,
 } from './services/betterAuthConfig.js';
+import {
+  createEmailDomainDatabaseHooks,
+  mergeDatabaseHooks,
+} from './services/betterAuthEmailDomainHooks.js';
+import { EMAIL_DOMAIN_NOT_ALLOWED_CODE } from './services/ssoEmailDomain.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConfigCache.js';
 import { logger } from './utils/logger.js';
 import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
@@ -162,10 +168,14 @@ const oidcDatabaseHooks =
         clientId: process.env.OIDC_CLIENT_ID,
         loadIdentityAndAccount: async (betterAuthUserId, providerId) => {
           const [userResult, accountResult] = await Promise.all([
-            pool.query<{ id: string; email: string | null; name: string | null }>(
-              'select id, email, name from "user" where id = $1 limit 1',
-              [betterAuthUserId],
-            ),
+            pool.query<{
+              id: string;
+              email: string | null;
+              name: string | null;
+              emailVerified: boolean | null;
+            }>('select id, email, name, "emailVerified" from "user" where id = $1 limit 1', [
+              betterAuthUserId,
+            ]),
             pool.query<{ accountId: string }>(
               'select "accountId" from "account" where "userId" = $1 and "providerId" = $2 limit 1',
               [betterAuthUserId, providerId],
@@ -185,10 +195,27 @@ const oidcDatabaseHooks =
       })
     : undefined;
 
+/**
+ * Refusal thrown by the email-domain hooks; Better Auth's OAuth callback turns
+ * its code into `?error=email_domain_not_allowed` on the login page.
+ */
+export const createEmailDomainRefusal = (): Error =>
+  new APIError('FORBIDDEN', {
+    code: EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+    message: 'Email domain is not allowed',
+  });
+
+const emailDomainDatabaseHooks = createEmailDomainDatabaseHooks({
+  getAllowedDomains: async () => (await getBetterAuthRuntimeConfig()).allowedEmailDomains,
+  createRefusal: createEmailDomainRefusal,
+});
+
+const databaseHooks = mergeDatabaseHooks(emailDomainDatabaseHooks, oidcDatabaseHooks);
+
 const authOptions: BetterAuthOptions = {
   baseURL,
   database,
-  ...(oidcDatabaseHooks ? { databaseHooks: oidcDatabaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
+  ...(databaseHooks ? { databaseHooks: databaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
   emailAndPassword: {
     enabled: false,
   },

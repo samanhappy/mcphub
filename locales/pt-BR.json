@@ -184,6 +184,7 @@
     "error.oauth_provider_not_found": "Provedor OAuth não encontrado.",
     "error.invalid_code": "Código de autorização inválido. Tente novamente.",
     "error.unable_to_get_user_info": "Não foi possível obter as informações do usuário junto ao provedor de identidade.",
+    "error.email_domain_not_allowed": "O domínio do seu e-mail não tem permissão para entrar. Use a conta da sua empresa.",
     "emptyFields": "Preencha o nome de usuário e a senha.",
     "loginFailed": "Não foi possível entrar. Verifique seu nome de usuário e sua senha.",
     "loginError": "Ocorreu um erro ao entrar.",

@@ -198,6 +198,7 @@
     "error.oauth_provider_not_found": "未找到 OAuth 提供方。",
     "error.invalid_code": "授权码无效，请重试。",
     "error.unable_to_get_user_info": "无法从身份提供方获取用户信息。",
+    "error.email_domain_not_allowed": "你的邮箱域名不允许登录，请使用公司账号。",
     "emptyFields": "用户名和密码不能为空",
     "loginFailed": "登录失败，请检查用户名和密码",
     "loginError": "登录过程中出现错误",

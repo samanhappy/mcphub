@@ -198,6 +198,7 @@
     "error.oauth_provider_not_found": "Proveedor OAuth no encontrado.",
     "error.invalid_code": "Código de autorización no válido. Inténtalo de nuevo.",
     "error.unable_to_get_user_info": "No se puede obtener la información del usuario del proveedor de identidad.",
+    "error.email_domain_not_allowed": "El dominio de tu correo no tiene permitido iniciar sesión. Usa tu cuenta de la empresa.",
     "emptyFields": "El nombre de usuario y la contraseña no pueden estar vacíos",
     "loginFailed": "Error al iniciar sesión, comprueba tu nombre de usuario y contraseña",
     "loginError": "Se ha producido un error durante el inicio de sesión",
