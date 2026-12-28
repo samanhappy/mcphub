@@ -528,10 +528,9 @@ export class OpenAPIClient {
       // Absolute path
       return serverUrl;
     } else {
-      // Relative path but doesn't start with /, might be relative to current path
+      // Relative to the folder of the spec document. The leading ./ keeps it a path on that host.
       if (this.config.openapi?.url) {
-        const originalUrl = new URL(this.config.openapi.url);
-        return `${originalUrl.protocol}//${originalUrl.host}/${serverUrl}`;
+        return new URL(serverUrl ? `./${serverUrl}` : '/', this.config.openapi.url).href;
       }
     }
     return undefined;

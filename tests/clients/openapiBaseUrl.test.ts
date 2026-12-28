@@ -117,6 +117,18 @@ describe('OpenAPIClient tool call base path resolution (#1098)', () => {
     });
   });
 
+  test.each([
+    ['api/v1', '/v3/api/v1/ping'],
+    ['./', '/v3/ping'],
+    ['../api/v1', '/api/v1/ping'],
+    ['/api/v1', '/api/v1/ping'],
+  ])('resolves the relative server %s against the spec document', async (serverUrl, url) => {
+    const client = await makeInitializedClient(serverUrl);
+    await client.callTool('ping', {});
+
+    expect(instances[0].request.mock.calls[0][0]).toMatchObject({ baseURL: HOST, url });
+  });
+
   test('keeps requests unchanged when the spec declares no servers at all', async () => {
     const client = await makeInitializedClient(undefined);
     await client.callTool('ping', {});
