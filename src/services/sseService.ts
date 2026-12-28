@@ -1564,9 +1564,10 @@ function createEventsAuthorization(
       const current = await getSystemConfigDao().get();
       if (!current.routing?.events?.enabled || current.routing.enableBearerAuth === false)
         return undefined;
-      const group = authorizationRequest.params.group;
-      if (current.routing.enableGroupNameRoute === false && group !== groupId) return undefined;
-      const resolvedGroup = await findBearerScopeGroup(group);
+      const group = normalizeBearerScopeParam(authorizationRequest.params.group);
+      if (group && current.routing.enableGroupNameRoute === false && group !== groupId)
+        return undefined;
+      const resolvedGroup = group ? await findBearerScopeGroup(group) : undefined;
       if (resolvedGroup?.id !== groupId) return undefined;
       const result = await validateBearerAuth(authorizationRequest, resolvedGroup, {
         stateless: true,

@@ -596,6 +596,10 @@
     "connecting": "Conectando",
     "oauthRequired": "Autorização OAuth necessária",
     "clickToAuthorize": "Clique para autorizar via OAuth",
+    "authVerified": "Autorizado",
+    "authUnauthorized": "Não autorizado",
+    "authUnverified": "Autorização não verificada",
+    "authStateHint": "Status de autorização do upstream, rastreado separadamente da conexão",
     "oauthWindowOpened": "A janela de autorização OAuth está aberta. Conclua a autorização nessa janela.",
     "oauthClientIdHint": "Este servidor tem um ID de cliente OAuth pré-configurado. Se a autorização falhar com \"invalid redirect_uri\", remova o clientId para que o MCPHub possa registrar seu próprio cliente OAuth automaticamente.",
     "oauthAuthorizeError": "Não foi possível obter um link de autorização OAuth. Tente novamente ou recarregue o servidor.",
@@ -1655,6 +1659,8 @@
     "selectAtLeastOneGroupOrServer": "Selecione pelo menos um grupo ou servidor.",
     "selectAtLeastOneExcludedGroupOrServer": "Selecione pelo menos um grupo ou servidor para excluir.",
     "mcpEvents": {
+      "resourceUpdates": "Oferecer resource.updated",
+      "resourceUpdatesHelp": "Escolha streaming ou Webhook para cada servidor abaixo. Os assinantes recebem apenas o URI do recurso.",
       "preserveEventNames": "Preservar nomes originais de eventos em grupos com vários servidores",
       "relayUrl": "URL de retransmissão do webhook",
       "modeOff": "Desativado",
@@ -2094,6 +2100,8 @@
     "groups": "Grupos",
     "serversInGroup": "servidor(es)",
     "envVarsNeeded": "Defina as variáveis de ambiente obrigatórias antes de usar os servidores importados.",
+    "serversWaiting": "Ainda não conectados, porque faltam valores nestes servidores. Edite cada servidor para preenchê-los. Para servidores de um administrador, você também pode definir as variáveis no host do MCPHub e reiniciá-lo.",
+    "itemsFailed": "Não foi possível importar:",
     "importResult": "Servidores: {{serversCreated}} criados e {{serversSkipped}} ignorados. Grupos: {{groupsCreated}} criados e {{groupsSkipped}} ignorados."
   },
   "cost": {

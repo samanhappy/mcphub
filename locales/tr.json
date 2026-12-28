@@ -610,6 +610,10 @@
     "connecting": "Bağlanıyor",
     "oauthRequired": "OAuth Gerekli",
     "clickToAuthorize": "OAuth ile yetkilendirmek için tıklayın",
+    "authVerified": "Yetkilendirildi",
+    "authUnauthorized": "Yetkisiz",
+    "authUnverified": "Yetkilendirme doğrulanmadı",
+    "authStateHint": "Yetkilendirme durumu, bağlantıdan ayrı izlenir",
     "oauthWindowOpened": "OAuth yetkilendirme penceresi açıldı. Lütfen yetkilendirmeyi tamamlayın.",
     "oauthClientIdHint": "Bu sunucuda önceden yapılandırılmış bir OAuth istemci kimliği var. Yetkilendirme \"invalid redirect_uri\" hatasıyla başarısız olursa, MCPHub'ın kendi OAuth istemcisini otomatik olarak kaydedebilmesi için clientId'yi kaldırın.",
     "oauthAuthorizeError": "OAuth yetkilendirme bağlantısı alınamadı. Tekrar deneyin veya sunucuyu yeniden yükleyin.",
@@ -1219,6 +1223,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "resource.updated olayını sun",
+      "resourceUpdatesHelp": "Aşağıdaki her sunucu için akış veya Webhook teslimatını seçin. Abonelere yalnızca kaynağın URI’si gönderilir.",
       "preserveEventNames": "Çok sunuculu gruplarda özgün olay adlarını koru",
       "relayUrl": "Webhook aktarma URL’si",
       "modeOff": "Kapalı",
@@ -2179,6 +2185,8 @@
     "groups": "Gruplar",
     "serversInGroup": "sunucu",
     "envVarsNeeded": "Gerekli Ortam Değişkenleri — içe aktarılan sunucuları kullanmadan önce bunları ayarlayın:",
+    "serversWaiting": "Bu sunucularda eksik değerler olduğu için henüz bağlanılmadı. Değerleri girmek için her sunucuyu düzenleyin. Bir yöneticiye ait sunucular için değişkenleri MCPHub ana makinesinde ayarlayıp yeniden başlatabilirsiniz.",
+    "itemsFailed": "İçe aktarılamadı:",
     "importResult": "Sunucular: {{serversCreated}} oluşturuldu, {{serversSkipped}} atlandı. Gruplar: {{groupsCreated}} oluşturuldu, {{groupsSkipped}} atlandı."
   },
   "cost": {

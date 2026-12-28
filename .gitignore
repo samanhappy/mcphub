@@ -40,6 +40,7 @@ temp-test-config/
 *.credentials.key.*.tmp
 
 .workbuddy
+.qoder
 
 # Last-known upstream capability snapshots (runtime data)
 *.capabilities.json

@@ -1,0 +1,27 @@
+{
+  "name": "neurlead-crm",
+  "display_name": "NeurLead AI CRM",
+  "description": "Hosted MCP server of NeurLead, a CRM for home-service companies (handyman, cleaning, roofing, plumbing, painting and similar trades). Work with your own workspace: leads and chats, calls, schedule, technicians, estimates and invoices. In MCPHub, add it as Streamable HTTP with https://mcp.neurlead.com/connect/mcp and sign in to NeurLead via OAuth. A NeurLead workspace is required. Recording a payment, voiding an invoice, booking a visit, changing a price and mass sends wait for a person's confirmation.",
+  "repository": { "type": "git", "url": "https://github.com/Neurlead/neurlead-crm-mcp" },
+  "homepage": "https://neurlead.com/connect",
+  "author": { "name": "NeurLead", "url": "https://neurlead.com" },
+  "license": "Proprietary",
+  "categories": ["Professional Apps", "Productivity"],
+  "tags": ["crm", "home-services", "leads", "invoicing", "scheduling", "oauth", "remote"],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.neurlead.com/connect/mcp",
+      "description": "Hosted server over Streamable HTTP. Sign in to your NeurLead workspace via OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    { "title": "Waiting customers", "description": "Find who needs an answer.", "prompt": "Who is waiting for a reply, and what should I answer?" },
+    { "title": "Technician availability", "description": "Read the schedule.", "prompt": "Which technicians are free Friday morning?" },
+    { "title": "Unpaid invoices", "description": "Follow up on money owed.", "prompt": "Which invoices have been unpaid for more than three days?" }
+  ],
+  "tools": [],
+  "is_official": true
+}

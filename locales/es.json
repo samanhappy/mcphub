@@ -610,6 +610,10 @@
     "connecting": "Conectando",
     "oauthRequired": "Se requiere OAuth",
     "clickToAuthorize": "Haz clic para autorizar con OAuth",
+    "authVerified": "Autorizado",
+    "authUnauthorized": "No autorizado",
+    "authUnverified": "Autorización sin verificar",
+    "authStateHint": "Estado de autorización del servidor, se rastrea por separado de la conexión",
     "oauthWindowOpened": "Se ha abierto la ventana de autorización OAuth. Completa la autorización.",
     "oauthClientIdHint": "Este servidor tiene un ID de cliente OAuth preconfigurado. Si la autorización falla con \"invalid redirect_uri\", elimina el clientId para que MCPHub pueda registrar su propio cliente OAuth automáticamente.",
     "oauthAuthorizeError": "No se pudo obtener un enlace de autorización OAuth. Inténtalo de nuevo o recarga el servidor.",
@@ -1224,6 +1228,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Ofrecer resource.updated",
+      "resourceUpdatesHelp": "Elige la entrega por streaming o Webhook para cada servidor a continuación. Los suscriptores solo reciben el URI del recurso.",
       "preserveEventNames": "Conservar los nombres de eventos originales en grupos con varios servidores",
       "relayUrl": "URL de retransmisión de webhooks",
       "modeOff": "Desactivado",
@@ -2185,6 +2191,8 @@
     "groups": "Grupos",
     "serversInGroup": "servidor(es)",
     "envVarsNeeded": "Variables de entorno requeridas: establécelas antes de usar los servidores importados:",
+    "serversWaiting": "Aún sin conectar, porque a estos servidores les faltan valores. Edita cada servidor para completarlos. En los servidores que pertenecen a un administrador, también puedes definir las variables en el host de MCPHub y reiniciarlo.",
+    "itemsFailed": "No se pudo importar:",
     "importResult": "Servidores: {{serversCreated}} creados, {{serversSkipped}} omitidos. Grupos: {{groupsCreated}} creados, {{groupsSkipped}} omitidos."
   },
   "cost": {

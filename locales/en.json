@@ -610,6 +610,10 @@
     "connecting": "Connecting",
     "oauthRequired": "OAuth Required",
     "clickToAuthorize": "Click to authorize with OAuth",
+    "authVerified": "Authorized",
+    "authUnauthorized": "Unauthorized",
+    "authUnverified": "Authorization not verified",
+    "authStateHint": "Upstream authorization status, tracked separately from connection",
     "oauthWindowOpened": "OAuth authorization window opened. Please complete the authorization.",
     "oauthClientIdHint": "This server has a preconfigured OAuth client ID. If authorization fails with \"invalid redirect_uri\", remove the clientId so MCPHub can register its own OAuth client automatically.",
     "oauthAuthorizeError": "Could not get an OAuth authorization link. Try again or reload the server.",
@@ -1221,6 +1225,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Offer resource.updated",
+      "resourceUpdatesHelp": "Choose streaming or Webhook delivery for each upstream below. Subscribers receive the resource URI only.",
       "preserveEventNames": "Preserve upstream event names in multi-server groups",
       "relayUrl": "Webhook relay URL",
       "modeOff": "Off",
@@ -2182,6 +2188,8 @@
     "groups": "Groups",
     "serversInGroup": "server(s)",
     "envVarsNeeded": "Required Environment Variables — set these before using the imported servers:",
+    "serversWaiting": "Not connected yet, because these servers need more values. Edit each server to fill them in. For servers owned by an administrator, you can also set the variables on the MCPHub host and restart it.",
+    "itemsFailed": "Could not be imported:",
     "importResult": "Servers: {{serversCreated}} created, {{serversSkipped}} skipped. Groups: {{groupsCreated}} created, {{groupsSkipped}} skipped."
   },
   "cost": {

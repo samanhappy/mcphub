@@ -6,6 +6,9 @@ import {
   importTemplate,
 } from '../services/templateService.js';
 import { recordAuditEvent } from '../services/auditService.js';
+import { startImportedServers } from '../services/mcpService.js';
+import { runAfterTransactionCommit } from '../db/transactionContext.js';
+import { logger } from '../utils/logger.js';
 
 // Export full configuration template
 export const exportConfigTemplate = async (req: Request, res: Response): Promise<void> => {
@@ -109,6 +112,18 @@ export const importConfigTemplate = async (req: Request, res: Response): Promise
           createdGroups: result.groupsCreated,
           skippedCount: (result.serversSkipped ?? 0) + (result.groupsSkipped ?? 0),
         },
+      });
+    }
+
+    const created = result.details.filter(
+      ({ type, action }) => type === 'server' && action === 'created',
+    );
+    if (created.length > 0) {
+      await runAfterTransactionCommit(() => {
+        // Not awaited: connecting can take much longer than the import itself.
+        startImportedServers(created).catch((error) => {
+          logger.error('Failed to connect imported servers:', error);
+        });
       });
     }
 

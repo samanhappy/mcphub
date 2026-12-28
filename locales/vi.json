@@ -610,6 +610,10 @@
     "connecting": "Đang kết nối",
     "oauthRequired": "Yêu cầu OAuth",
     "clickToAuthorize": "Nhấp để ủy quyền qua OAuth",
+    "authVerified": "Đã ủy quyền",
+    "authUnauthorized": "Chưa ủy quyền",
+    "authUnverified": "Chưa xác minh ủy quyền",
+    "authStateHint": "Trạng thái ủy quyền thượng nguồn, theo dõi riêng khỏi kết nối",
     "oauthWindowOpened": "Cửa sổ ủy quyền OAuth đã mở. Vui lòng hoàn thành ủy quyền.",
     "oauthClientIdHint": "Máy chủ này có một ID ứng dụng khách OAuth được cấu hình sẵn. Nếu ủy quyền thất bại với lỗi \"invalid redirect_uri\", hãy xóa clientId để MCPHub có thể tự động đăng ký máy khách OAuth riêng.",
     "oauthAuthorizeError": "Không thể lấy liên kết ủy quyền OAuth. Hãy thử lại hoặc tải lại máy chủ.",
@@ -1218,6 +1222,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Cung cấp sự kiện resource.updated",
+      "resourceUpdatesHelp": "Chọn phát trực tuyến hoặc Webhook cho từng máy chủ bên dưới. Người đăng ký chỉ nhận được URI của tài nguyên.",
       "preserveEventNames": "Giữ tên sự kiện gốc trong nhóm có nhiều máy chủ",
       "relayUrl": "URL chuyển tiếp webhook",
       "modeOff": "Tắt",
@@ -2179,6 +2185,8 @@
     "groups": "Nhóm",
     "serversInGroup": "máy chủ",
     "envVarsNeeded": "Các Biến Môi trường cần thiết — hãy cấu hình chúng trước khi sử dụng các máy chủ vừa nhập:",
+    "serversWaiting": "Chưa kết nối vì các máy chủ này còn thiếu giá trị. Hãy chỉnh sửa từng máy chủ để điền vào. Với máy chủ thuộc sở hữu của quản trị viên, bạn cũng có thể đặt các biến trên máy chủ chạy MCPHub rồi khởi động lại.",
+    "itemsFailed": "Không thể nhập:",
     "importResult": "Máy chủ: {{serversCreated}} đã tạo, {{serversSkipped}} bỏ qua. Nhóm: {{groupsCreated}} đã tạo, {{groupsSkipped}} bỏ qua."
   },
   "cost": {

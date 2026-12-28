@@ -226,6 +226,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
   addOrUpdateServer: (...args: any[]) => mockAddOrUpdateServer(...args),
   removeServer: (...args: any[]) => mockRemoveServer(...args),
   closeServer: jest.fn(),
+  startImportedServers: jest.fn(async () => undefined),
   getServerByName: jest.fn((name: string) => {
     const s = serverStore.get(name);
     if (!s) return undefined;
