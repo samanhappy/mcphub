@@ -1,0 +1,86 @@
+locales/zh.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1314-1315
+src/controllers/serverController.ts
+  s_c299e29e9eab1a::t_a5edefa5c23ba6 3174-3178
+  s_c299e29e9eab1a::t_59b26d07fd74ea 107,1514-1518,3173,3179-3181,3185,3507
+src/services/sseService.ts
+  s_c299e29e9eab1a::t_a5edefa5c23ba6 1565-1569
+  s_c299e29e9eab1a::t_59b26d07fd74ea 1,1374,1570
+tests/integration/sse-service-real-client.test.ts
+  s_c299e29e9eab1a::t_84055a187e2365 159-160,182
+  s_c299e29e9eab1a::t_a5edefa5c23ba6 140-141,144-146,149-154,161-181,184-185,187
+  s_c299e29e9eab1a::t_707589fad49b44 139,147
+  s_c299e29e9eab1a::t_937e08236666c1 183
+frontend/src/contexts/settingsTypes.ts
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 40
+tests/controllers/serverController.test.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 32
+  s_c299e29e9eab1a::t_a834d8d0522b89 1083-1098
+locales/vi.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1312-1313
+locales/tr.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1313-1314
+src/types/index.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 354
+locales/uk.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1281-1282
+locales/ko.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1311-1312
+frontend/src/components/settings/RoutingNetworkSection.tsx
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 118-127
+  s_c299e29e9eab1a::t_103e85b8c59ac0 117
+locales/ru.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 810-811
+locales/en.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1315-1316
+src/services/mcpService.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 5148-5151,5251-5252
+tests/controllers/openApiController.routeNames.test.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 18
+locales/ar.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1337-1338
+locales/pt-BR.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1263-1264
+frontend/src/contexts/SettingsContext.tsx
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 219
+  s_c299e29e9eab1a::t_707589fad49b44 378-379
+src/server.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 183,188-190,195-197,201
+  s_c299e29e9eab1a::t_707589fad49b44 191-194,198-200
+src/utils/routeGroup.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 1-2,12-22
+  s_c299e29e9eab1a::t_707589fad49b44 23-25
+  s_c299e29e9eab1a::t_9ed0a1712538ec 26
+locales/fr.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1319-1320
+locales/es.json
+  s_c299e29e9eab1a::t_191c2dbeddc5b3 1318-1319
+src/services/adminMcp/projections.ts
+  s_c299e29e9eab1a::t_a5edefa5c23ba6 212-213
+tests/integration/server-config-persistence.test.ts
+  s_c299e29e9eab1a::t_707589fad49b44 7,63,67,83,101-120
+  s_c299e29e9eab1a::t_4e5b19e8ba4c04 121-123
+tests/services/mcpService-stdio-cleanup.test.ts
+  s_c299e29e9eab1a::t_056bd5fa7085f9 139
+frontend/src/services/configService.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 45
+src/controllers/openApiController.ts
+  s_c299e29e9eab1a::t_59b26d07fd74ea 26,192,339-340,396
+  s_c299e29e9eab1a::t_056bd5fa7085f9 332-338,341-342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8267da3174d05a45821b0eed53b9ae1910355e1f",
+  "prompts": {},
+  "sessions": {
+    "s_c299e29e9eab1a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bccb-e25b-7870-9dd2-dc1d78e991f1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
