@@ -10,7 +10,7 @@ import {
   resolveStringSetting,
 } from '../utils/settingResolvers.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from '../utils/systemConfigCache.js';
-import { parseEmailDomainList } from './ssoEmailDomain.js';
+import { normalizeEmailDomain, parseEmailDomainList } from './ssoEmailDomain.js';
 
 const DEFAULT_BETTER_AUTH_BASE_PATH = '/api/auth/better';
 const DEFAULT_OIDC_SCOPES = ['openid', 'profile', 'email'];
@@ -232,13 +232,20 @@ export const resolveBetterAuthRuntimeConfig = (
       false,
     );
 
-  const allowedEmailDomains = parseEmailDomainList(
+  // Invalid entries stay in the list (normalized) so a misconfigured value keeps
+  // the restriction on instead of silently allowing every domain; an entry with
+  // `@` or whitespace can never equal an email's domain part.
+  const parsedEmailDomains = parseEmailDomainList(
     resolveStringArraySetting(
       process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS,
       betterAuthSettings.allowedEmailDomains,
       [],
     ),
-  ).domains;
+  );
+  const allowedEmailDomains = [
+    ...parsedEmailDomains.domains,
+    ...parsedEmailDomains.invalid.map(normalizeEmailDomain),
+  ];
 
   return {
     enabled: anyProviderEnabled,

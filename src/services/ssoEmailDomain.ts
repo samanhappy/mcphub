@@ -16,7 +16,8 @@ export interface SsoEmailIdentity {
   emailVerified?: boolean | null;
 }
 
-const normalizeDomain = (value: string): string => value.trim().toLowerCase().replace(/^@/, '');
+export const normalizeEmailDomain = (value: string): string =>
+  value.trim().toLowerCase().replace(/^@/, '');
 
 const isValidDomain = (domain: string): boolean =>
   domain.includes('.') && !domain.includes('@') && !/\s/.test(domain);
@@ -41,7 +42,7 @@ export const parseEmailDomainList = (value: unknown): EmailDomainList => {
       invalid.push(String(entry));
       continue;
     }
-    const domain = normalizeDomain(entry);
+    const domain = normalizeEmailDomain(entry);
     if (!domain) continue;
     if (!isValidDomain(domain)) {
       invalid.push(entry.trim());
