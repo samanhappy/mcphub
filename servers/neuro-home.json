@@ -1,0 +1,27 @@
+{
+  "name": "neuro-home",
+  "display_name": "Neuro Home",
+  "description": "Hosted MCP server of Neuro Home for booking handyman and home services: repairs, TV mounting, furniture assembly, plumbing and electrical fixtures, drywall and more. Available in Miami, Tampa, Atlanta, Washington DC, Austin, Raleigh, Charlotte and Houston. In MCPHub, add it as Streamable HTTP with https://mcp.neurohome.us/neuro-home/mcp and sign in with your phone number via OAuth. The assistant asks before it books or moves a visit, and no tool takes card data.",
+  "repository": { "type": "git", "url": "https://github.com/Neurlead/neuro-home-mcp" },
+  "homepage": "https://neurohome.us/ai/",
+  "author": { "name": "Neuro Home", "url": "https://neurohome.us" },
+  "license": "Proprietary",
+  "categories": ["Web Services"],
+  "tags": ["home-services", "handyman", "booking", "home-repair", "oauth", "remote"],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.neurohome.us/neuro-home/mcp",
+      "description": "Hosted server over Streamable HTTP. Sign in with your phone number and a texted code via OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    { "title": "Fix a faucet", "description": "Find a time for a repair.", "prompt": "My kitchen faucet is dripping. When can someone come?" },
+    { "title": "Mount a TV", "description": "Book a mounting visit.", "prompt": "Book someone to mount my 65-inch TV this week." },
+    { "title": "Check a visit", "description": "See who is coming.", "prompt": "Who is coming to my next visit and when?" }
+  ],
+  "tools": [],
+  "is_official": true
+}

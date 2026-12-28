@@ -10,7 +10,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 [![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | العربية
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | العربية | [한국어](README.ko.md)
 
 توفر MCPHub نقطة تحكم موحدة بين عملاء الذكاء الاصطناعي وخوادم MCP. اربط خوادم MCP المحلية والبعيدة مرة واحدة، ونظّم قدراتها ووجّهها عبر نقاط نهاية مستقرة، وتحكم في الوصول عبر المصادقة وبيانات الاعتماد المحددة النطاق والظهور لكل مستخدم، وشغّل كل شيء عبر سجلات مركزية وتتبع نشاط ومراقبة صحة النظام.
 

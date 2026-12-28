@@ -180,6 +180,23 @@ describe('normalizeImportedServers accepted fields', () => {
     ]);
   });
 
+  it('keeps the description, resource settings and on-demand options of a stdio server', () => {
+    const fields = {
+      description: 'Local notes',
+      startOnDemand: true,
+      idleTimeoutMs: 60000,
+      resources: { 'file:///notes.md': { enabled: false } },
+    };
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { local: { command: 'npx', ...fields } },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers).toEqual([
+      { name: 'local', config: { type: 'stdio', command: 'npx', args: [], ...fields } },
+    ]);
+  });
+
   it('keeps the proxy configuration on a stdio server', () => {
     const proxy = { enabled: true, type: 'socks5' as const, host: '127.0.0.1', port: 1080 };
     const { servers, issues } = normalizeImportedServers({
