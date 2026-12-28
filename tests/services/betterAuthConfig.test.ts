@@ -587,6 +587,15 @@ describe('betterAuthConfig', () => {
       expect(await resolveDomains()).toEqual(['a.com', 'b.com']);
     });
 
+    it('fails closed when the only configured entry is @', async () => {
+      process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS = '@';
+      const { isSsoEmailAllowed } = await import('../../src/services/ssoEmailDomain.js');
+      const domains = await resolveDomains();
+
+      expect(domains.length).toBeGreaterThan(0);
+      expect(isSsoEmailAllowed({ email: 'a@gmail.com', emailVerified: true }, domains)).toBe(false);
+    });
+
     it('fails closed when every configured entry is invalid', async () => {
       process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS = 'User@Corp.com';
       const { isSsoEmailAllowed } = await import('../../src/services/ssoEmailDomain.js');

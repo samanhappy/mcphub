@@ -43,7 +43,12 @@ export const parseEmailDomainList = (value: unknown): EmailDomainList => {
       continue;
     }
     const domain = normalizeEmailDomain(entry);
-    if (!domain) continue;
+    if (!domain) {
+      // A lone `@` is a mistake, not an empty slot: report it so it cannot
+      // silently empty the list and turn the restriction off.
+      if (entry.trim()) invalid.push(entry.trim());
+      continue;
+    }
     if (!isValidDomain(domain)) {
       invalid.push(entry.trim());
       continue;

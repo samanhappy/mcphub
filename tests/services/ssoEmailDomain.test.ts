@@ -24,6 +24,10 @@ describe('parseEmailDomainList', () => {
     });
   });
 
+  it('reports an entry that is only @ as invalid instead of dropping it', () => {
+    expect(parseEmailDomainList(['@', ' '])).toEqual({ domains: [], invalid: ['@'] });
+  });
+
   it('reports non-string entries as invalid', () => {
     expect(parseEmailDomainList(['a.com', 42])).toEqual({ domains: ['a.com'], invalid: ['42'] });
   });
