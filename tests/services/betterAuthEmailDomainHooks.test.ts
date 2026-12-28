@@ -1,5 +1,6 @@
 import {
   createEmailDomainDatabaseHooks,
+  createEmailDomainUserInfoValidator,
   mergeDatabaseHooks,
 } from '../../src/services/betterAuthEmailDomainHooks.js';
 
@@ -16,29 +17,6 @@ const ctxWithUser = (user: unknown) => ({
 });
 
 describe('createEmailDomainDatabaseHooks', () => {
-  describe('user.create.before', () => {
-    it('refuses creating a user outside the allowed domains', async () => {
-      const hooks = makeHooks(['example.com']);
-      await expect(
-        hooks.user.create.before({ email: 'a@gmail.com', emailVerified: true }),
-      ).rejects.toBeInstanceOf(Refusal);
-    });
-
-    it('lets a verified user in an allowed domain through', async () => {
-      const hooks = makeHooks(['example.com']);
-      await expect(
-        hooks.user.create.before({ email: 'a@example.com', emailVerified: true }),
-      ).resolves.toBeUndefined();
-    });
-
-    it('lets every user through while the list is empty', async () => {
-      const hooks = makeHooks([]);
-      await expect(
-        hooks.user.create.before({ email: 'a@gmail.com', emailVerified: false }),
-      ).resolves.toBeUndefined();
-    });
-  });
-
   describe('session.create.before', () => {
     it('refuses a session for an existing user outside the allowed domains', async () => {
       const hooks = makeHooks(['example.com']);
@@ -68,6 +46,38 @@ describe('createEmailDomainDatabaseHooks', () => {
       await expect(hooks.session.create.before({ userId: 'u1' }, ctx)).resolves.toBeUndefined();
       expect(ctx.context.internalAdapter.findUserById).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('createEmailDomainUserInfoValidator', () => {
+  const validate = (domains: string[]) =>
+    createEmailDomainUserInfoValidator(async () => domains);
+
+  it('rejects the fresh provider email when it is outside the allowed domains', async () => {
+    await expect(
+      validate(['example.com'])({ user: { email: 'a@gmail.com', emailVerified: true } }),
+    ).resolves.toEqual({
+      error: 'email_domain_not_allowed',
+      errorDescription: 'Email domain is not allowed',
+    });
+  });
+
+  it('accepts a verified email in an allowed domain', async () => {
+    await expect(
+      validate(['example.com'])({ user: { email: 'a@example.com', emailVerified: true } }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('accepts a provider that reports email_verified as the string "true"', async () => {
+    await expect(
+      validate(['example.com'])({ user: { email: 'a@example.com', emailVerified: 'true' } }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('accepts everyone while the list is empty', async () => {
+    await expect(
+      validate([])({ user: { email: 'a@gmail.com', emailVerified: false } }),
+    ).resolves.toBeUndefined();
   });
 });
 

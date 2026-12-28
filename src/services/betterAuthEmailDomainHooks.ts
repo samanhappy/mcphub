@@ -1,4 +1,8 @@
-import { isSsoEmailAllowed, type SsoEmailIdentity } from './ssoEmailDomain.js';
+import {
+  EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+  isSsoEmailAllowed,
+  type SsoEmailIdentity,
+} from './ssoEmailDomain.js';
 
 type HookFn = (data: any, ctx?: any) => unknown;
 type HookPhase = { before?: HookFn; after?: HookFn };
@@ -29,21 +33,37 @@ interface HookContext {
 }
 
 /**
- * Better Auth database hooks that refuse SSO sign-in outside the allowed
- * email domains: before a new user is created, and before a session is created
- * for an existing user whose domain is no longer allowed.
+ * Better Auth `user.validateUserInfo` gate. Better Auth runs it with the
+ * identity the provider asserted on this callback (not the stored row) when it
+ * creates a user, links an account, and signs an existing OAuth user in again,
+ * so an account whose provider email left the allowed domains is refused. The
+ * returned error code reaches the login page as `?error=<code>`.
+ */
+export const createEmailDomainUserInfoValidator =
+  (getAllowedDomains: () => Promise<readonly string[]>) =>
+  async ({
+    user,
+  }: {
+    user: { email?: unknown; emailVerified?: unknown };
+  }): Promise<{ error: string; errorDescription: string } | undefined> => {
+    const identity: SsoEmailIdentity = {
+      email: typeof user.email === 'string' ? user.email : null,
+      // Some OIDC issuers send email_verified as the string "true"
+      emailVerified: user.emailVerified === true || user.emailVerified === 'true',
+    };
+    if (isSsoEmailAllowed(identity, await getAllowedDomains())) return undefined;
+    return { error: EMAIL_DOMAIN_NOT_ALLOWED_CODE, errorDescription: 'Email domain is not allowed' };
+  };
+
+/**
+ * Better Auth database hook that refuses a session for a stored user outside
+ * the allowed email domains: a backstop for session creation that does not go
+ * through `validateUserInfo`.
  */
 export const createEmailDomainDatabaseHooks = ({
   getAllowedDomains,
   createRefusal,
 }: EmailDomainHookOptions) => ({
-  user: {
-    create: {
-      before: async (user: SsoEmailIdentity): Promise<void> => {
-        if (!isSsoEmailAllowed(user, await getAllowedDomains())) throw createRefusal();
-      },
-    },
-  },
   session: {
     create: {
       before: async (session: SessionInput, ctx?: HookContext | null): Promise<void> => {

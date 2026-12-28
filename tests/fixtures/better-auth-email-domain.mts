@@ -25,7 +25,7 @@ const { setCachedSystemConfig } = await import('../../src/utils/systemConfigCach
 setCachedSystemConfig({ install: { baseUrl: 'https://hub.example.com' } });
 
 const { auth: hubAuth, createEmailDomainRefusal } = await import('../../src/betterAuth.ts');
-const { createEmailDomainDatabaseHooks } = await import(
+const { createEmailDomainDatabaseHooks, createEmailDomainUserInfoValidator } = await import(
   '../../src/services/betterAuthEmailDomainHooks.ts'
 );
 const { startOidcLogin } = await import('../../frontend/src/services/betterAuthClient.ts');
@@ -94,6 +94,9 @@ try {
     basePath: authPath,
     secret: 'email-domain-integration-test-secret-32-chars',
     plugins: hubAuth.options.plugins,
+    user: {
+      validateUserInfo: createEmailDomainUserInfoValidator(async () => allowedDomains),
+    },
     databaseHooks: createEmailDomainDatabaseHooks({
       getAllowedDomains: async () => allowedDomains,
       createRefusal: createEmailDomainRefusal,
@@ -110,6 +113,11 @@ try {
 
   // An unverified email in an allowed domain is refused too.
   profile = { sub: 'unverified', email: 'unverified@example.com', email_verified: false };
+  assert.equal(await signIn(), '/login?error=email_domain_not_allowed');
+
+  // An existing user whose provider email moved to another domain is refused,
+  // even though the stored row still holds the allowed address.
+  profile = { sub: 'oidc-user', email: 'oidc@gmail.com', email_verified: true };
   assert.equal(await signIn(), '/login?error=email_domain_not_allowed');
 
   // An existing user loses sign-in once the list no longer covers their domain.

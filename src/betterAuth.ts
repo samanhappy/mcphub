@@ -11,6 +11,7 @@ import {
 } from './services/betterAuthConfig.js';
 import {
   createEmailDomainDatabaseHooks,
+  createEmailDomainUserInfoValidator,
   mergeDatabaseHooks,
 } from './services/betterAuthEmailDomainHooks.js';
 import { EMAIL_DOMAIN_NOT_ALLOWED_CODE } from './services/ssoEmailDomain.js';
@@ -205,8 +206,11 @@ export const createEmailDomainRefusal = (): Error =>
     message: 'Email domain is not allowed',
   });
 
+const getAllowedEmailDomains = async () =>
+  (await getBetterAuthRuntimeConfig()).allowedEmailDomains;
+
 const emailDomainDatabaseHooks = createEmailDomainDatabaseHooks({
-  getAllowedDomains: async () => (await getBetterAuthRuntimeConfig()).allowedEmailDomains,
+  getAllowedDomains: getAllowedEmailDomains,
   createRefusal: createEmailDomainRefusal,
 });
 
@@ -216,6 +220,9 @@ const authOptions: BetterAuthOptions = {
   baseURL,
   database,
   ...(databaseHooks ? { databaseHooks: databaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
+  user: {
+    validateUserInfo: createEmailDomainUserInfoValidator(getAllowedEmailDomains),
+  },
   emailAndPassword: {
     enabled: false,
   },
