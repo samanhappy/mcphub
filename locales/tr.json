@@ -1310,6 +1310,8 @@
     "enableGlobalRoute": "Global Yönlendirmeyi Etkinleştir",
     "enableGlobalRouteDescription": "Grup ID'si belirtmeden /sse uç noktasına bağlantıya izin ver",
     "enableGroupNameRoute": "Grup Adı Yönlendirmeyi Etkinleştir",
+    "preferGroupRoute": "Adlar aynıysa gruba öncelik ver",
+    "preferGroupRouteDescription": "Bir grup ve sunucu aynı adı taşıyorsa istekleri gruba yönlendir. Varsayılan olarak ortak yol engellenir ve grup kimliği kullanılabilir.",
     "enableGroupNameRouteDescription": "Sadece grup ID'leri yerine grup adları kullanarak /sse uç noktasına bağlantıya izin ver",
     "enableBearerAuth": "Bearer Kimlik Doğrulamasını Etkinleştir",
     "enableBearerAuthDescription": "MCP uç noktaları için bearer token kimlik doğrulaması gerektirir (varsayılan açık)",

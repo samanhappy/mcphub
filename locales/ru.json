@@ -807,6 +807,8 @@
     "enableGlobalRoute": "Включить глобальный маршрут",
     "enableGlobalRouteDescription": "Разрешить подключения к Endpoint /sse без указания ID группы",
     "enableGroupNameRoute": "Включить маршруты по именам групп",
+    "preferGroupRoute": "При совпадении имён отдавать приоритет группе",
+    "preferGroupRouteDescription": "Если у группы и сервера одинаковые имена, направлять запросы группе. По умолчанию общий путь заблокирован, но ID группы остаётся доступным.",
     "enableGroupNameRouteDescription": "Разрешить подключения к Endpoint /sse по именам групп, а не только по их ID",
     "enableBearerAuth": "Включить Bearer-аутентификацию",
     "enableBearerAuthDescription": "Требовать аутентификацию с помощью Bearer token для MCP Endpoints (по умолчанию включено)",

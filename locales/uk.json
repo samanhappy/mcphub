@@ -1278,6 +1278,8 @@
     "enableGlobalRoute": "Увімкнути глобальний маршрут",
     "enableGlobalRouteDescription": "Дозволити підключення до endpoint /sse без зазначення ID групи",
     "enableGroupNameRoute": "Увімкнути маршрут за назвою групи",
+    "preferGroupRoute": "Надавати перевагу групі за збігу назв",
+    "preferGroupRouteDescription": "Якщо група й сервер мають однакову назву, спрямовувати запити до групи. За замовчуванням спільний шлях заблоковано, але ID групи залишається доступним.",
     "enableGroupNameRouteDescription": "Дозволити підключення до endpoint /sse за назвами груп, а не лише за їхніми ID",
     "enableBearerAuth": "Увімкнути Bearer-автентифікацію",
     "enableBearerAuthDescription": "Вимагати автентифікацію Bearer-токеном для endpoint MCP (типово ввімкнено)",

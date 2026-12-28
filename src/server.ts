@@ -180,13 +180,25 @@ export class AppServer {
       // Initialize OAuth authorization server (for MCPHub's own OAuth)
       await initOAuthServer();
 
-      if (config.smartRoutingPath && config.smartRoutingPath !== '$smart') {
+      {
         const [groups, servers] = await Promise.all([
           getGroupDao().findAll(),
           getServerDao().findAll(),
         ]);
-        for (const target of [...groups, ...servers]) assertSmartRoutingNameAvailable(target.name);
-        for (const group of groups) assertSmartRoutingNameAvailable(group.id);
+        const serverNames = new Set(servers.map((server) => server.name));
+        for (const group of groups) {
+          if (serverNames.has(group.name)) {
+            logger.warn(
+              'Group and server share a route name. Use the group ID, rename one, or configure routing.groupServerNameConflict.',
+              { groupName: group.name, groupId: group.id },
+            );
+          }
+        }
+        if (config.smartRoutingPath && config.smartRoutingPath !== '$smart') {
+          for (const target of [...groups, ...servers])
+            assertSmartRoutingNameAvailable(target.name);
+          for (const group of groups) assertSmartRoutingNameAvailable(group.id);
+        }
       }
 
       initMiddlewares(this.app);

@@ -23,6 +23,7 @@ import { UserContextService } from '../services/userContextService.js';
 import { RequestContextService } from '../services/requestContextService.js';
 import { withRequestServers } from '../services/mcpRequestScope.js';
 import { getDataService } from '../services/services.js';
+import { isGroupRouteEnabled } from '../utils/routeGroup.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
 import { getToolPolicy } from '../services/toolPolicyService.js';
@@ -188,7 +189,7 @@ export const executeToolViaOpenAPI = async (req: Request, res: Response): Promis
         const routing = (await getSystemConfigDao().get())?.routing;
         if (
           !canAccessGroupRoute(group, currentUser) ||
-          (group.id !== routeScopeName && routing?.enableGroupNameRoute === false)
+          !(await isGroupRouteEnabled(group, routeScopeName, routing))
         ) {
           res.status(403).json({ error: 'Group access denied' });
           return;
@@ -326,10 +327,19 @@ export const getGroupOpenAPISpec = async (req: Request, res: Response): Promise<
   try {
     const { name } = req.params;
 
-    // Check if group exists
     const group = await getGroupByIdOrName(name);
     if (!group) {
-      getServerOpenAPISpec(req, res);
+      // Preserve the legacy 404 for hidden or disabled groups without falling
+      // through to a same-named server.
+      if (await findBearerScopeGroup(name)) {
+        res.status(404).json({ error: 'Group not found' });
+        return;
+      }
+      await getServerOpenAPISpec(req, res);
+      return;
+    }
+    if (!(await isGroupRouteEnabled(group, name))) {
+      res.status(403).json({ error: 'Group access denied' });
       return;
     }
 
@@ -383,7 +393,7 @@ const withOpenAPIRoute =
       if (
         group &&
         (!canAccessGroupRoute(group, auth.user) ||
-          (group.id !== routeName && routing?.enableGroupNameRoute === false))
+          !(await isGroupRouteEnabled(group, routeName, routing)))
       ) {
         res.status(403).json({ error: 'Group access denied' });
         return;
