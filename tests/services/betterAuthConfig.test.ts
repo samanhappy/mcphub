@@ -134,6 +134,36 @@ describe('betterAuthConfig', () => {
       getSystemConfigMock.mockResolvedValue(oidcSettings(false));
       expect(await resolve()).toBe(true);
     });
+
+    describe('passwordLoginLockRequested', () => {
+      const resolveRequested = async (mounted: SsoProviderName[] = ['oidc']) => {
+        const { getBetterAuthRuntimeConfig, setMountedSsoProviders } = await import(
+          '../../src/services/betterAuthConfig.js'
+        );
+        setMountedSsoProviders(mounted);
+        return (await getBetterAuthRuntimeConfig()).passwordLoginLockRequested;
+      };
+
+      it('reports the stored switch even while no mounted provider makes it apply', async () => {
+        getSystemConfigMock.mockResolvedValue(oidcSettings(true));
+        expect(await resolveRequested([])).toBe(true);
+      });
+
+      it('is off by default', async () => {
+        getSystemConfigMock.mockResolvedValue(oidcSettings());
+        expect(await resolveRequested()).toBe(false);
+      });
+
+      it('follows the environment variable over the stored switch both ways', async () => {
+        process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN = 'false';
+        getSystemConfigMock.mockResolvedValue(oidcSettings(true));
+        expect(await resolveRequested()).toBe(false);
+
+        process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN = 'true';
+        getSystemConfigMock.mockResolvedValue(oidcSettings(false));
+        expect(await resolveRequested([])).toBe(true);
+      });
+    });
   });
 
   it('enables Better Auth when only the OIDC provider is configured', async () => {
@@ -167,6 +197,7 @@ describe('betterAuthConfig', () => {
       trustedOrigins: ['https://mcp.imdevinc.home'],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
       allowedEmailDomains: [],
       providers: {
         google: {
@@ -214,6 +245,7 @@ describe('betterAuthConfig', () => {
       trustedOrigins: [],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
       allowedEmailDomains: [],
       providers: {
         google: {
@@ -264,6 +296,7 @@ describe('betterAuthConfig', () => {
       trustedOrigins: ['https://mcp.imdevinc.home'],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
       allowedEmailDomains: [],
       providers: {
         google: {
@@ -426,6 +459,7 @@ describe('betterAuthConfig', () => {
       ],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
       allowedEmailDomains: [],
       providers: {
         google: {
@@ -476,6 +510,7 @@ describe('betterAuthConfig', () => {
       trustedOrigins: [],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
       allowedEmailDomains: [],
       providers: {
         google: {
@@ -539,6 +574,7 @@ describe('betterAuthConfig', () => {
       trustedOrigins: ['https://dao-backed.example.com'],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
       allowedEmailDomains: [],
       providers: {
         google: {

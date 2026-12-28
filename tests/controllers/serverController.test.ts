@@ -2130,12 +2130,28 @@ describe('serverController - updateSystemConfig', () => {
     const betterAuthConfigModule = jest.requireActual(
       '../../src/services/betterAuthConfig.js',
     ) as typeof import('../../src/services/betterAuthConfig.js');
-    const lockedRuntime = (allowedEmailDomains: string[] = []) =>
+    type Runtime = ReturnType<typeof betterAuthConfigModule.resolveBetterAuthRuntimeConfig>;
+    const baseRuntime = betterAuthConfigModule.resolveBetterAuthRuntimeConfig(null);
+    // Password login switched off with only the given providers enabled.
+    const lockedRuntime = (
+      allowedEmailDomains: string[] = [],
+      enabled: Array<'google' | 'github'> = ['google'],
+    ) =>
       ({
-        ...betterAuthConfigModule.resolveBetterAuthRuntimeConfig(null),
+        ...baseRuntime,
+        enabled: true,
         disablePasswordLogin: true,
+        passwordLoginLockRequested: true,
         allowedEmailDomains,
-      }) as ReturnType<typeof betterAuthConfigModule.resolveBetterAuthRuntimeConfig>;
+        providers: {
+          ...baseRuntime.providers,
+          google: { enabled: enabled.includes('google') },
+          github: { enabled: enabled.includes('github') },
+        },
+      }) as Runtime;
+    // The switch is stored on, but no provider is enabled, so it does not apply.
+    const dormantLockRuntime = () =>
+      ({ ...baseRuntime, passwordLoginLockRequested: true }) as Runtime;
     let resolveSpy: jest.SpyInstance;
 
     beforeEach(() => {
@@ -2205,7 +2221,10 @@ describe('serverController - updateSystemConfig', () => {
       await updateSystemConfig(mockRequest as Request, mockResponse as Response);
 
       expect(mockStatus).not.toHaveBeenCalledWith(409);
-      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({ allowedEmailDomains: [] });
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: [],
+        enabledProviderIds: ['google'],
+      });
       expect(mockSystemConfigDao.update).toHaveBeenCalled();
     });
 
@@ -2218,7 +2237,10 @@ describe('serverController - updateSystemConfig', () => {
 
       expect(mockStatus).toHaveBeenCalledWith(409);
       expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
-      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({ allowedEmailDomains: ['example.com'] });
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: ['example.com'],
+        enabledProviderIds: ['google'],
+      });
       expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
     });
 
@@ -2235,6 +2257,73 @@ describe('serverController - updateSystemConfig', () => {
       expect(mockStatus).toHaveBeenCalledWith(409);
       expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
       expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('re-checks SSO admins when a provider comes back on while the switch is stored on', async () => {
+      mockSystemConfigDao.get.mockResolvedValue({
+        routing: { skipAuth: false },
+        auth: {
+          betterAuth: {
+            enabled: true,
+            disablePasswordLogin: true,
+            providers: { google: { enabled: false } },
+          },
+        },
+      });
+      resolveSpy.mockImplementation((config: any) =>
+        config?.auth?.betterAuth?.providers?.google?.enabled ? lockedRuntime() : dormantLockRuntime(),
+      );
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+      mockRequest.body = { auth: { betterAuth: { providers: { google: { enabled: true } } } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: [],
+        enabledProviderIds: ['google'],
+      });
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('re-checks SSO admins when a provider is switched off while password login stays off', async () => {
+      mockSystemConfigDao.get.mockResolvedValue({
+        routing: { skipAuth: false },
+        auth: {
+          betterAuth: {
+            enabled: true,
+            disablePasswordLogin: true,
+            providers: { google: { enabled: true }, github: { enabled: true } },
+          },
+        },
+      });
+      resolveSpy.mockImplementation((config: any) =>
+        config?.auth?.betterAuth?.providers?.github?.enabled === false
+          ? lockedRuntime([], ['google'])
+          : lockedRuntime([], ['google', 'github']),
+      );
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+      mockRequest.body = { auth: { betterAuth: { providers: { github: { enabled: false } } } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: [],
+        enabledProviderIds: ['google'],
+      });
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check SSO admins for an unrelated change while the lock stays the same', async () => {
+      resolveSpy.mockReturnValue(lockedRuntime());
+      mockRequest.body = { auth: { betterAuth: { trustedOrigins: ['https://admin.example.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockHasUsableSsoAdmin).not.toHaveBeenCalled();
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
     });
 
     it('does not check SSO admins for an allowlist change while password login is on', async () => {

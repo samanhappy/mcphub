@@ -48,6 +48,14 @@ export interface BetterAuthRuntimeConfig {
    */
   disablePasswordLogin: boolean;
   /**
+   * The password-login switch as set (environment variable over the stored
+   * setting), whether or not an enabled, mounted provider makes it apply now.
+   * Guards use it so a switch that comes back into force later, for example
+   * when a provider is re-enabled or mounted after a restart, still finds an
+   * administrator able to sign in with SSO.
+   */
+  passwordLoginLockRequested: boolean;
+  /**
    * Bare email domains SSO sign-in is limited to; empty means any domain.
    * Local username/password accounts are never checked against it.
    */
@@ -224,13 +232,12 @@ export const resolveBetterAuthRuntimeConfig = (
 
   // The env var wins in both directions, so it is also the recovery switch when
   // the identity provider is unavailable
-  const disablePasswordLogin =
-    ssoSignInAvailable &&
-    resolveBooleanSetting(
-      process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN,
-      betterAuthSettings.disablePasswordLogin,
-      false,
-    );
+  const passwordLoginLockRequested = resolveBooleanSetting(
+    process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN,
+    betterAuthSettings.disablePasswordLogin,
+    false,
+  );
+  const disablePasswordLogin = ssoSignInAvailable && passwordLoginLockRequested;
 
   // Invalid entries stay in the list as written so a misconfigured value keeps
   // the restriction on instead of silently allowing every domain; an entry with
@@ -253,6 +260,7 @@ export const resolveBetterAuthRuntimeConfig = (
     trustedOrigins,
     disableAutoCreate,
     disablePasswordLogin,
+    passwordLoginLockRequested,
     allowedEmailDomains,
     providers: {
       google: {

@@ -181,6 +181,24 @@ export const findBetterAuthIdentity = async (
   }
 };
 
+/**
+ * Provider ids of the Better Auth accounts linked to `ssoUserId`, or null when
+ * Better Auth is unavailable or the lookup fails.
+ */
+export const findBetterAuthAccountProviderIds = async (
+  ssoUserId: string,
+): Promise<string[] | null> => {
+  try {
+    const { auth } = await import('../betterAuth.js');
+    const context = await auth.$context;
+    const accounts = await context.internalAdapter.findAccounts(ssoUserId);
+    return accounts.map((account) => account.providerId);
+  } catch (error) {
+    logger.warn('Better Auth account lookup failed:', error);
+    return null;
+  }
+};
+
 export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null> => {
   const session = await getBetterAuthSession(req);
   if (!session) {

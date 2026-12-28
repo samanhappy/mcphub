@@ -1,5 +1,9 @@
 import { getCredentialBindingDao } from '../dao/DaoFactory.js';
 import { resolveBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
+import {
+  getEnabledSsoProviderIds,
+  isPasswordLoginLockArmed,
+} from '../services/passwordLoginLock.js';
 import { hasUsableSsoAdmin } from '../services/ssoAdminGuard.js';
 import { parseEmailDomainList } from '../services/ssoEmailDomain.js';
 import { UserAdminConflict, withUserAdminLock } from '../services/userService.js';
@@ -3346,6 +3350,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     // Get system config from DAO (supports both file and database modes)
     const systemConfigDao = getSystemConfigDao();
     let systemConfig = await systemConfigDao.get();
+    // Password-login lock state before this request mutates the stored config
+    // object in place below.
+    const currentBetterAuthRuntime = resolveBetterAuthRuntimeConfig(systemConfig);
 
     let allowedEmailDomainsUpdate: string[] | undefined;
     if (auth?.betterAuth?.allowedEmailDomains !== undefined) {
@@ -4179,13 +4186,23 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       };
     }
 
-    // While password login stays off, the change must leave an administrator
-    // who can sign in with SSO. Checked under the user-admin lock so a
-    // concurrent demotion cannot pass the same check.
+    // While password login is off, or will be once an enabled provider applies
+    // it, a change that could shrink the set of administrators able to sign in
+    // with SSO must leave one: turning the lock on or bringing it back into
+    // force (a provider re-enabled), editing the allowlist, or switching off a
+    // provider. Checked under the user-admin lock so a concurrent demotion
+    // cannot pass the same check.
     const nextBetterAuthRuntime = resolveBetterAuthRuntimeConfig(systemConfig);
+    const nextSsoProviderIds = getEnabledSsoProviderIds(nextBetterAuthRuntime);
+    const ssoProviderRemoved = getEnabledSsoProviderIds(currentBetterAuthRuntime).some(
+      (providerId) => !nextSsoProviderIds.includes(providerId),
+    );
     const requiresUsableSsoAdmin =
-      nextBetterAuthRuntime.disablePasswordLogin &&
-      (enablingPasswordLock || allowedEmailDomainsUpdate !== undefined);
+      isPasswordLoginLockArmed(nextBetterAuthRuntime) &&
+      (enablingPasswordLock ||
+        !isPasswordLoginLockArmed(currentBetterAuthRuntime) ||
+        allowedEmailDomainsUpdate !== undefined ||
+        ssoProviderRemoved);
 
     // Save using DAO (supports both file and database modes)
     try {
@@ -4194,6 +4211,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
           if (
             !(await hasUsableSsoAdmin({
               allowedEmailDomains: nextBetterAuthRuntime.allowedEmailDomains,
+              enabledProviderIds: nextSsoProviderIds,
             }))
           ) {
             throw new UserAdminConflict(NO_USABLE_SSO_ADMIN_MESSAGE);
