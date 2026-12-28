@@ -842,7 +842,7 @@ const ServerCard = ({
           </div>
 
           {/* Status */}
-          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}${server.oauth?.authorizationState ? ' hub-server-card-status-with-auth' : ''}`}>
+          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery && server.status !== 'connected' ? ' hub-server-card-recovering' : ''}${server.oauth?.authorizationState ? ' hub-server-card-status-with-auth' : ''}`}>
             {!server.requestScoped &&
             server.config?.oauth?.enabled !== false &&
             server.config?.oauth?.identityMode === 'personal' ? (
@@ -858,7 +858,7 @@ const ServerCard = ({
                 className="hub-server-card-status"
               />
             )}
-            {enabled && server.recovery && (
+            {enabled && server.recovery && server.status !== 'connected' && (
               <div className="text-xs mt-1" style={{ color: 'var(--hub-ink-3)', maxWidth: 160 }}>
                 <div>
                   {server.recovery.nextAttemptAt
