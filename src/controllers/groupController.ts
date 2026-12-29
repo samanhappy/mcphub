@@ -80,6 +80,9 @@ const validateGroupServersConfig = (servers: unknown): string | null => {
 
   for (const server of servers) {
     if (typeof server === 'string') {
+      if (server.length === 0) {
+        return 'Server name must be a non-empty string';
+      }
       continue;
     }
 

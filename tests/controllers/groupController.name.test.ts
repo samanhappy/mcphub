@@ -186,6 +186,28 @@ describe('groupController name validation', () => {
     },
   );
 
+  it('rejects an empty server name in updateGroupServersBatch without writing', async () => {
+    const res = mockResponse();
+    await updateGroupServersBatch(
+      { params: { id: 'g1' }, body: { servers: [''] } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(updateGroupServers).not.toHaveBeenCalled();
+  });
+
+  it('allows an empty array to clear the group in updateGroupServersBatch', async () => {
+    const res = mockResponse();
+    await updateGroupServersBatch(
+      { params: { id: 'g1' }, body: { servers: [] } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(updateGroupServers).toHaveBeenCalledWith('g1', []);
+  });
+
   it('accepts valid string and object entries in updateGroupServersBatch', async () => {
     const res = mockResponse();
     const servers = ['fetch', { name: 'github', tools: 'all' }];
