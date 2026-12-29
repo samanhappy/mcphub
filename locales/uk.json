@@ -416,7 +416,7 @@
       "apiKeyInQuery": "Параметр запиту",
       "apiKeyInCookie": "Cookie",
       "passthroughHeaders": "Заголовки для пересилання",
-      "passthroughHeadersHelp": "Список назв заголовків через кому, які потрібно передавати з вхідних запитів MCP до запитів upstream-сервера (наприклад, Authorization, X-API-Key)",
+      "passthroughHeadersHelp": "Список назв заголовків через кому, які потрібно передавати з вхідних запитів MCP до запитів upstream-сервера (наприклад, X-Tenant, Authorization -> OAI-Sites-Authorization). Використовуйте Source -> Target для перейменування заголовка.",
       "cookieSession": "Обробка cookie сеансу",
       "cookieSessionHelp": "Зберігати Set-Cookie з відповідей входу upstream і повторно надсилати їх у наступних викликах того самого downstream-сеансу. Ізольовано для кожного сеансу MCP; не зберігається постійно.",
       "statsMeasuring": "Обчислення розміру згенерованого списку інструментів…",

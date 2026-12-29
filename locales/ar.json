@@ -416,7 +416,7 @@
       "apiKeyInQuery": "معامل الاستعلام",
       "apiKeyInCookie": "ملف تعريف ارتباط",
       "passthroughHeaders": "ترويسات التمرير",
-      "passthroughHeadersHelp": "قائمة مفصولة بفواصل بأسماء الترويسات لتمريرها من طلبات MCP الواردة إلى طلبات المنبع (على سبيل المثال: Authorization، X-API-Key)",
+      "passthroughHeadersHelp": "قائمة مفصولة بفواصل بأسماء الترويسات لتمريرها من طلبات MCP الواردة إلى طلبات المنبع (على سبيل المثال: X-Tenant، Authorization -> OAI-Sites-Authorization). استخدم Source -> Target لإعادة تسمية ترويسة.",
       "cookieSession": "معالجة جلسة ملف تعريف الارتباط",
       "cookieSessionHelp": "التقاط Set-Cookie من استجابات تسجيل الدخول في المنبع، وإعادة إرسالها في الاستدعاءات اللاحقة ضمن جلسة العميل نفسها. معزولة لكل جلسة MCP وغير محفوظة.",
       "statsMeasuring": "جارٍ قياس قائمة الأدوات المُولَّدة…",
