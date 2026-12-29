@@ -17,6 +17,8 @@ Route nhóm `/mcp/<group>` liệt kê Skills trực tiếp của tất cả máy
 - URI của Skill được giữ nguyên. Nếu nhiều máy chủ thành viên công bố cùng một URI Skill, máy chủ khả dụng đầu tiên theo thứ tự trong nhóm sẽ cung cấp Skill đó. Tệp của các bản sao khác mà nhóm nhìn thấy cũng không được cung cấp dưới dạng tài nguyên thông thường.
 - Máy chủ ngoại tuyến hoặc không trả về danh mục trong vòng 10 giây sẽ bị bỏ qua. Skills của các máy chủ khác vẫn khả dụng. Máy chủ theo yêu cầu đang nhàn rỗi không được khởi động để liệt kê Skills.
 
+Để xem các Skill mà nhóm cung cấp, hãy mở **Nhóm** và nhấp vào **Kỹ năng** trên thẻ nhóm. Danh sách chỉ đọc này tách Skill được lưu trữ khỏi Skill từ upstream, đồng thời cho biết máy chủ cung cấp từng Skill từ upstream, các máy chủ thành viên khác công bố cùng URI Skill và các máy chủ không thể kiểm tra. MCPHub chỉ liên hệ với các máy chủ thành viên khi bạn mở danh sách và áp dụng cùng các quy tắc như endpoint của nhóm.
+
 Việc đọc tệp dùng kết nối máy chủ đã được ủy quyền. MCPHub tìm kiếm tối đa 32 trang của danh mục Skills trực tiếp và kiểm tra độ dài byte cùng digest SHA-256 của các tệp trong manifest tĩnh. Skills động không có đảm bảo về digest. Tệp điểm vào của chúng đọc được, còn các tệp hỗ trợ phải truy cập được thông qua cơ chế truy cập tài nguyên thông thường.
 
 ## Quyền sở hữu và quyền hiển thị

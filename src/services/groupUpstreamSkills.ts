@@ -36,6 +36,7 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
     );
     const merged = new Map<string, MemberSkill>();
     const repeated: MemberSkill[] = [];
+    const failed: string[] = [];
     results.forEach((result, index) => {
       const { name, source } = members[index];
       if (result.status === 'rejected') {
@@ -43,6 +44,7 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
           `[skills] Skipping Skills of server '${name}':`,
           summarizeErrorForLogging(result.reason),
         );
+        failed.push(name);
         return;
       }
       for (const entry of result.value) {
@@ -55,7 +57,7 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
         }
       }
     });
-    return { merged, repeated };
+    return { merged, repeated, failed };
   };
   // Resolve files through the merged catalog, so a repeated Skill never mixes
   // files from two servers.
@@ -68,6 +70,16 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
   };
   return {
     list: async () => Array.from((await catalog()).merged.values(), ({ entry }) => entry),
+    /** The listed Skills with the servers that publish them, and the servers that failed. */
+    async sources() {
+      const { merged, repeated, failed } = await catalog();
+      const skills = Array.from(merged.values(), ({ entry, name }) => ({
+        entry,
+        server: name,
+        repeatedBy: repeated.filter((copy) => copy.entry.uri === entry.uri).map((copy) => copy.name),
+      }));
+      return { skills, failed };
+    },
     async get(target: string) {
       const owner = (await catalog()).merged.get(target);
       if (owner) return owner.source.get(target);

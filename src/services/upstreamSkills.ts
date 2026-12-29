@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { hasConnectionRelevantChange } from '../utils/connectionRelevantConfig.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
 import { getServerDao } from '../dao/index.js';
-import type { ServerInfo } from '../types/index.js';
+import type { ServerConfig, ServerInfo } from '../types/index.js';
 import { MAX_SKILL_BYTES, MAX_SKILL_FILES } from './hostedSkillCatalog.js';
 import { getContentPolicy } from './mcpContentPolicy.js';
 import { requiresRequestCredentials } from './requestScopedRuntime.js';
@@ -59,6 +59,14 @@ export function skillCovers(entry: UpstreamSkill, target: string, isDirectory = 
   );
 }
 
+/** Whether a server of this kind can serve its Skills at all, connected or not. */
+export const canProxySkills = (config?: ServerConfig): config is ServerConfig =>
+  config?.type === 'streamable-http' &&
+  config.proxySkills !== false &&
+  !requiresRequestCredentials(config) &&
+  !config.perSessionClient &&
+  !config.passthroughHeaders?.length;
+
 // Built for a single stateless request, after route and bearer filtering. Never
 // retain a manifest or a URI-to-server mapping across callers.
 export async function upstreamSkills(
@@ -69,13 +77,9 @@ export async function upstreamSkills(
   const { client, config, name } = info;
   if (
     !client ||
-    !config?.id ||
-    config.proxySkills === false ||
-    config.type !== 'streamable-http' ||
+    !canProxySkills(config) ||
+    !config.id ||
     info.status !== 'connected' ||
-    requiresRequestCredentials(config) ||
-    config.perSessionClient ||
-    config.passthroughHeaders?.length ||
     client.getProtocolEra() !== 'modern'
   )
     return;

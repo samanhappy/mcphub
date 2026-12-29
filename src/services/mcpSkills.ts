@@ -12,7 +12,7 @@ import { UserContextService } from './userContextService.js';
 import { getDataService } from './services.js';
 import type { UpstreamSkills } from './upstreamSkills.js';
 import type { GroupUpstreamSkills } from './groupUpstreamSkills.js';
-import type { HostedSkill } from '../types/hostedSkill.js';
+import type { GroupSkillSource, HostedSkill } from '../types/hostedSkill.js';
 import {
   describeSkillEntry,
   findSkillSnapshot,
@@ -98,9 +98,9 @@ async function findVisibleSnapshot(uri: string) {
   return snapshot && allowed(snapshot.skill) ? snapshot : undefined;
 }
 
-async function listVisibleEntries() {
+async function listVisibleEntries(routeGroup?: string, options = { allowNativeOnly: true }) {
   if (!skillsAvailable()) return [];
-  const allowed = await getPublicationFilter(undefined, { allowNativeOnly: true });
+  const allowed = await getPublicationFilter(routeGroup, options);
   return listSkillSnapshots((snapshot) =>
     allowed(snapshot.skill)
       ? snapshot.entries.map((entry) => ({
@@ -109,6 +109,38 @@ async function listVisibleEntries() {
         }))
       : [],
   ).flat();
+}
+
+type Listed = { uri: string };
+type SkillSummary = Listed & { frontmatter: { name: string; description: string } };
+/** Hosted Skills win over upstream Skills with the same URI. */
+const mergeByUri = <H extends Listed, U extends Listed>(hosted: H[], upstream: U[]): (H | U)[] => {
+  const hostedUris = new Set(hosted.map(({ uri }) => uri));
+  return [...hosted, ...upstream.filter(({ uri }) => !hostedUris.has(uri))].sort((a, b) =>
+    a.uri < b.uri ? -1 : 1,
+  );
+};
+
+/** The Skills a group serves in any delivery mode, with the server behind each one. */
+export async function listGroupSkillSources(routeGroup: string, upstream?: GroupUpstreamSkills) {
+  const [hosted, proxied] = await Promise.all([
+    listVisibleEntries(routeGroup, { allowNativeOnly: false }),
+    upstream?.sources(),
+  ]);
+  const describe = ({ uri, frontmatter: { name, description } }: SkillSummary) => ({
+    uri,
+    name,
+    description,
+  });
+  const skills: GroupSkillSource[] = mergeByUri(
+    hosted.map((skill) => describe(skill.describe())),
+    (proxied?.skills ?? []).map(({ entry, server, repeatedBy }) => ({
+      ...describe(entry),
+      server,
+      ...(repeatedBy.length ? { alsoProvidedBy: repeatedBy } : {}),
+    })),
+  );
+  return { skills, failed: proxied?.failed ?? [] };
 }
 
 const listParams = fromJsonSchema<{ cursor?: string }>({
@@ -151,13 +183,11 @@ export function registerSkillHandlers(server: Server, upstream?: GroupUpstreamSk
   server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: { directoryRead } } });
   server.setRequestHandler('skills/list', { params: listParams }, async ({ cursor }) => {
     const hosted = await listVisibleEntries();
-    const hostedUris = new Set(hosted.map(({ uri }) => uri));
-    const proxied = ((await upstream?.list()) ?? [])
-      .filter(({ uri }) => !hostedUris.has(uri))
-      .map((skill) => ({ uri: skill.uri, describe: () => skill }));
-    const entries = [...hosted, ...proxied]
-      .filter(({ uri }) => !cursor || uri > cursor)
-      .sort((a, b) => (a.uri < b.uri ? -1 : 1));
+    const proxied = ((await upstream?.list()) ?? []).map((skill) => ({
+      uri: skill.uri,
+      describe: () => skill,
+    }));
+    const entries = mergeByUri(hosted, proxied).filter(({ uri }) => !cursor || uri > cursor);
     const skills = entries.slice(0, 20).map(({ describe }) => describe());
     return {
       resultType: 'complete',

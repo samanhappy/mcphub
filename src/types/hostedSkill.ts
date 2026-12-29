@@ -97,3 +97,19 @@ export type SkillPreview =
   | { kind: 'text'; text: string }
   | { kind: 'image'; mimeType: 'image/png' | 'image/jpeg'; base64: string }
   | { kind: 'binary' | 'too-large' };
+
+/** A Skill that a group endpoint serves. `server` is absent for hosted Skills. */
+export interface GroupSkillSource {
+  uri: string;
+  name: string;
+  description: string;
+  server?: string;
+  /** Other member servers that publish the same URI and are not used for it. */
+  alsoProvidedBy?: string[];
+}
+
+export interface GroupSkillPreview {
+  skills: GroupSkillSource[];
+  /** Member servers that are offline or did not return their Skills. */
+  unavailableServers: string[];
+}

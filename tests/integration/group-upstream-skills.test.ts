@@ -16,6 +16,7 @@ import {
   JsonFileDaoFactory,
   setDaoFactory,
 } from '../../src/dao/DaoFactory.js';
+import { getGroupSkills } from '../../src/controllers/hostedSkillController.js';
 import { sseUserContextMiddleware } from '../../src/middlewares/userContext.js';
 import {
   registerAuthorizationEvaluator,
@@ -24,6 +25,7 @@ import {
 import { buildSkillSnapshot } from '../../src/services/hostedSkillCatalog.js';
 import { setServerInfosForTest } from '../../src/services/mcpService.js';
 import { closeModernMcpHandler, handleMcpPostRequest } from '../../src/services/sseService.js';
+import { UserContextService } from '../../src/services/userContextService.js';
 import { MCPHUB_INSTANCE_CAPABILITIES } from '../../src/utils/mcpHubIdentity.js';
 import type { IGroupServerConfig, ServerInfo } from '../../src/types/index.js';
 
@@ -36,6 +38,15 @@ const token = 'public-key';
 const app = express();
 app.use(express.json());
 app.post('/mcp/:group?', sseUserContextMiddleware, handleMcpPostRequest);
+app.get(
+  '/api/groups/:id/skills',
+  (req, _res, next) => {
+    const username = req.get('X-Test-User') ?? 'admin';
+    const user = { username, password: 'unused', isAdmin: username === 'admin' };
+    UserContextService.getInstance().runWithContext(() => next(), user);
+  },
+  getGroupSkills,
+);
 let server: ReturnType<typeof app.listen>;
 let directory: string;
 const previousPath = process.env.MCPHUB_SETTING_PATH;
@@ -222,6 +233,10 @@ const readText = async (uri: string) => {
   const text = (await call('resources/read', { uri })).body.result?.contents[0].text;
   return text?.includes(`Resource not found: ${uri}`) ? undefined : text;
 };
+
+const previewOf = async (user = 'admin') =>
+  (await request(server).get(`/api/groups/${team}/skills`).set('X-Test-User', user).expect(200))
+    .body.data;
 
 const alphaRoot = 'skill://alpha/deploy';
 const betaRoot = 'skill://beta/review';
@@ -599,4 +614,115 @@ it('serves upstream Skills in replica mode, where hosted Skills are unavailable'
   } finally {
     env.restore();
   }
+});
+
+describe('dashboard preview', () => {
+  const shared = 'skill://shared/style';
+
+  it('shows the Skills the group endpoint serves and where each one comes from', async () => {
+    const hosted = hostSkill();
+    alpha.addSkill(shared, 'Alpha style');
+    beta.addSkill(shared, 'Beta style');
+    const preview = await previewOf();
+    expect(preview).toEqual({
+      skills: [
+        { uri: `${alphaRoot}/SKILL.md`, name: 'deploy', description: 'Deploy', server: 'alpha' },
+        { uri: `${betaRoot}/SKILL.md`, name: 'review', description: 'Review', server: 'beta' },
+        { uri: `${hosted}/SKILL.md`, name: 'hosted-guide', description: 'Hosted' },
+        {
+          uri: `${shared}/SKILL.md`,
+          name: 'style',
+          description: 'Alpha style',
+          server: 'alpha',
+          alsoProvidedBy: ['beta'],
+        },
+      ],
+      unavailableServers: [],
+    });
+    expect(preview.skills.map(({ uri }: Skill) => uri)).toEqual(await listedUris());
+  });
+
+  it('applies the group selection and the switches of each server', async () => {
+    alpha.addSkill(shared, 'Alpha style');
+    beta.addSkill(shared, 'Beta style');
+    await publish([{ name: 'alpha', resources: [`${alphaRoot}/SKILL.md`] }, 'beta']);
+    expect((await previewOf()).skills).toEqual([
+      expect.objectContaining({ uri: `${alphaRoot}/SKILL.md`, server: 'alpha' }),
+      expect.objectContaining({ uri: `${betaRoot}/SKILL.md`, server: 'beta' }),
+      // The excluded copy is not reported either.
+      { uri: `${shared}/SKILL.md`, name: 'style', description: 'Beta style', server: 'beta' },
+    ]);
+    await getServerDao().update('beta', { proxySkills: false });
+    const preview = await previewOf();
+    expect(preview.skills).toHaveLength(1);
+    expect(preview.unavailableServers).toEqual([]);
+  });
+
+  it('names the servers whose Skills could not be checked', async () => {
+    alpha.failure = async () => {
+      throw new Error('upstream failure');
+    };
+    expect(await previewOf()).toEqual({
+      skills: [expect.objectContaining({ server: 'beta' })],
+      unavailableServers: ['alpha'],
+    });
+    beta.info.status = 'disconnected';
+    expect(await previewOf()).toEqual({ skills: [], unavailableServers: ['beta', 'alpha'] });
+  });
+
+  it.each([
+    ['personal OAuth', { oauth: { identityMode: 'personal' } }],
+    ['personal credentials', { credentialTemplate: [{ target: 'headers', name: 'X-Key' }] }],
+    ['per-session clients', { perSessionClient: true }],
+    ['forwarded request headers', { passthroughHeaders: ['x-user'] }],
+  ])('does not report a server with %s as unavailable', async (_name, config) => {
+    // Such servers never serve Skills, and personal ones have no shared connection.
+    Object.assign(beta.info, {
+      status: 'disconnected',
+      client: undefined,
+      config: { ...beta.info.config, ...config },
+    });
+    expect(await previewOf()).toEqual({
+      skills: [expect.objectContaining({ server: 'alpha' })],
+      unavailableServers: [],
+    });
+  });
+
+  it('follows the delivery mode of the group', async () => {
+    const hosted = hostSkill();
+    await publish(undefined, { skillsDelivery: 'tools' });
+    // Upstream Skills are not available through the compatibility tools.
+    expect(await previewOf()).toEqual({
+      skills: [expect.objectContaining({ uri: `${hosted}/SKILL.md` })],
+      unavailableServers: [],
+    });
+    await publish(undefined, { skillsDelivery: 'off' });
+    expect(await previewOf()).toEqual({ skills: [], unavailableServers: [] });
+    expect(alpha.requests).toEqual([]);
+  });
+
+  it('hides groups and servers that the user cannot access', async () => {
+    alpha.addSkill(shared, 'Alpha style');
+    beta.addSkill(shared, 'Beta style');
+    alpha.info.visibility = 'private';
+    alpha.info.owner = 'admin';
+    expect(await previewOf('bob')).toEqual({
+      skills: [
+        expect.objectContaining({ uri: `${betaRoot}/SKILL.md` }),
+        { uri: `${shared}/SKILL.md`, name: 'style', description: 'Beta style', server: 'beta' },
+      ],
+      unavailableServers: [],
+    });
+    alpha.info.status = 'disconnected';
+    expect((await previewOf('bob')).unavailableServers).toEqual([]);
+    await publish(undefined, { visibility: 'private' });
+    try {
+      await request(server)
+        .get(`/api/groups/${team}/skills`)
+        .set('X-Test-User', 'bob')
+        .expect(404);
+    } finally {
+      await publish(undefined, { visibility: 'public' });
+    }
+  });
 });

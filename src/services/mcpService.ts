@@ -91,15 +91,17 @@ import {
   resolveStdioPath,
 } from './serverConfigEnvironment.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
-import { upstreamSkills, type UpstreamSkills } from './upstreamSkills.js';
+import { canProxySkills, upstreamSkills, type UpstreamSkills } from './upstreamSkills.js';
 import { groupUpstreamSkills, type GroupUpstreamSkills } from './groupUpstreamSkills.js';
 import { isHostedSkillUri } from './hostedSkillCatalog.js';
+import type { GroupSkillPreview } from '../types/hostedSkill.js';
 import {
   clientAdvertisesSkills,
   registerUpstreamSkillHandlers,
   SKILLS_EXTENSION_ID,
   canServeNativeSkills,
   getGroupSkillsDelivery,
+  listGroupSkillSources,
   readHostedSkillResource,
   registerSkillHandlers,
 } from './mcpSkills.js';
@@ -708,20 +710,20 @@ const canProxyUpstreamSkills = (): boolean =>
   RequestContextService.getInstance().getRequestContext()?.stateless === true &&
   clientAdvertisesSkills();
 
-/** The Skills of a group's member servers, for groups that deliver Skills natively. */
-const getGroupUpstreamSkills = async (
+/**
+ * The Skills of a group's member servers, for groups that deliver Skills natively,
+ * and the members that could serve Skills but are not connected.
+ */
+const resolveGroupUpstreamSkills = async (
   group: string,
-): Promise<GroupUpstreamSkills | undefined> => {
-  if (!canProxyUpstreamSkills()) return;
+): Promise<{ source?: GroupUpstreamSkills; offline: string[] }> => {
   // Read the mode from the group being served: getGroupSkillsDelivery falls back to
   // native for a non-public group reached without a user, as with a system key.
   const route = await findRouteGroup(group);
-  if (!route || route.skillsDelivery === 'off' || route.skillsDelivery === 'tools') return;
+  if (!route || route.skillsDelivery === 'off' || route.skillsDelivery === 'tools')
+    return { offline: [] };
   return withReplicaServerScope(async () => {
-    const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(
-      group,
-      { requireClient: true },
-    );
+    const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(group);
     const infos = new Map(filteredServerInfos.map((info) => [info.name, info]));
     const members = await Promise.all(
       Array.from(serverConfigsByName.values(), async ({ name, resources }) => {
@@ -733,8 +735,24 @@ const getGroupUpstreamSkills = async (
       }),
     );
     const available = members.filter((member) => member !== undefined);
-    return available.length ? groupUpstreamSkills(available) : undefined;
+    return {
+      source: available.length ? groupUpstreamSkills(available) : undefined,
+      offline: Array.from(serverConfigsByName.keys()).filter((name) => {
+        const info = infos.get(name);
+        return canProxySkills(info?.config) && info?.status !== 'connected';
+      }),
+    };
   });
+};
+
+const getGroupUpstreamSkills = async (group: string): Promise<GroupUpstreamSkills | undefined> =>
+  canProxyUpstreamSkills() ? (await resolveGroupUpstreamSkills(group)).source : undefined;
+
+/** What the group's MCP endpoint serves to the current user, for display. */
+export const previewGroupSkills = async (group: string): Promise<GroupSkillPreview> => {
+  const { source, offline } = await resolveGroupUpstreamSkills(group);
+  const { skills, failed } = await listGroupSkillSources(group, source);
+  return { skills, unavailableServers: [...offline, ...failed] };
 };
 
 const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescriptor> => {

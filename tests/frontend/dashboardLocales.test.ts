@@ -18,6 +18,16 @@ describe('dashboard locale strings', () => {
       'gitTokenSaved',
       'gitUnavailable',
     ],
+    groups: [
+      'viewSkills',
+      'skillPreviewHint',
+      'hostedSkills',
+      'upstreamSkills',
+      'skillAlsoProvidedBy',
+      'skillServersUnavailable',
+      'noSkillsServed',
+      'skillPreviewFailed',
+    ],
     'pages.dashboard': ['endpoints', 'endpointsHint'],
     settings: ['baseUrlInferredHint', 'bearerKeyScopeFilter'],
     skills: [

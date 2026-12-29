@@ -17,6 +17,8 @@ A group route, `/mcp/<group>`, lists the live Skills of all its member servers t
 - Skill URIs are passed through unchanged. If several member servers publish the same Skill URI, the first available server in group order serves it. Files of other copies visible to the group are not served as ordinary resources either.
 - A server that is offline, or does not return its catalog within 10 seconds, is skipped. The other servers' Skills stay available. Idle on-demand servers are not started to list Skills.
 
+To see the Skills a group serves, open **Groups** and click **Skills** on the group card. The read-only list separates hosted from upstream Skills and names the server that provides each upstream Skill, other member servers that publish the same Skill URI, and servers that could not be checked. MCPHub contacts the member servers only when you open the list, and applies the same rules as the group endpoint.
+
 File reads use the authorized server connection. MCPHub searches up to 32 pages of the live Skills catalog and checks the byte length and SHA-256 digest of files in static manifests. Dynamic Skills have no digest guarantee. Their entry file is readable, and supporting files must be available through ordinary resource access.
 
 ## Ownership and visibility
