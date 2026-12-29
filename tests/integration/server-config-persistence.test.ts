@@ -4,6 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import {
+  batchCreateServers,
   createServer,
   updateServer,
   getServerConfig,
@@ -59,10 +60,11 @@ beforeAll(async () => {
   const settings: McpSettings = {
     mcpServers: {},
     users: [{ username: 'admin', password: 'unused', isAdmin: true }],
-    groups: [],
+    groups: [{ id: '33205f11-ac37-42a0-93ab-c90234237703', name: 'reserved', servers: [] }],
     systemConfig: {
       routing: {
         enableGlobalRoute: true,
+        groupServerNameConflict: 'prefer-group',
         enableGroupNameRoute: true,
         enableBearerAuth: false,
         skipAuth: false,
@@ -78,6 +80,7 @@ beforeAll(async () => {
   app.use(express.json());
   app.use('/api', authenticatedRouteRateLimiter, auth, userContextMiddleware);
   app.post('/api/servers', createServer);
+  app.post('/api/servers/batch', batchCreateServers);
   app.put('/api/servers/:name', updateServer);
   app.get('/api/servers/:name', getServerConfig);
 });
@@ -93,6 +96,29 @@ afterAll(async () => {
   }
   clearSettingsCache();
   JsonFileDaoFactory.getInstance().resetInstances();
+});
+
+it('reserves group names and IDs on server creation and rename even with prefer-group', async () => {
+  const config = { type: 'streamable-http', url: 'https://mcp.example.com/mcp' };
+  const create = (name: string) =>
+    request(app).post('/api/servers').set('x-auth-token', adminToken).send({ name, config });
+  expect((await create('original')).status).toBe(200);
+  for (const newName of ['reserved', '33205f11-ac37-42a0-93ab-c90234237703']) {
+    expect((await create(newName)).status).toBe(400);
+    const rename = await request(app)
+      .put('/api/servers/original')
+      .set('x-auth-token', adminToken)
+      .send({ newName, config });
+    expect(rename.status).toBe(400);
+    const batch = await request(app)
+      .post('/api/servers/batch')
+      .set('x-auth-token', adminToken)
+      .send({ servers: [{ name: newName, config }] });
+    expect(batch.body.data.results[0]).toMatchObject({
+      success: false,
+      message: expect.stringContaining('group route'),
+    });
+  }
 });
 
 describe('server config persistence — oauth redirectUri / revocationEndpoint', () => {

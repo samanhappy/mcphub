@@ -260,6 +260,9 @@ export const getCurrentUser = (req: Request, res: Response): void => {
         isAdmin: user.isAdmin,
         allowStdioInstall: Boolean(user.allowStdioInstall),
         permissions: dataService.getPermissions(user),
+        // How this request authenticated; the dashboard only offers the
+        // password-login lock to an administrator signed in with SSO
+        authVia: (req as any).authVia,
       },
     });
   } catch (error) {

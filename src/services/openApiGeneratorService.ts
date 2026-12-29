@@ -3,6 +3,7 @@ import { IGroup, Tool } from '../types/index.js';
 import { getServersInfo } from './mcpService.js';
 import config, { getNameSeparator } from '../config/index.js';
 import { getSystemConfigDao } from '../dao/index.js';
+import { isGroupRouteEnabled } from '../utils/routeGroup.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
 import { filterModelVisibleTools } from '../utils/mcpApps.js';
 import { applyHiddenParams } from '../utils/toolConfig.js';
@@ -241,12 +242,12 @@ export async function generateOpenAPISpec(
 
   // Apply group filter if specified
   const groupConfig: Map<string, string[] | 'all'> = new Map();
-  let resolvedGroupId: string | undefined;
+  let resolvedGroup: IGroup | undefined;
   if (options.groupFilter) {
     const { getGroupByIdOrName } = await import('./groupService.js');
     const group = await getGroupByIdOrName(options.groupFilter);
     if (group) {
-      resolvedGroupId = group.id;
+      resolvedGroup = group;
       // Extract server names and their tool configurations from group
       const groupServerNames: string[] = [];
       for (const server of group.servers) {
@@ -268,7 +269,7 @@ export async function generateOpenAPISpec(
 
   const legacyPolicy = options.scope
     ? undefined
-    : await getToolPolicy(undefined, resolvedGroupId, { routeKind: 'openapi_legacy' });
+    : await getToolPolicy(undefined, resolvedGroup?.id, { routeKind: 'openapi_legacy' });
 
   // Collect all tools from filtered servers
   const allTools: Array<{ tool: Tool; serverName: string }> = [];
@@ -342,13 +343,17 @@ export async function generateOpenAPISpec(
       options.scope ? undefined : `http://localhost:${config.port}`,
     ) ||
     '';
-  const enableGroupNameRoute = systemConfig?.routing?.enableGroupNameRoute ?? true;
-  const legacyGroupRoute =
-    resolvedGroupId && options.groupFilter
-      ? enableGroupNameRoute
-        ? options.groupFilter
-        : resolvedGroupId
-      : undefined;
+  // The legacy ?group= filter can select a group whose name URL is blocked.
+  let legacyGroupRoute: string | undefined;
+  if (resolvedGroup && options.groupFilter) {
+    legacyGroupRoute = (await isGroupRouteEnabled(
+      resolvedGroup,
+      options.groupFilter,
+      systemConfig?.routing,
+    ))
+      ? options.groupFilter
+      : resolvedGroup.id;
+  }
   const routeName = options.scope?.routeName ?? legacyGroupRoute;
   const encodedRoute = routeName ? `/${encodeURIComponent(routeName)}` : '';
   const serverPath = options.scope ? `/openapi${encodedRoute}` : `/api${encodedRoute}`;

@@ -245,6 +245,40 @@ describe('clearRunnerCache for npx', () => {
         await expect(resolveRunnerPackageVersion('npx', ['-y', 'cowsay'])).resolves.toBe('1.5.2');
       });
 
+      it('resolves each pinned version from its own legacy npm entry', async () => {
+        const older = makeInstalledLegacyEntry(
+          'aaaaaaaaaaaaaaaa',
+          { 'mongodb-mcp-server': '^3.6.0' },
+          { 'mongodb-mcp-server': '3.6.0' },
+        );
+        const newer = makeInstalledLegacyEntry(
+          'bbbbbbbbbbbbbbbb',
+          { 'mongodb-mcp-server': '^1.6.0' },
+          { 'mongodb-mcp-server': '1.6.0' },
+        );
+        fs.utimesSync(older, new Date('2000-01-01'), new Date('2000-01-01'));
+        fs.utimesSync(newer, new Date('2000-01-02'), new Date('2000-01-02'));
+
+        await expect(
+          resolveRunnerPackageVersion('npx', ['-y', 'mongodb-mcp-server@3.6.0', '--readOnly']),
+        ).resolves.toBe('3.6.0');
+        await expect(
+          resolveRunnerPackageVersion('npx', ['-y', 'mongodb-mcp-server@1.6.0', '--readOnly']),
+        ).resolves.toBe('1.6.0');
+      });
+
+      it('returns undefined when a legacy npm entry holds a different pinned version', async () => {
+        makeInstalledLegacyEntry(
+          'bbbbbbbbbbbbbbbb',
+          { 'mongodb-mcp-server': '^1.6.0' },
+          { 'mongodb-mcp-server': '1.6.0' },
+        );
+
+        await expect(
+          resolveRunnerPackageVersion('npx', ['-y', 'mongodb-mcp-server@3.6.0']),
+        ).resolves.toBeUndefined();
+      });
+
       it('resolves the version of a pinned spec', async () => {
         makeInstalledEntry('aaaaaaaaaaaaaaaa', ['cowsay@1.6.0'], { cowsay: '1.6.0' });
 

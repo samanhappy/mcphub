@@ -1,3 +1,4 @@
+import type { UpstreamResourceTemplate } from './resourceTemplate.js';
 import type { SkillsDeliveryMode } from './hostedSkill.js';
 import type { FakeIpException } from './network.js';
 import type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
@@ -248,6 +249,7 @@ export interface BetterAuthConfig {
   trustedOrigins?: string[]; // Explicitly trusted origins for social/OIDC login requests
   disableAutoCreate?: boolean; // When true, SSO login will not auto-create new users
   disablePasswordLogin?: boolean; // When true and an SSO provider is enabled, username/password login is refused
+  allowedEmailDomains?: string[]; // When non-empty, SSO sign-in requires a verified email in one of these domains
   providers?: {
     google?: BetterAuthProviderToggle;
     github?: BetterAuthProviderToggle;
@@ -351,6 +353,7 @@ export interface SystemConfig {
   routing?: {
     events?: import('./mcpEvents.js').McpEventsSettings;
     enableGlobalRoute?: boolean; // Controls whether the /sse endpoint without group is enabled
+    groupServerNameConflict?: 'deny' | 'prefer-group';
     enableGroupNameRoute?: boolean; // Controls whether group routing by name is allowed
     enableBearerAuth?: boolean; // Controls whether MCP endpoints require bearer authentication
     bearerAuthKey?: string; // Legacy bearer auth key (used for one-time migration)
@@ -757,7 +760,7 @@ export interface ServerConfig {
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[]; // Local MCPHub usernames allowed when visibility is 'group'.
   proxySkills?: boolean;
-  protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
+  protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms for SSE servers)
   tools?: Record<
@@ -972,6 +975,7 @@ export interface OpenAPISecurityConfig {
 export interface UpstreamCapabilitySummary {
   skills?: boolean;
   events?: boolean;
+  tasks?: boolean;
   apps?: boolean;
 }
 
@@ -1027,6 +1031,7 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  resourceTemplateCount?: number; // Dashboard projection after discovery permissions and resource settings
   supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
   capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
   upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only
@@ -1114,9 +1119,7 @@ export interface PromptArgument {
 }
 
 // Resource template listed by a connected MCP server
-export type UpstreamResourceTemplate = Awaited<
-  ReturnType<import('@modelcontextprotocol/client').Client['listResourceTemplates']>
->['resourceTemplates'][number];
+export type { UpstreamResourceTemplate };
 
 // Resource exposed by a connected MCP server
 export interface Resource {

@@ -10,6 +10,7 @@ import {
   resolveStringSetting,
 } from '../utils/settingResolvers.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from '../utils/systemConfigCache.js';
+import { parseEmailDomainList } from './ssoEmailDomain.js';
 
 const DEFAULT_BETTER_AUTH_BASE_PATH = '/api/auth/better';
 const DEFAULT_OIDC_SCOPES = ['openid', 'profile', 'email'];
@@ -46,6 +47,19 @@ export interface BetterAuthRuntimeConfig {
    * deployment without any way to log in.
    */
   disablePasswordLogin: boolean;
+  /**
+   * The password-login switch as set (environment variable over the stored
+   * setting), whether or not an enabled, mounted provider makes it apply now.
+   * Guards use it so a switch that comes back into force later, for example
+   * when a provider is re-enabled or mounted after a restart, still finds an
+   * administrator able to sign in with SSO.
+   */
+  passwordLoginLockRequested: boolean;
+  /**
+   * Bare email domains SSO sign-in is limited to; empty means any domain.
+   * Local username/password accounts are never checked against it.
+   */
+  allowedEmailDomains: string[];
   providers: {
     google: {
       enabled: boolean;
@@ -218,13 +232,27 @@ export const resolveBetterAuthRuntimeConfig = (
 
   // The env var wins in both directions, so it is also the recovery switch when
   // the identity provider is unavailable
-  const disablePasswordLogin =
-    ssoSignInAvailable &&
-    resolveBooleanSetting(
-      process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN,
-      betterAuthSettings.disablePasswordLogin,
-      false,
-    );
+  const passwordLoginLockRequested = resolveBooleanSetting(
+    process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN,
+    betterAuthSettings.disablePasswordLogin,
+    false,
+  );
+  const disablePasswordLogin = ssoSignInAvailable && passwordLoginLockRequested;
+
+  // Invalid entries stay in the list as written so a misconfigured value keeps
+  // the restriction on instead of silently allowing every domain; an entry with
+  // `@`, whitespace or upper case never equals an email's lowercase domain part.
+  const parsedEmailDomains = parseEmailDomainList(
+    resolveStringArraySetting(
+      process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS,
+      betterAuthSettings.allowedEmailDomains,
+      [],
+    ),
+  );
+  const allowedEmailDomains = [
+    ...parsedEmailDomains.domains,
+    ...parsedEmailDomains.invalid,
+  ];
 
   return {
     enabled: anyProviderEnabled,
@@ -232,6 +260,8 @@ export const resolveBetterAuthRuntimeConfig = (
     trustedOrigins,
     disableAutoCreate,
     disablePasswordLogin,
+    passwordLoginLockRequested,
+    allowedEmailDomains,
     providers: {
       google: {
         enabled: googleEnabled,

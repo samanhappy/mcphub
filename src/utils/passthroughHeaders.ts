@@ -10,9 +10,46 @@ const sensitiveHeaders = new Set([
   'x-api-key',
 ]);
 
-export const isSafePassthroughHeader = (name: string): boolean => {
-  const normalized = name.trim().toLowerCase();
+/**
+ * Parse a passthrough entry. Either a plain header name ("X-Tenant") or a
+ * mapping "Source -> Target" that forwards the Source value under the Target name.
+ */
+export const parsePassthroughHeader = (entry: string): { source: string; target: string } => {
+  const [source, ...rest] = entry.split('->');
+  const target = rest.join('->').trim();
+  const trimmedSource = source.trim();
+  return { source: trimmedSource, target: rest.length > 0 ? target : trimmedSource };
+};
+
+/**
+ * Return target header names whose source is a sensitive credential header,
+ * so cross-origin redirect sanitization strips renamed credentials too.
+ */
+export const getSensitivePassthroughTargetHeaders = (entries?: string[]): string[] => {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return [];
+  }
+  const targets: string[] = [];
+  for (const entry of entries) {
+    const { source, target } = parsePassthroughHeader(entry);
+    if (target && sensitiveHeaders.has(source.toLowerCase())) {
+      targets.push(target);
+    }
+  }
+  return targets;
+};
+
+export const isSafePassthroughHeader = (entry: string): boolean => {
+  const { source, target } = parsePassthroughHeader(entry);
   const systemConfig = getCachedSystemConfig();
+  if (
+    !target ||
+    target.toLowerCase() === resolveBearerAuthHeaderName(systemConfig).toLowerCase() ||
+    target.toLowerCase() === resolveForwardAuthTokenHeaderName(systemConfig)?.toLowerCase()
+  ) {
+    return false;
+  }
+  const normalized = source.toLowerCase();
   // Hosted mode always accepts Authorization as a platform credential.
   const allowAuthorization =
     systemConfig?.routing?.allowAuthorizationPassthrough === true && !isHostedModeEnabled();

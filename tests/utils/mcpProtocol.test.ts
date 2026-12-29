@@ -10,7 +10,20 @@ describe('upstream negotiation policy', () => {
       resolveUpstreamProtocolMode({ type: 'streamable-http', protocolNegotiation: 'legacy' }),
     ).toBe('legacy');
   });
-  it.each(['stdio', 'sse', 'openapi', undefined] as const)(
+  it.each([{ type: 'stdio' as const }, { command: 'node' }])(
+    'negotiates STDIO for %j',
+    (config) => {
+      expect(resolveUpstreamProtocolMode(config)).toBe('auto');
+      expect(resolveUpstreamProtocolMode({ ...config, protocolNegotiation: 'legacy' })).toBe(
+        'legacy',
+      );
+      expect(resolveUpstreamProtocolMode(config, true)).toBe('legacy');
+      expect(resolveUpstreamProtocolMode({ ...config, protocolNegotiation: 'auto' }, true)).toBe(
+        'auto',
+      );
+    },
+  );
+  it.each(['sse', 'openapi', undefined] as const)(
     'keeps %s legacy and rejects explicit auto',
     (type) => {
       expect(resolveUpstreamProtocolMode({ type })).toBe('legacy');

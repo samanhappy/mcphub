@@ -15,6 +15,7 @@ jest.mock('../../src/services/sseService.js', () => ({
   findBearerScopeGroup: (...args: unknown[]) => mockFindBearerScopeGroup(...args),
 }));
 jest.mock('../../src/dao/index.js', () => ({
+  getServerDao: () => ({ findById: async () => null }),
   getSystemConfigDao: () => ({ get: async () => ({ routing: {} }) }),
 }));
 jest.mock('../../src/utils/groupAccess.js', () => ({ canAccessGroupRoute: () => true }));

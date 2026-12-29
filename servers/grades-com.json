@@ -1,0 +1,41 @@
+{
+  "name": "grades-com",
+  "display_name": "Grades.com Reviews",
+  "description": "Hosted MCP server of Grades.com, a review management service for businesses. Work with the businesses your account can see: read reviews from Google and other review sites, draft and post replies, send review requests, and see what AI assistants say about the business. In MCPHub, add it as Streamable HTTP with https://mcp.grades.com/mcp and sign in to Grades.com via OAuth, or send a Grades.com secret API key as a Bearer token. A Grades.com account on a paid plan is required (14-day trial). Write tools that take a confirm argument only preview until it is set.",
+  "repository": { "type": "git", "url": "https://github.com/smart-sites/grades-reviews-mcp" },
+  "homepage": "https://www.grades.com/developers/mcp",
+  "author": { "name": "Grades.com", "url": "https://www.grades.com" },
+  "license": "Proprietary",
+  "categories": ["Marketing", "Professional Apps"],
+  "tags": ["reviews", "review-management", "reputation", "oauth", "remote"],
+  "arguments": {
+    "GRADES_API_KEY": {
+      "description": "Secret API key from https://my.grades.com/connect (only for the API-key installation)",
+      "required": false,
+      "example": "gk_live_..."
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.grades.com/mcp",
+      "description": "Hosted server over Streamable HTTP. Sign in to Grades.com via OAuth and pick which businesses the client may see.",
+      "recommended": true
+    },
+    "http-api-key": {
+      "type": "http",
+      "url": "https://mcp.grades.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${GRADES_API_KEY}"
+      },
+      "description": "The same tools with a secret API key instead of a sign-in, for agents that cannot open a browser."
+    }
+  },
+  "examples": [
+    { "title": "New reviews", "description": "Read what came in.", "prompt": "Show me this week's new reviews and which ones still need a reply." },
+    { "title": "Reply draft", "description": "Draft a reply to one review.", "prompt": "Draft a friendly reply to the latest 2-star review, and show it to me before posting anything." },
+    { "title": "AI Reputation", "description": "See what AI assistants say.", "prompt": "What do AI assistants say about my business, and which competitors do they suggest?" }
+  ],
+  "tools": [],
+  "is_official": true
+}

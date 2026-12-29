@@ -11,6 +11,7 @@ import { getBetterAuthRuntimeConfig } from './betterAuthConfig.js';
 import { getUserDao } from '../dao/index.js';
 import { isForwardAuthUser } from './forwardAuthService.js';
 import { logger } from '../utils/logger.js';
+import { isSsoEmailAllowed } from './ssoEmailDomain.js';
 
 export const getBetterAuthSession = async (req: Request): Promise<any | null> => {
   if (!(await getBetterAuthRuntimeConfig()).enabled) {
@@ -47,6 +48,7 @@ export interface BetterAuthIdentityInput {
   id?: string;
   email?: string | null;
   name?: string | null;
+  emailVerified?: boolean | null;
 }
 
 /**
@@ -68,6 +70,14 @@ export const ensureBetterAuthMappedUser = async (
   const ssoUserId = typeof identity?.id === 'string' ? identity.id : '';
   if (!ssoUserId.trim()) {
     logger.warn('Better Auth login refused: session has no usable user ID');
+    return null;
+  }
+
+  // Checked on every request, so narrowing the allowlist cuts off existing
+  // sessions, not only new sign-ins.
+  const runtimeConfig = await getBetterAuthRuntimeConfig();
+  if (!isSsoEmailAllowed(identity, runtimeConfig.allowedEmailDomains)) {
+    logger.warn('Better Auth login refused: email domain is not allowed');
     return null;
   }
 
@@ -99,7 +109,6 @@ export const ensureBetterAuthMappedUser = async (
     return null;
   }
 
-  const runtimeConfig = await getBetterAuthRuntimeConfig();
   if (runtimeConfig.disableAutoCreate) {
     logger.warn(`SSO auto-creation disabled: user "${username}" not found in system`);
     return null;
@@ -152,6 +161,42 @@ export const ensureBetterAuthMappedUser = async (
   // may have created the user between our check and createUser.
   const refreshedUser = rejectForwardAuthUser(await findUserBySsoUserId(ssoUserId));
   return refreshedUser && isAvailable(refreshedUser) ? refreshedUser : null;
+};
+
+/**
+ * Loads the provider-reported email of a Better Auth user (the `ssoUserId` of
+ * an MCPHub user), or null when Better Auth is unavailable or the user is gone.
+ */
+export const findBetterAuthIdentity = async (
+  ssoUserId: string,
+): Promise<{ email: string | null; emailVerified: boolean } | null> => {
+  try {
+    const { auth } = await import('../betterAuth.js');
+    const context = await auth.$context;
+    const user = await context.internalAdapter.findUserById(ssoUserId);
+    return user ? { email: user.email ?? null, emailVerified: user.emailVerified === true } : null;
+  } catch (error) {
+    logger.warn('Better Auth identity lookup failed:', error);
+    return null;
+  }
+};
+
+/**
+ * Provider ids of the Better Auth accounts linked to `ssoUserId`, or null when
+ * Better Auth is unavailable or the lookup fails.
+ */
+export const findBetterAuthAccountProviderIds = async (
+  ssoUserId: string,
+): Promise<string[] | null> => {
+  try {
+    const { auth } = await import('../betterAuth.js');
+    const context = await auth.$context;
+    const accounts = await context.internalAdapter.findAccounts(ssoUserId);
+    return accounts.map((account) => account.providerId);
+  } catch (error) {
+    logger.warn('Better Auth account lookup failed:', error);
+    return null;
+  }
 };
 
 export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null> => {

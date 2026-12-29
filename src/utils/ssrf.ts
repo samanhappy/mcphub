@@ -283,13 +283,21 @@ export type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Respo
 // at maxHops to avoid redirect loops.
 const CROSS_ORIGIN_SENSITIVE_HEADERS = ['authorization', 'cookie', 'proxy-authorization'];
 
-function stripSensitiveRedirectHeaders(init?: RequestInit): RequestInit | undefined {
+function stripSensitiveRedirectHeaders(
+  init?: RequestInit,
+  extraSensitiveHeaders?: readonly string[],
+): RequestInit | undefined {
   if (!init?.headers) {
     return init;
   }
   const sanitized = new Headers(init.headers);
   for (const name of CROSS_ORIGIN_SENSITIVE_HEADERS) {
     sanitized.delete(name);
+  }
+  if (extraSensitiveHeaders) {
+    for (const name of extraSensitiveHeaders) {
+      sanitized.delete(name);
+    }
   }
   return { ...init, headers: sanitized };
 }
@@ -300,6 +308,7 @@ export function createRedirectValidatingFetch(
   lookup: SsrfLookup = defaultLookup,
   allowedCidrs?: string[],
   serverId?: string,
+  extraSensitiveHeaders?: readonly string[],
 ): FetchLike & { dispose(): Promise<void> } {
   const maxHops = 5;
   const dispatcher = allowInternal
@@ -342,7 +351,7 @@ export function createRedirectValidatingFetch(
         serverId,
       });
       if (new URL(nextUrl).origin !== new URL(currentUrl).origin) {
-        currentInit = stripSensitiveRedirectHeaders(currentInit);
+        currentInit = stripSensitiveRedirectHeaders(currentInit, extraSensitiveHeaders);
       }
       currentUrl = nextUrl;
       hops++;

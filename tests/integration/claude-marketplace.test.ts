@@ -34,6 +34,14 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
   getUserDao: jest.fn(),
 }));
 jest.mock('../../src/utils/bearerKeyUsage.js', () => ({ scheduleBearerKeyUsage: jest.fn() }));
+const mockAllowedEmailDomains = { value: [] as string[] };
+const mockIdentityEmail = { value: 'outsider@gmail.com' };
+jest.mock('../../src/services/betterAuthConfig.js', () => ({
+  getBetterAuthRuntimeConfig: async () => ({ allowedEmailDomains: mockAllowedEmailDomains.value }),
+}));
+jest.mock('../../src/services/betterAuthSession.js', () => ({
+  findBetterAuthIdentity: async () => ({ email: mockIdentityEmail.value, emailVerified: true }),
+}));
 
 const app = express();
 app.get(marketplaceRoutes('/hub'), mcpConnectionRateLimiter, claudeMarketplace);
@@ -81,7 +89,11 @@ beforeEach(() => {
   });
   (getSystemConfigDao as jest.Mock).mockReturnValue({ get: async () => config });
   (getUserDao as jest.Mock).mockReturnValue({
-    findByUsername: async (username: string) => ({ username, disabled: username === 'disabled' }),
+    findByUsername: async (username: string) => ({
+      username,
+      disabled: username === 'disabled',
+      ...(username === 'outsider' ? { ssoUserId: 'ba-outsider' } : {}),
+    }),
   });
 });
 afterEach(() => {
@@ -122,6 +134,19 @@ it('checks the grant and active user on every request, including direct archive 
   key.expiresAt = '2000-01-01T00:00:00Z';
   await get().expect(401);
 });
+it('refuses a personal key whose SSO owner is outside the allowed email domains', async () => {
+  mockAllowedEmailDomains.value = ['example.com'];
+  key.owner = 'outsider';
+  try {
+    mockIdentityEmail.value = 'outsider@gmail.com';
+    await get().expect(401);
+    mockIdentityEmail.value = 'outsider@example.com';
+    await get().expect(200);
+  } finally {
+    mockAllowedEmailDomains.value = [];
+  }
+});
+
 it('pins repeatable archives and stops serving the previous snapshot after unpublication', async () => {
   const skill = publish('greet', id, ['assets/data.bin']);
   publish('hidden', other);
