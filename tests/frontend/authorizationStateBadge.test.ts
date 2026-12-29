@@ -1,103 +1,65 @@
-import { createElement } from 'react';
+import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  AuthorizationStateBadge,
-  ServerStatusDot,
-} from '../../frontend/src/components/ui/StatusDot';
+import { ServerStatusDot } from '../../frontend/src/components/ui/StatusDot';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
-const onClick = jest.fn();
 
-describe('AuthorizationStateBadge', () => {
-  it('renders unknown with stored credentials as a neutral non-action status', () => {
-    const html = renderToStaticMarkup(
-      createElement(AuthorizationStateBadge, {
-        authorizationState: 'unknown',
-        hasStoredCredentials: true,
-        onClick,
-      }),
-    );
+const render = (props: Partial<ComponentProps<typeof ServerStatusDot>>) =>
+  renderToStaticMarkup(
+    createElement(ServerStatusDot, {
+      status: 'connected',
+      onAuthClick: jest.fn(),
+      ...props,
+    }),
+  );
 
-    expect(html).toContain('hub-status muted');
-    expect(html).toContain('status.authUnverified');
-    expect(html).toContain('status.authUnverifiedWithCredentialsHint');
-    expect(html).not.toContain('<button');
-    expect(html).not.toContain('hub-status warn');
-  });
+describe('ServerStatusDot authorization actions', () => {
+  it.each(['unknown', 'authorized'] as const)(
+    'shows only Online for %s with credentials',
+    (authorizationState) => {
+      expect(render({ authorizationState, hasStoredCredentials: true })).toBe(render({}));
+    },
+  );
 
-  it('renders unknown without stored credentials as an explicit warning action', () => {
-    const html = renderToStaticMarkup(
-      createElement(AuthorizationStateBadge, {
-        authorizationState: 'unknown',
-        hasStoredCredentials: false,
-        onClick,
-      }),
-    );
-
+  it('keeps Online alongside optional authorization', () => {
+    const html = render({ authorizationState: 'unknown', hasStoredCredentials: false });
+    expect(html).toContain('status.online');
     expect(html).toContain('<button type="button"');
-    expect(html).toContain('hub-status warn');
-    expect(html).toContain('hub-authorization-action');
-    expect(html).toContain('status.authUnverifiedWithoutCredentialsHint');
+    expect(html).toContain('status.authorize');
     expect(html).toContain('↗');
   });
 
-  it('keeps unauthorized highly visible and actionable even with stored credentials', () => {
-    const html = renderToStaticMarkup(
-      createElement(AuthorizationStateBadge, {
+  it.each(['connected', 'oauth_required'] as const)(
+    'offers just Reauthorize after rejection when %s',
+    (status) => {
+      const html = render({
+        status,
         authorizationState: 'unauthorized',
         hasStoredCredentials: true,
-        onClick,
-      }),
-    );
+      });
+      expect(html.match(/<button/g)).toHaveLength(1);
+      expect(html).toContain('status.reauthorize');
+      expect(html).not.toMatch(/status\.(online|oauthRequired)/);
+    },
+  );
 
-    expect(html).toContain('<button type="button"');
-    expect(html).toContain('hub-status err');
-    expect(html).toContain('hub-authorization-action');
-    expect(html).toContain('status.authUnauthorizedHint');
+  it('offers a single action for initial OAuth login', () => {
+    const html = render({ status: 'oauth_required' });
+    expect(html).toContain('status.authorize');
+    expect(html).not.toContain('status.oauthRequired');
   });
 
-  it('renders authorized as a non-action success status', () => {
-    const html = renderToStaticMarkup(
-      createElement(AuthorizationStateBadge, {
-        authorizationState: 'authorized',
-        hasStoredCredentials: true,
-      }),
-    );
-
-    expect(html).toContain('hub-status ok');
-    expect(html).toContain('status.authVerifiedHint');
-    expect(html).not.toContain('<button');
-  });
-});
-
-describe('ServerStatusDot authorization actions', () => {
-  it('does not offer reauthorization for unknown with stored credentials', () => {
-    const html = renderToStaticMarkup(
-      createElement(ServerStatusDot, {
-        status: 'connected',
-        authorizationState: 'unknown',
-        hasStoredCredentials: true,
-        onAuthClick: onClick,
-      }),
-    );
-
-    expect(html).toContain('hub-status muted');
+  it('keeps required authorization visible on read-only surfaces', () => {
+    const html = render({ authorizationState: 'unauthorized', onAuthClick: undefined });
+    expect(html).toContain('status.oauthRequired');
     expect(html).not.toContain('<button');
   });
 
-  it('offers an authorization action for unknown without stored credentials', () => {
-    const html = renderToStaticMarkup(
-      createElement(ServerStatusDot, {
-        status: 'connected',
-        authorizationState: 'unknown',
-        hasStoredCredentials: false,
-        onAuthClick: onClick,
-      }),
-    );
-
-    expect(html).toContain('<button type="button"');
-    expect(html).toContain('hub-authorization-action');
+  it('does not mask offline status with an authorization action', () => {
+    const html = render({ status: 'disconnected', authorizationState: 'unauthorized' });
+    expect(html).toContain('status.offline');
+    expect(html).not.toContain('<button');
   });
 });
