@@ -1,0 +1,16 @@
+servers/stripe.json
+  h_18676a549cd52a 7,9,24-28,35,38-40,44-45,48-50,53-55
+tests/frontend/marketInstallation.test.ts
+  h_18676a549cd52a 48-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "34ee0341ef124def7a6318dbf1703d383d129442",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

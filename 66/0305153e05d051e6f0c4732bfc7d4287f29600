@@ -1,0 +1,22 @@
+src/services/mcpService.ts
+  h_18676a549cd52a 77-81,2858,2912
+src/utils/passthroughHeaders.ts
+  h_18676a549cd52a 24-41
+src/utils/ssrf.ts
+  h_18676a549cd52a 286-289,297-301,311,354
+tests/services/mcpService-passthrough-headers.test.ts
+  h_18676a549cd52a 549-643
+tests/utils/passthroughHeaders.test.ts
+  h_18676a549cd52a 2,115-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "660305153e05d051e6f0c4732bfc7d4287f29600",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

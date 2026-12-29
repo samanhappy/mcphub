@@ -1,0 +1,58 @@
+locales/ru.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 2102-2105
+locales/pt-BR.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1960-1963
+src/controllers/oauthCallbackController.ts
+  s_6a146d9f9968dd::t_2fd08efa8dab2b 308
+  s_6a146d9f9968dd::t_8c1faf9531a9b0 51-54,91,208,253-287,296,351-352,354-357,368,377,379,812-816,820-822,891-892,897-898
+  s_6a146d9f9968dd::t_9968389eb95c43 97-101,123,202,251-252
+tests/controllers/oauthCallbackController.test.ts
+  s_6a146d9f9968dd::t_2fd08efa8dab2b 305-314,472-481
+  s_6a146d9f9968dd::t_47b872da2bab3b 374,502-504
+  s_6a146d9f9968dd::t_5ea5c79a9a3d33 482-483
+locales/en.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1956-1959
+locales/zh.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1955-1958
+locales/tr.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1953-1956
+tests/integration/oauth-redirect-state-expiry.test.ts
+  s_6a146d9f9968dd::t_8c1faf9531a9b0 152-153
+  s_6a146d9f9968dd::t_60562603ccba77 42,114,125,148,150-151
+locales/es.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1959-1962
+locales/ko.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1956-1959
+locales/ar.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1978-1981
+tests/integration/oauth-pending-auth-race.test.ts
+  s_6a146d9f9968dd::t_c42307bdeeb027 265-267,269,271-275
+  s_6a146d9f9968dd::t_47b872da2bab3b 185,282
+  s_6a146d9f9968dd::t_1b60795bd4e838 257-264
+locales/fr.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1959-1962
+src/services/oauthSettingsStore.ts
+  s_6a146d9f9968dd::t_8c1faf9531a9b0 1,183-184,210,224-225
+locales/vi.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1953-1956
+src/services/replacedOAuthStates.ts
+  s_6a146d9f9968dd::t_8c1faf9531a9b0 1-21
+locales/uk.json
+  s_6a146d9f9968dd::t_10872d9e0014bc 1962-1965
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "181220a9d6d2c173e16783fbb0294e7f209a8255",
+  "prompts": {},
+  "sessions": {
+    "s_6a146d9f9968dd": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b194-c193-7e01-ac58-3c7e0e0f755a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

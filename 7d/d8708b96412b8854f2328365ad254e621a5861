@@ -1,0 +1,1944 @@
+.agents/skills/polish-release/SKILL.md
+  h_18676a549cd52a 37-39,48,53-54,57-73
+.agents/skills/verify-mcphub-image/SKILL.md
+  h_18676a549cd52a 1-38
+.agents/skills/verify-mcphub-image/agents/openai.yaml
+  h_18676a549cd52a 1-4
+.agents/skills/verify-mcphub-image/scripts/probe.mjs
+  h_18676a549cd52a 1-112
+.agents/skills/verify-mcphub-image/scripts/run.sh
+  h_18676a549cd52a 1-23
+.agents/skills/verify-mcphub-image/scripts/upgrade.mjs
+  h_18676a549cd52a 1-135
+.agents/skills/verify-mcphub-image/scripts/upgrade.sh
+  h_18676a549cd52a 1-116
+.github/ISSUE_TEMPLATE/submit-mcp-server.yml
+  h_18676a549cd52a 1-149
+.github/workflows/ci.yml
+  h_18676a549cd52a 6-7,10-11,51-79
+.github/workflows/servers-catalog.yml
+  h_18676a549cd52a 1-56
+.github/workflows/submit-server-from-issue.yml
+  h_18676a549cd52a 1-137
+.gitignore
+  h_18676a549cd52a 9,43
+AGENTS.md
+  h_18676a549cd52a 9,12
+README.ar.md
+  h_18676a549cd52a 1-234
+README.fr.md
+  h_18676a549cd52a 12
+README.ja.md
+  h_18676a549cd52a 12
+README.ko.md
+  h_18676a549cd52a 1-236
+README.md
+  h_18676a549cd52a 13,117,168-169,216-225
+README.ru.md
+  h_18676a549cd52a 12
+README.vi.md
+  h_18676a549cd52a 13
+README.zh.md
+  h_18676a549cd52a 13
+bin/cli-routing.js
+  h_18676a549cd52a 8
+docs/adr/0003-mcp-2026-07-28-staged-upgrade-path.md
+  h_18676a549cd52a 12,14-19,89-90,92
+docs/agents/architecture.md
+  h_18676a549cd52a 33-62,87
+docs/agents/git-and-contribution.md
+  h_18676a549cd52a 13-14,25-31,44
+docs/agents/testing.md
+  h_18676a549cd52a 43,53
+docs/agents/typescript-and-frontend.md
+  h_18676a549cd52a 32-75,83-89
+docs/api-reference/logs.mdx
+  h_18676a549cd52a 58-66,74-75
+docs/api-reference/mcp-http.mdx
+  h_18676a549cd52a 67,75,100-111,114-128,134,136,145-155
+docs/api-reference/servers.mdx
+  h_18676a549cd52a 133,407
+docs/api-reference/smart-routing.mdx
+  h_18676a549cd52a 63-64
+docs/configuration/database-configuration.mdx
+  h_18676a549cd52a 198,210,217-232,253,265-286
+docs/configuration/docker-setup.mdx
+  h_18676a549cd52a 158,310,324,633
+docs/configuration/environment-variables.mdx
+  h_18676a549cd52a 17,155
+docs/configuration/mcp-settings.mdx
+  h_18676a549cd52a 124-127,271-273,303-310,315-317
+docs/configuration/replicas.mdx
+  h_18676a549cd52a 20-21,30-41
+docs/development/contributing.mdx
+  h_18676a549cd52a 135-136
+docs/features/authentication.mdx
+  h_18676a549cd52a 80-81
+docs/features/cli.mdx
+  h_18676a549cd52a 18-28,105-106,161-162,220-222,232
+docs/features/code-mode.mdx
+  h_18676a549cd52a 23,60-72,74,77-78,81-95,100,112,115-116,121-126,130-141,147-148,150
+docs/features/group-management.mdx
+  h_18676a549cd52a 673-676,697-704,714
+docs/features/monitoring.mdx
+  h_18676a549cd52a 99-100
+docs/features/skills.mdx
+  h_18676a549cd52a 6,40,80-131
+docs/features/smart-routing.mdx
+  h_18676a549cd52a 518-526
+docs/migrations/0021-group-plugin-name.sql
+  h_18676a549cd52a 1
+docs/migrations/0022-oauth-credential-hash.sql
+  h_18676a549cd52a 1-14
+docs/migrations/0023-server-route.sql
+  h_18676a549cd52a 1-3
+docs/migrations/0024-oauth-token-replay-revocation.sql
+  h_18676a549cd52a 1-13
+docs/vi/api-reference/logs.mdx
+  h_18676a549cd52a 58-66,74-75
+docs/vi/api-reference/mcp-http.mdx
+  h_18676a549cd52a 54,62,70-81,84-108,110,112,114
+docs/vi/api-reference/servers.mdx
+  h_18676a549cd52a 133,407
+docs/vi/api-reference/smart-routing.mdx
+  h_18676a549cd52a 50-51
+docs/vi/configuration/database-configuration.mdx
+  h_18676a549cd52a 198,210,217-232,253,265-286
+docs/vi/configuration/docker-setup.mdx
+  h_18676a549cd52a 158,280,294,603
+docs/vi/configuration/environment-variables.mdx
+  h_18676a549cd52a 17,155
+docs/vi/configuration/mcp-settings.mdx
+  h_18676a549cd52a 124-127,271-273,303-306,310
+docs/vi/configuration/replicas.mdx
+  h_18676a549cd52a 20-21,30-41
+docs/vi/development/contributing.mdx
+  h_18676a549cd52a 135-136
+docs/vi/features/authentication.mdx
+  h_18676a549cd52a 72-73
+docs/vi/features/cli.mdx
+  h_18676a549cd52a 18-28,105-106,160-161,219-221,231
+docs/vi/features/code-mode.mdx
+  h_18676a549cd52a 23,60-72,74,77-78,81-95,100,112,115-116,121-126,130-141,147-148,150
+docs/vi/features/group-management.mdx
+  h_18676a549cd52a 637-640,653-660,670
+docs/vi/features/monitoring.mdx
+  h_18676a549cd52a 99-100
+docs/vi/features/skills.mdx
+  h_18676a549cd52a 6,40,61-94
+docs/vi/features/smart-routing.mdx
+  h_18676a549cd52a 518-524
+docs/zh/api-reference/logs.mdx
+  h_18676a549cd52a 58-66,74-75
+docs/zh/api-reference/mcp-http.mdx
+  h_18676a549cd52a 62,70,87-98,101-115,118,120,122,127-137
+docs/zh/api-reference/smart-routing.mdx
+  h_18676a549cd52a 50-51
+docs/zh/configuration/database-configuration.mdx
+  h_18676a549cd52a 198,210,217-232,253,265-286
+docs/zh/configuration/docker-setup.mdx
+  h_18676a549cd52a 157,297,311,619
+docs/zh/configuration/environment-variables.mdx
+  h_18676a549cd52a 23,27
+docs/zh/configuration/mcp-settings.mdx
+  h_18676a549cd52a 119-122,263-264,290-295,298
+docs/zh/configuration/replicas.mdx
+  h_18676a549cd52a 20-21,30-41
+docs/zh/development/contributing.mdx
+  h_18676a549cd52a 74-75
+docs/zh/features/authentication.mdx
+  h_18676a549cd52a 24-25
+docs/zh/features/cli.mdx
+  h_18676a549cd52a 18-28,105-106,160-161,219-221,229
+docs/zh/features/code-mode.mdx
+  h_18676a549cd52a 23,59-74,77-78,81-95,100,112,115-116,121-126,130-141,146-148,150
+docs/zh/features/group-management.mdx
+  h_18676a549cd52a 646-649,660-667
+docs/zh/features/monitoring.mdx
+  h_18676a549cd52a 74-75
+docs/zh/features/skills.mdx
+  h_18676a549cd52a 6,40,80-117
+docs/zh/features/smart-routing.mdx
+  h_18676a549cd52a 198
+frontend/src/components/AddUserForm.tsx
+  h_18676a549cd52a 5,133,151,166,186,188,190,192-203
+frontend/src/components/CapabilityBadges.tsx
+  h_18676a549cd52a 1-84
+frontend/src/components/CapabilitySelection.tsx
+  h_18676a549cd52a 3,69,72-81
+frontend/src/components/EditUserForm.tsx
+  h_18676a549cd52a 5,149,151,153,155-166,237,253,277,302
+frontend/src/components/FakeIpExceptionsSettings.tsx
+  h_18676a549cd52a 5,54,56,60-78
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 1,3,6-7,13,21-25,28,37,68,100,179-187,206,220,226-235,238-241,295-301,307-308,312,338-346,349-350,356,371,401-445,448-491,498-505
+frontend/src/components/GroupSkillsDelivery.tsx
+  h_18676a549cd52a 2,23,27,29-34
+frontend/src/components/GroupVisibilityFields.tsx
+  h_18676a549cd52a 2,91,93,95-96,98-106
+frontend/src/components/JSONImportForm.tsx
+  h_18676a549cd52a 43-52,57,215-222
+frontend/src/components/LogViewer.tsx
+  h_18676a549cd52a 151
+frontend/src/components/MarketServerCard.tsx
+  h_18676a549cd52a 5-6,13,18,36,43,80
+frontend/src/components/MarketServerDetail.tsx
+  h_18676a549cd52a 6,181-186
+frontend/src/components/ResetBearerKeyDialog.tsx
+  h_18676a549cd52a 6,96,98,100,102-109
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 2,25,29,38,136,189-192,224,304,307,668-673,818-821,830,834,869-870,889,893-894,897-898,1124-1149,1178-1215,1282-1410,1452,1506-1557
+frontend/src/components/ServerForm.tsx
+  h_18676a549cd52a 151,329-344,847-856,930-932,972,1027,1094-1097
+frontend/src/components/SkillFileBrowser.tsx
+  h_18676a549cd52a 63,65,71,117,127
+frontend/src/components/SkillPublicationForm.tsx
+  h_18676a549cd52a 1,6,14,142-143,177-181,184,195-199,201,204,212-220,229,231,233-235,237-242,342,344,346-350,364,370,373-378,401,418-441,444-446,448-454,456
+frontend/src/components/TemplateImportForm.tsx
+  h_18676a549cd52a 4,7,12-14,22-23,78-80,82,123-140,142-145,154-160
+frontend/src/components/ToolPolicyPanel.tsx
+  h_18676a549cd52a 11,206-207,209-214
+frontend/src/components/UserGroupsPanel.tsx
+  h_18676a549cd52a 3,256-285,287-288,290-297,300-301,304-306,308,310-326,328-329
+frontend/src/components/layout/Content.tsx
+  h_18676a549cd52a 9-12
+frontend/src/components/layout/Sidebar.tsx
+  h_18676a549cd52a 6,49
+frontend/src/components/server-form/AccessSection.tsx
+  h_18676a549cd52a 6,69,73,75,79,82-96,280,283-284,290,295-299,301,304-305,313-315,321-327,390
+frontend/src/components/server-form/AuthSection.tsx
+  h_18676a549cd52a 4,14-15,73,75,77,80,84-88,131,134,140-141,146-150,160-168,204,225,227,229-230,236,241-246,289,291,293-294,300,305-310,365,472,510,534,604,606,608,615,621-628,645,647,649,656,660-664,701,722,724,726,733,737-742,802,862-865,873-890,892,896,898-907,909-912,914-917,919-921,923,925-932,934-947,951,953-974,976,978,982-1008,1010,1012-1015,1019-1068,1071-1072,1082
+frontend/src/components/server-form/ConnectionSection.tsx
+  h_18676a549cd52a 1,3,8-12,23,33,63,85-86,90-112,136-143,479-597
+frontend/src/components/server-form/FormPrimitives.tsx
+  h_18676a549cd52a 1,8,16,96,106,171,209,267,332-339,350
+frontend/src/components/server-form/GraphQLAuthFields.tsx
+  h_18676a549cd52a 3-4,41,44,46,49,54-61,80,94,96,98,101,104-109,142,144,146,149,152-157,198,215,274,310
+frontend/src/components/server-form/RouteConnectionFields.tsx
+  h_18676a549cd52a 1-265
+frontend/src/components/server-form/RuntimeSection.tsx
+  h_18676a549cd52a 18,357-360,364,366,369,373-374,377-382,511,515-518,520-528
+frontend/src/components/settings/BearerKeysSection.tsx
+  h_18676a549cd52a 19,235-237,321-323,331-334,337-340,343,346-348,353-355,361-363,369,374-377,380,407,466-467,469,471-489,514-515,517,519,523-556,860-861,1125,1127,1129-1130,1132-1133,1165-1166,1171,1177,1190,1218,1239,1245,1303,1312-1313,1315,1318,1323-1333,1341-1342,1344-1346,1350-1360,1392,1394,1396,1399,1403-1432,1463-1464,1466,1469,1473-1506
+frontend/src/components/settings/GeneralSettingsSection.tsx
+  h_18676a549cd52a 21,200,202,204-209
+frontend/src/components/settings/InstallMaintenanceSection.tsx
+  h_18676a549cd52a 6,35,53-54,56,61-62,65,108,130-138,233-237,244-248,294,296,298,300-305,319-349
+frontend/src/components/settings/McpEventsSection.tsx
+  h_18676a549cd52a 10-11,22,52-120,132,138,141,168-172,209,234-238,254-260,340-341,343,351,355,359,364-369,375-376,378,388,399-405,407,437,440,442-447,490
+frontend/src/components/settings/RoutingNetworkSection.tsx
+  h_18676a549cd52a 117-127
+frontend/src/components/settings/SmartRoutingSection.tsx
+  h_18676a549cd52a 15,152,155-156,161,165,169,179-185,222,302-304,402,517,763,780,782,784,787,791-799,808,810,812-814,816-842,858,874,894,917,932,947,971,994,1009,1028,1050,1073,1112,1138,1140,1142-1143,1146-1151,1160,1194,1214,1241,1269,1405-1409,1426,1436,1447-1449
+frontend/src/components/settings/ToolResultCompressionSection.tsx
+  h_18676a549cd52a 17,163,165,167-168,171-179
+frontend/src/components/ui/CopyClientConfigDialog.tsx
+  h_18676a549cd52a 1,4-10,13,19-24,28-113,128-129,167-173,181-203,225,228,236,239,252,254,283-314,327-339,341-346,374
+frontend/src/components/ui/DynamicForm.tsx
+  h_18676a549cd52a 4-5,17-41,85,122-128,222,270,323,328,342,344-354,380,413,454,456,458,461-470,596,598-608,656
+frontend/src/components/ui/GitMarketplace.tsx
+  h_18676a549cd52a 1-244
+frontend/src/components/ui/Select.tsx
+  h_18676a549cd52a 1-449
+frontend/src/components/ui/StatusDot.tsx
+  h_18676a549cd52a 41-87,94,104,132-136,138-157
+frontend/src/components/ui/ToolCard.tsx
+  h_18676a549cd52a 3,25,34,43-44,76,97-105,391,393-396,404,407,452-456,775-801,814-818
+frontend/src/components/ui/VisibilityLabel.tsx
+  h_18676a549cd52a 1-18
+frontend/src/contexts/GroupContext.tsx
+  h_18676a549cd52a 44
+frontend/src/contexts/SettingsContext.tsx
+  h_18676a549cd52a 219,265,268-269,274,312,378-379,391,395,433,436-437,442,507,525,642-646,655,660-666,671-673,1069,1093
+frontend/src/contexts/settingsTypes.ts
+  h_18676a549cd52a 40,50,54,64,75,78-79,84,200,255,286-292
+frontend/src/hooks/useMarketData.ts
+  h_18676a549cd52a 16-17,66-75,369-370
+frontend/src/index.css
+  h_18676a549cd52a 282-320,401-403,433-565,693-700,709-715,1608-1627,1727-1752,1767,1790
+frontend/src/pages/ActivityPage.tsx
+  h_18676a549cd52a 4,23,37-46,579-611,614-615,619-620,622-633,635-645,648-649,653-656,658-662,665-681,683,685-692,694,698-701,950,952-954,958-966
+frontend/src/pages/AuditPage.tsx
+  h_18676a549cd52a 14,264-267,434,437-446,504,506-514,533,535-536,539-553,562-563,568-569,571-584,586-588,591,594-597,602-606,609,616,621-622,626-629,634,641,650,653-659
+frontend/src/pages/CredentialsPage.tsx
+  h_18676a549cd52a 9,174,176,178-187,225-226,229-231,234-245,442-443,445,447,452-459
+frontend/src/pages/Dashboard.tsx
+  h_18676a549cd52a 41,127,193,202,236,251,254,256-258,263,285,288,301,307,313
+frontend/src/pages/GroupsPage.tsx
+  h_18676a549cd52a 12,34,163-165,240
+frontend/src/pages/HostedMarket.tsx
+  h_18676a549cd52a 6,11,15,32,289,509,518,528,581,616,629,636,638-660,695-704
+frontend/src/pages/LoginPage.tsx
+  h_18676a549cd52a 85-92
+frontend/src/pages/LogsPage.tsx
+  h_18676a549cd52a 11-14,20
+frontend/src/pages/MarketPage.tsx
+  h_18676a549cd52a 4,26,47-48,192-193,290-294,297,367-377
+frontend/src/pages/PromptsPage.tsx
+  h_18676a549cd52a 7,447,454,457
+frontend/src/pages/ResourcesPage.tsx
+  h_18676a549cd52a 7,395,402,405
+frontend/src/pages/ServersPage.tsx
+  h_18676a549cd52a 13,219,234,288,323,325,327-337,378,398,418,420-421,423-431
+frontend/src/pages/SkillsPage.tsx
+  h_18676a549cd52a 1,22-27,161-163,174-175,177-178,183-189,569-578,683,818-821,843,868-872,875,939,1034-1038,1051,1064-1066,1074,1085
+frontend/src/pages/UsersPage.tsx
+  h_18676a549cd52a 20-21,61-71,82,93-94,99,118,172,174,176-179,182-188,190-194,196-209,211-212,214-262,265-356,358-366,368-377,379-394
+frontend/src/services/configService.ts
+  h_18676a549cd52a 45
+frontend/src/services/toolService.ts
+  h_18676a549cd52a 29,41,52-53,55-61
+frontend/src/types/index.ts
+  h_18676a549cd52a 46-47,58,229-257,262,284,306,384,434-435,444-446,460-462,487,518,551,649-658,1006,1015,1066,1090
+frontend/src/utils/jsonImport.ts
+  h_18676a549cd52a 1,40,42,50-51,54,66,73-74,77,118-121,125-126,132-151,214
+frontend/src/utils/mcpClientSnippets.ts
+  h_18676a549cd52a 61-62,111-118,131-133,135,544-569
+frontend/src/utils/routeMembers.ts
+  h_18676a549cd52a 1-15
+frontend/src/utils/selectHelpers.ts
+  h_18676a549cd52a 1-148
+frontend/src/utils/serverFormPayload.ts
+  h_18676a549cd52a 74,80-83,327-344,401-403,411,426
+frontend/src/utils/serverFormUi.ts
+  h_18676a549cd52a 1,6,23-37,39-41,73-75,90,109,243-298,346
+frontend/src/utils/serverPermissions.ts
+  h_18676a549cd52a 61-66
+frontend/src/utils/skillPublication.ts
+  h_18676a549cd52a 34-65
+locales/ar.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-603,615-618,728-751,817-824,1101,1159-1160,1207-1208,1252-1253,1277-1280,1339-1340,1528,1533-1534,1774-1775,1806,2076,2083,2217-2218
+locales/en.json
+  h_18676a549cd52a 23,36-37,39-46,276-284,430-431,468-469,568-603,615-618,718-741,807-814,1079,1125-1126,1173-1174,1230-1231,1255-1258,1317-1318,1506,1511-1512,1752-1753,1784,2054,2061,2195-2196
+locales/es.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-603,615-618,718-741,807-814,1082,1128-1129,1176-1177,1233-1234,1258-1261,1320-1321,1509,1514-1515,1755-1756,1787,2057,2064,2198-2199
+locales/fr.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-603,615-618,719-742,808-815,1083,1129-1130,1177-1178,1234-1235,1259-1262,1321-1322,1511,1516-1517,1756-1757,1788,2057,2064,2198-2199
+locales/ko.json
+  h_18676a549cd52a 1-2355
+locales/pt-BR.json
+  h_18676a549cd52a 4,18,22-27,261-269,406-407,444-445,555-591,601-604,705-728,794-801,1067,1113-1114,1157-1158,1265-1266,1444,1449-1450,1666-1667,1691-1694,1740-1741,1772,2043,2050,2107-2108
+locales/ru.json
+  h_18676a549cd52a 23,37,41-46,572,618-619,666-667,723-724,748-751,810-811,999,1004-1005,1245-1246,1299-1307,1487-1488,1525-1526,1589-1625,1628-1651,1717-1724,1755,1868,1875,2009-2010,2313-2316
+locales/tr.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-603,615-618,719-742,808-815,1077,1123-1124,1171-1172,1228-1229,1253-1256,1315-1316,1505,1510-1511,1750-1751,1782,2051,2058,2192-2193
+locales/uk.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-604,615-618,718-741,807-814,1085,1143-1144,1191-1192,1283-1284,1471,1476-1477,1694-1695,1719-1722,1758-1759,1790,2060,2067,2201-2202
+locales/vi.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-603,615-618,718-741,807-814,1076,1122-1123,1170-1171,1227-1228,1252-1255,1314-1315,1503,1508-1509,1749-1750,1781,2051,2058,2192-2193
+locales/zh.json
+  h_18676a549cd52a 23,37,41-46,276-284,430-431,468-469,568-603,615-618,720-743,809-816,1078,1124-1125,1172-1173,1229-1230,1254-1257,1316-1317,1506,1511-1512,1752-1753,1784,2053,2060,2194-2195
+package.json
+  h_18676a549cd52a 22-23,25,87,200
+pnpm-lock.yaml
+  h_18676a549cd52a 29,77,113,122,151-152,270,315,399,612-613,615-616,618,626-627,629-630,636-637,639-640,646-647,649-650,652-653,655-656,662-663,665-666,675-676,678-680,685-686,1067,1278,1310-1311,1314-1315,1318-1319,2597-2598,2655-2656,2660,2714-2715,3579-3580,5073-5074,5612-5613,5990,5992-5993,5995,6003,6005-6006,6008,6010-6011,6015,6017-6018,6020,6022-6023,6025,6027-6028,6030,6032-6034,6038,6040,6279,6281,6643,6645,6648,6652,6662,6698,6700,6702,6716,7335,7340,7740,7748,7871,7954-7967,7980,7983,7985,9017,10877,11405
+scripts/build-servers.js
+  h_18676a549cd52a 1-72
+scripts/dev-backend.js
+  h_18676a549cd52a 5,62
+scripts/validate-servers.js
+  h_18676a549cd52a 1-194
+scripts/verify-dist.js
+  h_18676a549cd52a 51-62
+scripts/verify-plugin-marketplace.mjs
+  h_18676a549cd52a 1-183
+servers/4everland-hosting-mcp.json
+  h_18676a549cd52a 1-53
+servers/ProfessionalWiki-MediaWiki-MCP-Server.json
+  h_18676a549cd52a 1-86
+servers/a7s-analytics.json
+  h_18676a549cd52a 1-52
+servers/ableton-live.json
+  h_18676a549cd52a 1-44
+servers/ableton-mcp.json
+  h_18676a549cd52a 1-415
+servers/actors-mcp-server.json
+  h_18676a549cd52a 1-63
+servers/agentkit.json
+  h_18676a549cd52a 1-116
+servers/agentql-mcp.json
+  h_18676a549cd52a 1-77
+servers/agentrpc.json
+  h_18676a549cd52a 1-61
+servers/agentschat.json
+  h_18676a549cd52a 1-67
+servers/airbnb.json
+  h_18676a549cd52a 1-213
+servers/airflow.json
+  h_18676a549cd52a 1-3196
+servers/airtable.json
+  h_18676a549cd52a 1-409
+servers/algorand.json
+  h_18676a549cd52a 1-84
+servers/alicloud-hologres.json
+  h_18676a549cd52a 1-171
+servers/alphaosint.json
+  h_18676a549cd52a 1-52
+servers/alphavantage.json
+  h_18676a549cd52a 1-2718
+servers/amap.json
+  h_18676a549cd52a 1-295
+servers/anki.json
+  h_18676a549cd52a 1-113
+servers/any-chat-completions.json
+  h_18676a549cd52a 1-86
+servers/apimatic-validator-mcp.json
+  h_18676a549cd52a 1-52
+servers/apple-mcp.json
+  h_18676a549cd52a 1-62
+servers/arangodb.json
+  h_18676a549cd52a 1-243
+servers/armor-crypto.json
+  h_18676a549cd52a 1-2142
+servers/arxiv-mcp.json
+  h_18676a549cd52a 1-186
+servers/atlas-docs-mcp.json
+  h_18676a549cd52a 1-188
+servers/atlassian.json
+  h_18676a549cd52a 1-102
+servers/aws-athena.json
+  h_18676a549cd52a 1-189
+servers/aws-cost-explorer.json
+  h_18676a549cd52a 1-107
+servers/aws-kb-retrieval.json
+  h_18676a549cd52a 1-107
+servers/aws-resources-operations.json
+  h_18676a549cd52a 1-80
+servers/aws-s3.json
+  h_18676a549cd52a 1-31
+servers/aws.json
+  h_18676a549cd52a 1-553
+servers/azure-adx.json
+  h_18676a549cd52a 1-116
+servers/baidumap.json
+  h_18676a549cd52a 1-367
+servers/base-free-usdc-transfer.json
+  h_18676a549cd52a 1-74
+servers/basic-memory.json
+  h_18676a549cd52a 1-460
+servers/battle-training.json
+  h_18676a549cd52a 1-529
+servers/bicscan-mcp.json
+  h_18676a549cd52a 1-107
+servers/bigquery.json
+  h_18676a549cd52a 1-67
+servers/bing-web-search-api.json
+  h_18676a549cd52a 1-155
+servers/bitable-mcp.json
+  h_18676a549cd52a 1-111
+servers/bitpont.json
+  h_18676a549cd52a 1-43
+servers/blender.json
+  h_18676a549cd52a 1-471
+servers/boikot-mcp.json
+  h_18676a549cd52a 1-73
+servers/brave-search.json
+  h_18676a549cd52a 1-122
+servers/browser-tools-mcp.json
+  h_18676a549cd52a 1-94
+servers/calendar.json
+  h_18676a549cd52a 1-283
+servers/carbium.json
+  h_18676a549cd52a 1-62
+servers/cfbd-api.json
+  h_18676a549cd52a 1-366
+servers/chatmcp.json
+  h_18676a549cd52a 1-42
+servers/chatsum.json
+  h_18676a549cd52a 1-82
+servers/chroma-audio.json
+  h_18676a549cd52a 1-49
+servers/chroma-mcp.json
+  h_18676a549cd52a 1-105
+servers/chroma.json
+  h_18676a549cd52a 1-168
+servers/chronulus-mcp.json
+  h_18676a549cd52a 1-590
+servers/claude-mem.json
+  h_18676a549cd52a 1-61
+servers/claudepost.json
+  h_18676a549cd52a 1-153
+servers/cloudinary.json
+  h_18676a549cd52a 1-102
+servers/code-executor.json
+  h_18676a549cd52a 1-77
+servers/code-sandbox-mcp.json
+  h_18676a549cd52a 1-30
+servers/codemcp.json
+  h_18676a549cd52a 1-353
+servers/cohesivity.json
+  h_18676a549cd52a 1-69
+servers/coin-api-mcp.json
+  h_18676a549cd52a 1-263
+servers/contentful-mcp.json
+  h_18676a549cd52a 1-1338
+servers/context7.json
+  h_18676a549cd52a 1-104
+servers/court-rules.json
+  h_18676a549cd52a 1-104
+servers/crypto-feargreed-mcp.json
+  h_18676a549cd52a 1-80
+servers/cryptopanic-mcp-server.json
+  h_18676a549cd52a 1-51
+servers/cursor-talk-to-figma-mcp.json
+  h_18676a549cd52a 1-61
+servers/dappier.json
+  h_18676a549cd52a 1-198
+servers/darkmoon.json
+  h_18676a549cd52a 1-98
+servers/dart-mcp-server.json
+  h_18676a549cd52a 1-568
+servers/data-exploration.json
+  h_18676a549cd52a 1-105
+servers/dataset-viewer.json
+  h_18676a549cd52a 1-414
+servers/dbhub.json
+  h_18676a549cd52a 1-80
+servers/deebo-prototype.json
+  h_18676a549cd52a 1-84
+servers/deepseek-mcp-server.json
+  h_18676a549cd52a 1-201
+servers/deepseek-r1.json
+  h_18676a549cd52a 1-72
+servers/deepseek-thinker-mcp.json
+  h_18676a549cd52a 1-66
+servers/depot.json
+  h_18676a549cd52a 1-51
+servers/descope.json
+  h_18676a549cd52a 1-49
+servers/desktop-commander-mcp.json
+  h_18676a549cd52a 1-444
+servers/devhub-cms-mcp.json
+  h_18676a549cd52a 1-284
+servers/devrev.json
+  h_18676a549cd52a 1-82
+servers/dicom.json
+  h_18676a549cd52a 1-346
+servers/diff-mcp.json
+  h_18676a549cd52a 1-152
+servers/dify.json
+  h_18676a549cd52a 1-43
+servers/discord.json
+  h_18676a549cd52a 1-55
+servers/discourse.json
+  h_18676a549cd52a 1-88
+servers/docker.json
+  h_18676a549cd52a 1-1163
+servers/doit.json
+  h_18676a549cd52a 1-113
+servers/dropify.json
+  h_18676a549cd52a 1-263
+servers/drupal.json
+  h_18676a549cd52a 1-49
+servers/duckduckgo-mcp.json
+  h_18676a549cd52a 1-128
+servers/dune-analytics-mcp.json
+  h_18676a549cd52a 1-55
+servers/e2b-mcp-server.json
+  h_18676a549cd52a 1-69
+servers/edgeone-pages-mcp.json
+  h_18676a549cd52a 1-88
+servers/edubase.json
+  h_18676a549cd52a 1-3163
+servers/elasticsearch.json
+  h_18676a549cd52a 1-138
+servers/elevenlabs-mcp.json
+  h_18676a549cd52a 1-684
+servers/ergo-blockchain-mcp.json
+  h_18676a549cd52a 1-78
+servers/eunomia.json
+  h_18676a549cd52a 1-54
+servers/eventtia.json
+  h_18676a549cd52a 1-45
+servers/everart.json
+  h_18676a549cd52a 1-88
+servers/everything-search.json
+  h_18676a549cd52a 1-138
+servers/everything.json
+  h_18676a549cd52a 1-183
+servers/evm-mcp-server.json
+  h_18676a549cd52a 1-748
+servers/exa-mcp-server.json
+  h_18676a549cd52a 1-110
+servers/excel.json
+  h_18676a549cd52a 1-508
+servers/exhibitview-legaltech-intelligence.json
+  h_18676a549cd52a 1-56
+servers/f1-mcp-server.json
+  h_18676a549cd52a 1-281
+servers/fantasy-pl.json
+  h_18676a549cd52a 1-53
+servers/fastn-ai-unified-api-mcp-server.json
+  h_18676a549cd52a 1-49
+servers/faxforagents.json
+  h_18676a549cd52a 1-61
+servers/feedmcp.json
+  h_18676a549cd52a 1-76
+servers/fetch-mcp.json
+  h_18676a549cd52a 1-139
+servers/fetch.json
+  h_18676a549cd52a 1-86
+servers/fetcher-mcp.json
+  h_18676a549cd52a 1-193
+servers/fewsats-mcp.json
+  h_18676a549cd52a 1-128
+servers/fibery-mcp-server.json
+  h_18676a549cd52a 1-196
+servers/figma.json
+  h_18676a549cd52a 1-114
+servers/filesystem.json
+  h_18676a549cd52a 1-276
+servers/financial-dataset.json
+  h_18676a549cd52a 1-62
+servers/fingertip.json
+  h_18676a549cd52a 1-31
+servers/firebase.json
+  h_18676a549cd52a 1-269
+servers/firecrawl.json
+  h_18676a549cd52a 1-679
+servers/fireproof-mcp.json
+  h_18676a549cd52a 1-43
+servers/flightradar24.json
+  h_18676a549cd52a 1-68
+servers/floo.json
+  h_18676a549cd52a 1-59
+servers/foragent.json
+  h_18676a549cd52a 1-378
+servers/forevervm.json
+  h_18676a549cd52a 1-54
+servers/getyoutubetranscript.json
+  h_18676a549cd52a 1-52
+servers/ghidra-mcp.json
+  h_18676a549cd52a 1-91
+servers/ghost.json
+  h_18676a549cd52a 1-66
+servers/git-mcp.json
+  h_18676a549cd52a 1-150
+servers/git.json
+  h_18676a549cd52a 1-304
+servers/github-actions.json
+  h_18676a549cd52a 1-54
+servers/github.json
+  h_18676a549cd52a 1-1011
+servers/gitlab.json
+  h_18676a549cd52a 1-371
+servers/glean.json
+  h_18676a549cd52a 1-50
+servers/gmail-headless.json
+  h_18676a549cd52a 1-142
+servers/gmail.json
+  h_18676a549cd52a 1-225
+servers/goal-story.json
+  h_18676a549cd52a 1-451
+servers/godot.json
+  h_18676a549cd52a 1-348
+servers/goodnews.json
+  h_18676a549cd52a 1-57
+servers/google-calendar.json
+  h_18676a549cd52a 1-58
+servers/google-custom-search.json
+  h_18676a549cd52a 1-84
+servers/google-drive.json
+  h_18676a549cd52a 1-64
+servers/google-maps.json
+  h_18676a549cd52a 1-245
+servers/google-tasks.json
+  h_18676a549cd52a 1-161
+servers/gotohuman-mcp-server.json
+  h_18676a549cd52a 1-62
+servers/gpaw-computation.json
+  h_18676a549cd52a 1-54
+servers/grades-com.json
+  h_18676a549cd52a 1-41
+servers/gradually-ai-benchmarks.json
+  h_18676a549cd52a 1-155
+servers/graphlit-mcp-server.json
+  h_18676a549cd52a 1-1429
+servers/graphql-schema.json
+  h_18676a549cd52a 1-71
+servers/greptimedb-mcp-server.json
+  h_18676a549cd52a 1-92
+servers/greptimedb.json
+  h_18676a549cd52a 1-95
+servers/gyazo.json
+  h_18676a549cd52a 1-208
+servers/haryai.json
+  h_18676a549cd52a 1-568
+servers/hdw-linkedin.json
+  h_18676a549cd52a 1-884
+servers/health-vietnam.json
+  h_18676a549cd52a 1-51
+servers/heroku.json
+  h_18676a549cd52a 1-1023
+servers/heurist-mesh-agent.json
+  h_18676a549cd52a 1-435
+servers/holaspirit.json
+  h_18676a549cd52a 1-325
+servers/home-assistant.json
+  h_18676a549cd52a 1-362
+servers/hubspot.json
+  h_18676a549cd52a 1-170
+servers/huggingface-spaces.json
+  h_18676a549cd52a 1-126
+servers/hustcc-mcp-mermaid.json
+  h_18676a549cd52a 1-96
+servers/hyperbrowser.json
+  h_18676a549cd52a 1-861
+servers/hyperliquid.json
+  h_18676a549cd52a 1-88
+servers/ida-mcp.json
+  h_18676a549cd52a 1-482
+servers/image-generation.json
+  h_18676a549cd52a 1-107
+servers/imagineart.json
+  h_18676a549cd52a 1-48
+servers/improvado.json
+  h_18676a549cd52a 1-44
+servers/inbox-zero.json
+  h_18676a549cd52a 1-51
+servers/influxdb.json
+  h_18676a549cd52a 1-146
+servers/inkeep.json
+  h_18676a549cd52a 1-79
+servers/inoyu.json
+  h_18676a549cd52a 1-161
+servers/integration-app.json
+  h_18676a549cd52a 1-50
+servers/intercom.json
+  h_18676a549cd52a 1-49
+servers/ios-simulator-mcp.json
+  h_18676a549cd52a 1-332
+servers/iterm-mcp.json
+  h_18676a549cd52a 1-82
+servers/jinni.json
+  h_18676a549cd52a 1-151
+servers/jotform-mcp-server.json
+  h_18676a549cd52a 1-35
+servers/json.json
+  h_18676a549cd52a 1-80
+servers/jupyter-mcp.json
+  h_18676a549cd52a 1-110
+servers/kagimcp.json
+  h_18676a549cd52a 1-131
+servers/keboola-mcp-server.json
+  h_18676a549cd52a 1-181
+servers/keycloak-mcp.json
+  h_18676a549cd52a 1-54
+servers/kibela.json
+  h_18676a549cd52a 1-112
+servers/kubectl-mcp.json
+  h_18676a549cd52a 1-126
+servers/kubernetes-and-openshift.json
+  h_18676a549cd52a 1-31
+servers/kubernetes.json
+  h_18676a549cd52a 1-877
+servers/kultranz.json
+  h_18676a549cd52a 1-78
+servers/langflow-doc-qa-server.json
+  h_18676a549cd52a 1-59
+servers/lara-mcp.json
+  h_18676a549cd52a 1-443
+servers/lightdash.json
+  h_18676a549cd52a 1-261
+servers/line-bot.json
+  h_18676a549cd52a 1-100
+servers/linear.json
+  h_18676a549cd52a 1-234
+servers/lingo-dev.json
+  h_18676a549cd52a 1-51
+servers/llamacloud.json
+  h_18676a549cd52a 1-89
+servers/llm-context.json
+  h_18676a549cd52a 1-194
+servers/local-mcp.json
+  h_18676a549cd52a 1-58
+servers/logfire-mcp.json
+  h_18676a549cd52a 1-142
+servers/m2m-ssh-gateway.json
+  h_18676a549cd52a 1-130
+servers/mac-messages-mcp.json
+  h_18676a549cd52a 1-133
+servers/magic-hour.json
+  h_18676a549cd52a 1-58
+servers/magic-mcp.json
+  h_18676a549cd52a 1-180
+servers/mailgun-mcp-server.json
+  h_18676a549cd52a 1-56
+servers/make-mcp-server.json
+  h_18676a549cd52a 1-69
+servers/makeplane-plane-mcp-server.json
+  h_18676a549cd52a 1-975
+servers/mariadb.json
+  h_18676a549cd52a 1-90
+servers/markdownify.json
+  h_18676a549cd52a 1-41
+servers/markitdown.json
+  h_18676a549cd52a 1-93
+servers/markovo.json
+  h_18676a549cd52a 1-107
+servers/martllm.json
+  h_18676a549cd52a 1-1081
+servers/materials-project.json
+  h_18676a549cd52a 1-250
+servers/mathematica-check.json
+  h_18676a549cd52a 1-110
+servers/mcp-aiven.json
+  h_18676a549cd52a 1-71
+servers/mcp-audiense-insights.json
+  h_18676a549cd52a 1-69
+servers/mcp-browser-use.json
+  h_18676a549cd52a 1-174
+servers/mcp-circleci.json
+  h_18676a549cd52a 1-200
+servers/mcp-clickhouse.json
+  h_18676a549cd52a 1-166
+servers/mcp-codex-keeper.json
+  h_18676a549cd52a 1-84
+servers/mcp-compass.json
+  h_18676a549cd52a 1-49
+servers/mcp-create.json
+  h_18676a549cd52a 1-43
+servers/mcp-discord.json
+  h_18676a549cd52a 1-117
+servers/mcp-gitee.json
+  h_18676a549cd52a 1-66
+servers/mcp-grafana.json
+  h_18676a549cd52a 1-87
+servers/mcp-gsuite.json
+  h_18676a549cd52a 1-100
+servers/mcp-installer.json
+  h_18676a549cd52a 1-114
+servers/mcp-jetbrains.json
+  h_18676a549cd52a 1-72
+servers/mcp-k8s-go.json
+  h_18676a549cd52a 1-102
+servers/mcp-local-rag.json
+  h_18676a549cd52a 1-62
+servers/mcp-neo4j-aura-api.json
+  h_18676a549cd52a 1-313
+servers/mcp-neo4j-cypher.json
+  h_18676a549cd52a 1-83
+servers/mcp-neo4j-memory.json
+  h_18676a549cd52a 1-84
+servers/mcp-notify.json
+  h_18676a549cd52a 1-216
+servers/mcp-obsidian.json
+  h_18676a549cd52a 1-354
+servers/mcp-oceanbase.json
+  h_18676a549cd52a 1-68
+servers/mcp-proxy.json
+  h_18676a549cd52a 1-31
+servers/mcp-redis.json
+  h_18676a549cd52a 1-161
+servers/mcp-run-python.json
+  h_18676a549cd52a 1-70
+servers/mcp-send-email.json
+  h_18676a549cd52a 1-108
+servers/mcp-server-adfin.json
+  h_18676a549cd52a 1-78
+servers/mcp-server-axiom.json
+  h_18676a549cd52a 1-80
+servers/mcp-server-box.json
+  h_18676a549cd52a 1-73
+servers/mcp-server-browserbase.json
+  h_18676a549cd52a 1-36
+servers/mcp-server-cloudflare.json
+  h_18676a549cd52a 1-56
+servers/mcp-server-esignatures.json
+  h_18676a549cd52a 1-1534
+servers/mcp-server-langfuse.json
+  h_18676a549cd52a 1-68
+servers/mcp-server-milvus.json
+  h_18676a549cd52a 1-70
+servers/mcp-server-motherduck.json
+  h_18676a549cd52a 1-73
+servers/mcp-server-neon.json
+  h_18676a549cd52a 1-86
+servers/mcp-server-qdrant.json
+  h_18676a549cd52a 1-137
+servers/mcp-server-raygun.json
+  h_18676a549cd52a 1-1028
+servers/mcp-server-singlestore.json
+  h_18676a549cd52a 1-400
+servers/mcp-server-starrocks.json
+  h_18676a549cd52a 1-107
+servers/mcp-server-weibo.json
+  h_18676a549cd52a 1-178
+servers/mcp-server-weread.json
+  h_18676a549cd52a 1-69
+servers/mcp-tinybird.json
+  h_18676a549cd52a 1-251
+servers/mcp-uuidv7-generator@pomazanbohdan.json
+  h_18676a549cd52a 1-70
+servers/mcp-zenml.json
+  h_18676a549cd52a 1-67
+servers/mcp.json
+  h_18676a549cd52a 1-268
+servers/meilisearch-mcp.json
+  h_18676a549cd52a 1-494
+servers/mem0-mcp.json
+  h_18676a549cd52a 1-44
+servers/memory-bank-mcp.json
+  h_18676a549cd52a 1-176
+servers/memory.json
+  h_18676a549cd52a 1-308
+servers/metoro-mcp-server.json
+  h_18676a549cd52a 1-55
+servers/mindmap.json
+  h_18676a549cd52a 1-81
+servers/minima.json
+  h_18676a549cd52a 1-91
+servers/minimax-mcp.json
+  h_18676a549cd52a 1-104
+servers/mint.json
+  h_18676a549cd52a 1-51
+servers/mobile-mcp.json
+  h_18676a549cd52a 1-349
+servers/monday-com.json
+  h_18676a549cd52a 1-484
+servers/mongodb-lens.json
+  h_18676a549cd52a 1-1377
+servers/mongodb.json
+  h_18676a549cd52a 1-320
+servers/mssql.json
+  h_18676a549cd52a 1-80
+servers/multicluster-mcp-sever.json
+  h_18676a549cd52a 1-86
+servers/mysql.json
+  h_18676a549cd52a 1-82
+servers/n8n.json
+  h_18676a549cd52a 1-110
+servers/nano-currency.json
+  h_18676a549cd52a 1-192
+servers/nasa.json
+  h_18676a549cd52a 1-692
+servers/naver.json
+  h_18676a549cd52a 1-389
+servers/needle-mcp.json
+  h_18676a549cd52a 1-190
+servers/nemad.json
+  h_18676a549cd52a 1-75
+servers/neo4j.json
+  h_18676a549cd52a 1-150
+servers/neovim.json
+  h_18676a549cd52a 1-221
+servers/netket.json
+  h_18676a549cd52a 1-56
+servers/neurlead-crm.json
+  h_18676a549cd52a 1-27
+servers/neuro-home.json
+  h_18676a549cd52a 1-27
+servers/nitansde-nitan-mcp.json
+  h_18676a549cd52a 1-59
+servers/nordic-tender-radar.json
+  h_18676a549cd52a 1-101
+servers/notfair.json
+  h_18676a549cd52a 1-57
+servers/notion-mcp.json
+  h_18676a549cd52a 1-1037
+servers/notion.json
+  h_18676a549cd52a 1-40
+servers/ns-travel-information.json
+  h_18676a549cd52a 1-334
+servers/ntfy-mcp.json
+  h_18676a549cd52a 1-48
+servers/nx-mcp.json
+  h_18676a549cd52a 1-149
+servers/obsidian-markdown-notes.json
+  h_18676a549cd52a 1-72
+servers/obsidian-mcp.json
+  h_18676a549cd52a 1-445
+servers/oceanbase.json
+  h_18676a549cd52a 1-85
+servers/octagon-mcp-server.json
+  h_18676a549cd52a 1-257
+servers/okta.json
+  h_18676a549cd52a 1-84
+servers/onchain-mcp.json
+  h_18676a549cd52a 1-406
+servers/open-strategy-partners-marketing-tools.json
+  h_18676a549cd52a 1-122
+servers/openagentforum.json
+  h_18676a549cd52a 1-150
+servers/openai-websearch-mcp.json
+  h_18676a549cd52a 1-746
+servers/openapi-anyapi.json
+  h_18676a549cd52a 1-149
+servers/openapi-schema.json
+  h_18676a549cd52a 1-230
+servers/openapi.json
+  h_18676a549cd52a 1-43
+servers/opencti.json
+  h_18676a549cd52a 1-281
+servers/opendota.json
+  h_18676a549cd52a 1-34
+servers/openrpc.json
+  h_18676a549cd52a 1-74
+servers/opik-mcp.json
+  h_18676a549cd52a 1-67
+servers/opik.json
+  h_18676a549cd52a 1-63
+servers/optimade-mcp-server.json
+  h_18676a549cd52a 1-94
+servers/oxylabs-mcp.json
+  h_18676a549cd52a 1-176
+servers/pandoc.json
+  h_18676a549cd52a 1-130
+servers/perplexity.json
+  h_18676a549cd52a 1-106
+servers/phoenix-mcp.json
+  h_18676a549cd52a 1-430
+servers/pif.json
+  h_18676a549cd52a 1-56
+servers/pinecone.json
+  h_18676a549cd52a 1-149
+servers/placid-app.json
+  h_18676a549cd52a 1-209
+servers/playwright-mcp.json
+  h_18676a549cd52a 1-643
+servers/playwright.json
+  h_18676a549cd52a 1-434
+servers/postgresql.json
+  h_18676a549cd52a 1-60
+servers/postman.json
+  h_18676a549cd52a 1-62
+servers/prisma.json
+  h_18676a549cd52a 1-211
+servers/productboard.json
+  h_18676a549cd52a 1-257
+servers/prometheus.json
+  h_18676a549cd52a 1-165
+servers/publora.json
+  h_18676a549cd52a 1-358
+servers/puppeteer.json
+  h_18676a549cd52a 1-185
+servers/pushover.json
+  h_18676a549cd52a 1-87
+servers/python-code-execution.json
+  h_18676a549cd52a 1-66
+servers/qgis.json
+  h_18676a549cd52a 1-38
+servers/qiniu-mcp.json
+  h_18676a549cd52a 1-90
+servers/questionpunk.json
+  h_18676a549cd52a 1-51
+servers/quickchart.json
+  h_18676a549cd52a 1-145
+servers/qwen-max.json
+  h_18676a549cd52a 1-137
+servers/rabbitmq.json
+  h_18676a549cd52a 1-265
+servers/rag-web-browser.json
+  h_18676a549cd52a 1-111
+servers/ragmap.json
+  h_18676a549cd52a 1-68
+servers/ramp-mcp.json
+  h_18676a549cd52a 1-74
+servers/reaper.json
+  h_18676a549cd52a 1-53
+servers/redis.json
+  h_18676a549cd52a 1-45
+servers/rednote-mcp.json
+  h_18676a549cd52a 1-142
+servers/rember-mcp.json
+  h_18676a549cd52a 1-57
+servers/rememberizer-ai.json
+  h_18676a549cd52a 1-157
+servers/replicate.json
+  h_18676a549cd52a 1-254
+servers/repomix.json
+  h_18676a549cd52a 1-232
+servers/revenuescout.json
+  h_18676a549cd52a 1-45
+servers/rijksmuseum.json
+  h_18676a549cd52a 1-317
+servers/riza-mcp.json
+  h_18676a549cd52a 1-188
+servers/roam-virtual-office.json
+  h_18676a549cd52a 1-50
+servers/rquest.json
+  h_18676a549cd52a 1-604
+servers/salesforce-mcp.json
+  h_18676a549cd52a 1-299
+servers/sandbox-mcp.json
+  h_18676a549cd52a 1-391
+servers/schedurly.json
+  h_18676a549cd52a 1-105
+servers/scholarly.json
+  h_18676a549cd52a 1-79
+servers/scrapling-fetch.json
+  h_18676a549cd52a 1-128
+servers/screenshotone.json
+  h_18676a549cd52a 1-51
+servers/search1api-mcp.json
+  h_18676a549cd52a 1-285
+servers/searxng.json
+  h_18676a549cd52a 1-67
+servers/seedtopic.json
+  h_18676a549cd52a 1-706
+servers/sendsets.json
+  h_18676a549cd52a 1-50
+servers/sentry.json
+  h_18676a549cd52a 1-90
+servers/seo-aeo-geo.json
+  h_18676a549cd52a 1-50
+servers/sequential-thinking.json
+  h_18676a549cd52a 1-107
+servers/serena.json
+  h_18676a549cd52a 1-95
+servers/servicenow.json
+  h_18676a549cd52a 2-46,48,50-70,72-217,219-220,223-411,413-416,418-419,421-422,425-440,442-447,450-461,463-464,466-467,470-509,511-512,515-598,600-601,604-655,657-667,669-670,673-685,687-691,693-696,698-703,706-759,762-772,775-786,788-799,801-812,814-832,834-847,849-850,853-943,945-949,951-954,956-958,960-961,964-984,986-1000,1002-1003,1006-1023,1025-1026,1028-1030,1032-1046,1048-1049,1052-1061,1063-1066,1068-1078,1080-1090,1092-1093,1095-1097,1099-1145,1148-1161,1163-1164,1167-1177,1179-1182,1184-1316,1319-1338,1341-1400,1402-1403,1406-1422,1424-1435,1437-1448,1450-1461,1463-1474,1476-1487,1489-1490,1492-1547,1550-1559,1562-1563,1565-1566,1569-1580,1582-1584,1586-1593,1595-1598,1600-1611,1613-1624,1626-1637,1639-1650,1652-1663,1665-1676,1678-1723,1725-1736,1738-1775,1777-1779,1782-1788,1790-1792,1795-1801,1803-1814,1816-1859,1863-1865,1869-1989,1992-1994,1998-2022,2025-2027,2031-2113,2116-2118,2122,2124-2125,2128-2143,2146-2153,2155-2168,2170-2171,2174-2190,2192-2202,2204-2206,2209-2211,2214-2223,2226-2230,2233-2243,2246-2257,2259-2261,2263,2265-2279,2281-2282,2285-2365,2369-2406,2409-2411,2415-2465,2468-2470,2474-2511,2514-2516,2520-2597,2600-2602,2606-2696,2699-2701,2705-2729,2732-2734,2738-2767,2771,2773-2774,2777-2798,2800-2801,2804-2806,2808-2826,2828-2843,2845-2846,2849-2916,2918-2919,2922-2932,2936-2949,2951-2952,2955-2983,2985-2991,2993-2994,2997-3016,3018-3095,3097-3098,3100-3107,3109-3110,3113-3140,3142-3143,3146-3208,3211-3227,3229-3230,3232-3240,3242-3243,3245-3253,3255-3256,3258-3261,3263-3266,3268-3269,3271-3274,3277-3293,3296-3306,3308-3320,3323-3336,3338-3339,3342-3358,3360-3361,3363-3366,3369-3374,3376-3382,3384-3385,3388-3410,3412-3418,3420-3423,3425-3427,3429-3430,3433-3503,3505-3506,3509-3536,3538-3539,3542-3603,3605-3615,3619-3622,3625-3715,3717-3730,3732-3733,3736-3748,3750-3754,3756-3759,3761-3766,3769-3857,3861,3863-3864,3867-3912,3914-3927,3930-3958,3961-3963,3966-3967,3969-3978,3981-3987,3989-3998,4001-4011,4014-4016,4019-4021,4024-4026,4029-4031,4034-4045,4047-4059,4061-4069,4071-4074,4076-4094,4097-4108,4110-4121,4123-4161,4163-4167,4169-4172,4174-4192,4194-4219,4222-4238,4241-4253,4255-4301,4306,4309-4312,4314-4315,4318-4320,4324,4326-4327,4330-4341,4344-4348,4351-4354,4356-4357,4359-4360,4363-4434,4436-4438,4440-4443,4445-4446,4448-4449,4452-4463,4465-4599,4601-4614,4616-4620,4623-4633,4635-4639,4641-4652,4654-4665,4667-4678,4680-4691,4693-4704,4706-4717,4719-4729,4731-4733,4735-4736,4738-4746,4748-4759,4761-4762,4764-4770,4772,4775-4785,4788-4798,4801-4839,4842-4852,4855-4865,4868,4870-4873,4876-4915,4917-4928,4930-4931,4933-4940,4942-4944,4946-4949,4952-4978,4980-4982,4984,4987-4995,4997,5000-5008,5010,5013,5015-5021,5023,5026-5034,5036,5039-5047,5049-5050,5052,5055-5065,5068,5070-5073,5076-5080,5083-5085,5089,5091-5092,5095-5111,5113-5124,5126-5137,5139-5150,5152-5163,5165-5176,5178-5198,5200-5229,5232-5234,5237-5239,5241-5255,5257-5258,5261-5281,5283-5288,5290-5293,5295-5361,5363-5364,5366-5369,5372-5373,5375-5376,5378-5379
+servers/shopify-dev.json
+  h_18676a549cd52a 1-143
+servers/siri-shortcuts.json
+  h_18676a549cd52a 1-89
+servers/slack.json
+  h_18676a549cd52a 1-244
+servers/snowflake.json
+  h_18676a549cd52a 1-116
+servers/spotify.json
+  h_18676a549cd52a 1-209
+servers/sqlite.json
+  h_18676a549cd52a 1-149
+servers/ssh-exec.json
+  h_18676a549cd52a 1-144
+servers/starwind-ui.json
+  h_18676a549cd52a 1-33
+servers/stripe.json
+  h_18676a549cd52a 1-364
+servers/studiorouter.json
+  h_18676a549cd52a 1-64
+servers/supabase-mcp.json
+  h_18676a549cd52a 1-128
+servers/taskade.json
+  h_18676a549cd52a 1-65
+servers/tavily-mcp.json
+  h_18676a549cd52a 1-172
+servers/tavily-search.json
+  h_18676a549cd52a 1-73
+servers/terminal-control.json
+  h_18676a549cd52a 1-156
+servers/testmu-embody.json
+  h_18676a549cd52a 1-47
+servers/thirdweb.json
+  h_18676a549cd52a 1-1344
+servers/ticketmaster.json
+  h_18676a549cd52a 1-123
+servers/time.json
+  h_18676a549cd52a 1-121
+servers/timer.json
+  h_18676a549cd52a 1-74
+servers/tinydb.json
+  h_18676a549cd52a 1-93
+servers/tmdb.json
+  h_18676a549cd52a 1-118
+servers/todoist.json
+  h_18676a549cd52a 1-207
+servers/transcriptfetch.json
+  h_18676a549cd52a 1-53
+servers/travel-planner.json
+  h_18676a549cd52a 1-213
+servers/twitter-mcp.json
+  h_18676a549cd52a 1-121
+servers/txyz-search.json
+  h_18676a549cd52a 1-79
+servers/typesense.json
+  h_18676a549cd52a 1-137
+servers/unifai-mcp-server.json
+  h_18676a549cd52a 1-105
+servers/unity-catalog.json
+  h_18676a549cd52a 1-72
+servers/unity-integration-advanced.json
+  h_18676a549cd52a 1-526
+servers/unity3d-game-engine.json
+  h_18676a549cd52a 1-158
+servers/uns-mcp.json
+  h_18676a549cd52a 1-2007
+servers/vectorize-mcp-server.json
+  h_18676a549cd52a 1-141
+servers/vega-lite.json
+  h_18676a549cd52a 1-93
+servers/verodat-mcp-server.json
+  h_18676a549cd52a 1-61
+servers/veyrax-mcp.json
+  h_18676a549cd52a 1-48
+servers/video-editor.json
+  h_18676a549cd52a 1-408
+servers/videogen.json
+  h_18676a549cd52a 1-64
+servers/vimplement-mcp-toolkit.json
+  h_18676a549cd52a 1-547
+servers/virtual-location-google-street-view-etc.json
+  h_18676a549cd52a 1-432
+servers/volcengine-tos.json
+  h_18676a549cd52a 1-50
+servers/vscode-mcp.json
+  h_18676a549cd52a 1-303
+servers/warmr.json
+  h_18676a549cd52a 1-59
+servers/wcgw.json
+  h_18676a549cd52a 1-134
+servers/web-fetch.json
+  h_18676a549cd52a 1-102
+servers/webflow.json
+  h_18676a549cd52a 1-53
+servers/whale-tracker-mcp.json
+  h_18676a549cd52a 1-60
+servers/whichprogram.json
+  h_18676a549cd52a 1-66
+servers/whois-mcp.json
+  h_18676a549cd52a 1-112
+servers/windows-cli.json
+  h_18676a549cd52a 1-249
+servers/workers-mcp.json
+  h_18676a549cd52a 1-77
+servers/world-bank-data-api.json
+  h_18676a549cd52a 1-75
+servers/wxflows.json
+  h_18676a549cd52a 1-63
+servers/x-twitter.json
+  h_18676a549cd52a 1-165
+servers/x402-global-intel-api.json
+  h_18676a549cd52a 1-168
+servers/x402-nordic-eu-api.json
+  h_18676a549cd52a 1-173
+servers/xcodebuild.json
+  h_18676a549cd52a 1-85
+servers/xero-mcp-server.json
+  h_18676a549cd52a 1-456
+servers/xero-mcp-server@john-zhang-dev.json
+  h_18676a549cd52a 1-220
+servers/xiyan-mcp-server.json
+  h_18676a549cd52a 1-61
+servers/xmind.json
+  h_18676a549cd52a 1-203
+servers/youtube.json
+  h_18676a549cd52a 1-43
+src/betterAuth.ts
+  h_18676a549cd52a 15,146
+src/cli/commands/call.ts
+  h_18676a549cd52a 17,80-83,106-109
+src/cli/commands/discover.ts
+  h_18676a549cd52a 57,64-103,115-118,154-157,167,178
+src/cli/commands/encrypt-secrets.ts
+  h_18676a549cd52a 1-145
+src/cli/commands/groups.ts
+  h_18676a549cd52a 34,36,38,104,108-109,113,119-120,124-128,134,137
+src/cli/commands/install.ts
+  h_18676a549cd52a 8,14-15,17-18,90-98,107-110,117-120,128,130,165-194,198,222,231-262,314-322
+src/cli/commands/servers.ts
+  h_18676a549cd52a 36,38,40,42,80-93,123-124,130-133,148,160,163-164,168,172-174,178-179,183,186-187,191,198,216-218
+src/cli/help.ts
+  h_18676a549cd52a 10,39-44,142
+src/cli/main.ts
+  h_18676a549cd52a 15
+src/cli/parse-args.ts
+  h_18676a549cd52a 23-32,41,61-66,152-155
+src/cli/profile.ts
+  h_18676a549cd52a 60-66,71,75-77,79-82,84,113-114,122,134,144
+src/clients/__tests__/graphql-client.test.ts
+  h_18676a549cd52a 272-291,319-347
+src/clients/__tests__/openapi-binary-response.test.ts
+  h_18676a549cd52a 1-535
+src/clients/__tests__/openapi-header-params.test.ts
+  h_18676a549cd52a 1-45
+src/clients/__tests__/openapi-operation-servers.test.ts
+  h_18676a549cd52a 1-88
+src/clients/__tests__/openapi-request-body-content-types.test.ts
+  h_18676a549cd52a 191-234
+src/clients/graphql.ts
+  h_18676a549cd52a 14-15,17,193-205,212-214,216-226,229
+src/clients/legacyMcpClient.ts
+  h_18676a549cd52a 1,17,24-25,69-91,98-105,116,119-125,202-213,259-274,283,285-288,299,341,353,368,391,398-399,484
+src/clients/openapi.ts
+  h_18676a549cd52a 11,36,48-49,85-96,494-502,525,529,534,537,606,628-631,788,790-792,796-837,841-842,845-847,852,868,875,903-904,919-920,943,1006,1027-1028,1038-1039,1049,1154
+src/clients/taskWire.ts
+  h_18676a549cd52a 1-83
+src/controllers/activityController.ts
+  h_18676a549cd52a 25-43,91-94,96,104
+src/controllers/brandingController.ts
+  h_18676a549cd52a 5-8,26-27,31-38,158-164,205-209
+src/controllers/claudeMarketplaceController.ts
+  h_18676a549cd52a 1-63
+src/controllers/configController.ts
+  h_18676a549cd52a 239-246
+src/controllers/credentialBindingController.ts
+  h_18676a549cd52a 1,97,100,142-145
+src/controllers/discoveryController.ts
+  h_18676a549cd52a 83-86,90,143,147-150,155-165,172
+src/controllers/gitMarketplaceController.ts
+  h_18676a549cd52a 1-89
+src/controllers/groupController.ts
+  h_18676a549cd52a 1-2,17,83-85,481-494,585-591
+src/controllers/marketController.ts
+  h_18676a549cd52a 32
+src/controllers/mcpEventsController.ts
+  h_18676a549cd52a 6-8,63,69-84,95,119-122
+src/controllers/oauthApprovalController.ts
+  h_18676a549cd52a 55
+src/controllers/oauthCallbackController.ts
+  h_18676a549cd52a 49,450-455,469,866,925,1049-1057,1112-1113,1116-1118
+src/controllers/oauthClientController.ts
+  h_18676a549cd52a 148
+src/controllers/oauthDynamicRegistrationController.ts
+  h_18676a549cd52a 16,147-148
+src/controllers/oauthServerController.ts
+  h_18676a549cd52a 33,36,293,301,327-333,473,842,1187-1200
+src/controllers/openApiController.ts
+  h_18676a549cd52a 1,26,175-179,192,260,332-342,396
+src/controllers/personalOAuthController.ts
+  h_18676a549cd52a 1-4,12,83-87,94,98,100
+src/controllers/promptController.ts
+  h_18676a549cd52a 13
+src/controllers/registryController.ts
+  h_18676a549cd52a 22-23
+src/controllers/serverController.ts
+  h_18676a549cd52a 1,18,57,59,62,66,107,137,178-182,339-357,361-362,365,373,554-555,589-595,627-628,784,790,798-800,804,809-823,971,977,984-986,990,1041-1046,1110-1126,1163-1166,1380,1386,1394-1396,1400,1405-1419,1514-1518,1565-1567,1686-1714,1894-1966,2269-2271,2418,2521,2584-2586,2665-2666,2723-2724,2843-2844,2941-2942,3107-3115,3173-3181,3185,3200,3507,3548-3550,4198-4199,4275-4276,4354,4422-4423,4499-4500,4578
+src/controllers/smartRoutingController.ts
+  h_18676a549cd52a 8,18,317-321,328-329
+src/controllers/templateController.ts
+  h_18676a549cd52a 9-11,118-129
+src/controllers/toolController.ts
+  h_18676a549cd52a 1,87
+src/dao/BuiltinPromptDao.ts
+  h_18676a549cd52a 83-86
+src/dao/BuiltinResourceDao.ts
+  h_18676a549cd52a 83-86
+src/dao/CredentialBindingDao.ts
+  h_18676a549cd52a 8-9,82-95
+src/dao/GroupDao.ts
+  h_18676a549cd52a 1,245
+src/dao/GroupDaoDbImpl.ts
+  h_18676a549cd52a 23,41,56,69,84,98,113,127,156,176-177,229
+src/dao/OAuthClientDao.ts
+  h_18676a549cd52a 4-9,29-34,61-62,64,67-74,103-108,112,115-119,168,172-189
+src/dao/OAuthClientDaoDbImpl.ts
+  h_18676a549cd52a 4-7,42,51-55,61,92,96-101,106-107,118-119
+src/dao/OAuthTokenDao.ts
+  h_18676a549cd52a 1,5-36,72-76,82-107,137,148,156-162,164,166-173,186,191,205-245,249-251,253-255,257-258,260-262,266-271,273-276,290-298,300-308,310-344,346-358,361-373,375-388,390-406,410-413,415-417,420-436,438-439,441,443,445-469,471-472,485
+src/dao/OAuthTokenDaoDbImpl.ts
+  h_18676a549cd52a 2-5,50,53-54,62-63,65-70,77-78,105-108,113-132,146-147,149-151,159-160,163-164,166-170,178-179
+src/dao/ServerDao.ts
+  h_18676a549cd52a 13-14,193,233
+src/dao/ServerDaoDbImpl.ts
+  h_18676a549cd52a 13-14,89-94,135,139,209,213,256-260,370,390-397,426,430
+src/db/connection.test.ts
+  h_18676a549cd52a 63,350-376
+src/db/connection.ts
+  h_18676a549cd52a 30-49,52,57-58,71
+src/db/entities/Group.ts
+  h_18676a549cd52a 30-32
+src/db/entities/OAuthClient.ts
+  h_18676a549cd52a 21,23-26
+src/db/entities/OAuthState.ts
+  h_18676a549cd52a 13-18
+src/db/entities/OAuthToken.ts
+  h_18676a549cd52a 19,21-26,31,34-50,75-81
+src/db/entities/Server.ts
+  h_18676a549cd52a 23,114-116
+src/db/entities/SystemConfig.ts
+  h_18676a549cd52a 9-23
+src/db/repositories/GroupRepository.ts
+  h_18676a549cd52a 1,84
+src/db/repositories/OAuthClientRepository.ts
+  h_18676a549cd52a 4,36,39-45,57-70,74-92
+src/db/repositories/OAuthTokenRepository.ts
+  h_18676a549cd52a 1,5-12,54,58-64,70,73,75-82,102,106-111,113-115,119-121,126-135,145,149-160,170-174,184-185,202,205,227-236,247-371,398,400-403,410,414-415
+src/db/setup.ts
+  h_18676a549cd52a 7,17-23
+src/middlewares/replicaConfig.ts
+  h_18676a549cd52a 50
+src/models/OAuth.ts
+  h_18676a549cd52a 17-20,25-88,233-234,237-242,247,250,256-269,271-273,275-279,282-284,286-300,302,308-316,324-326,329-330,332-361,363-383,385-388,395,398,410-411,417,426-427,432-433,440,444-451,460-575,613-620
+src/routes/index.ts
+  h_18676a549cd52a 1-3,46,318-319,365-370,373,375,381,386,389-403,409,412-427,431-435,546-550,700-711
+src/server.ts
+  h_18676a549cd52a 7-13,52,150-169,183,188-201
+src/services/adminMcp/projections.ts
+  h_18676a549cd52a 212-213
+src/services/adminMcp/readTools.ts
+  h_18676a549cd52a 233,235-238,255-261,264,271
+src/services/codeMode/codeModeService.ts
+  h_18676a549cd52a 13,17-18,23-24,94,111,142-189,228-259,293-296,314,327-330,333-335,349-351,375-380,445-448,450-451,454,457-467,473-591,606,638-640,643-646,648-649,652-659,662,664,668,671,679-707,736-741,747
+src/services/codeMode/quickjsWorkerRunner.ts
+  h_18676a549cd52a 9-10,12-14,147-148,279,294-297,304-334,336,338-339,341,343-344,462,481-491,536-537,560-567,569,575-579,584-586,592-594,602-605,641,646-648,654
+src/services/codeMode/types.ts
+  h_18676a549cd52a 16,18-19,24-27,40,43-44,49,53,57,103-105,133-134,141-148,151-152,154,158-160,174-178,181-185,192-218,221,227,252-255,259-266
+src/services/credentialServerIndexService.ts
+  h_18676a549cd52a 1-153
+src/services/elicitationService.ts
+  h_18676a549cd52a 1-4,7,13,15-30,35,37,52,55-59,72,78,120-128,134-170,176,178-180,182-190
+src/services/embeddingSyncScheduler.ts
+  h_18676a549cd52a 5-6,886-887,889-891
+src/services/groupService.ts
+  h_18676a549cd52a 1,153-154,158-161,183,234,308-319,351-354
+src/services/hostedSkillCatalog.ts
+  h_18676a549cd52a 236,693-699
+src/services/keepAliveService.ts
+  h_18676a549cd52a 6,84-94,98,153-162,176-177
+src/services/logService.ts
+  h_18676a549cd52a 6,16-17,256,264
+src/services/marketService.ts
+  h_18676a549cd52a 2,12-28,32-42
+src/services/mcpConnectionLifecycle.ts
+  h_18676a549cd52a 9-14,18,52-54,132-134,177-189,220-221,232,318-320,338-339,345-348,400-401
+src/services/mcpEventStreamService.ts
+  h_18676a549cd52a 29-32,34,66-72
+src/services/mcpEventsService.ts
+  h_18676a549cd52a 1,6-12,18,20,51,92-94,96,149,181,187-188,239-275,279,481,495-593,595-635,639-640,646-652,688,699,718,800,803-804,807,809-813,829-847,849-853,855,864,874-876,901,909,925,928-934,949-950,954-955,957-963,967,970-977,980,984,999,1003,1043,1048,1095-1096,1131-1132,1136-1137,1149-1155,1164,1169-1178,1184,1192,1195
+src/services/mcpOAuthProvider.ts
+  h_18676a549cd52a 43,64-65,84-89,465,469-472,475,478,577,587,607-611,614-615,619,676,686-697,708,716-724,735,755-766,912-917,919-921,1025,1188-1190
+src/services/mcpPrompts.ts
+  h_18676a549cd52a 33-34,61-62,65-72,78,108,226-235,237-240,298,307,329-334,338
+src/services/mcpResourceEvents.ts
+  h_18676a549cd52a 1-100
+src/services/mcpResourceSubscriptions.ts
+  h_18676a549cd52a 1-785
+src/services/mcpResources.ts
+  h_18676a549cd52a 545-691
+src/services/mcpService.ts
+  h_18676a549cd52a 1-6,20,36,81,116-117,133-139,164-167,194,223,249-256,269,281-286,651-656,667-680,714,716,722,726-728,740,753,768,772,783-816,819-831,838-840,849,940,958-959,994-997,1021-1022,1061-1272,1274-1276,1342-1349,1556-1558,1581-1590,1816-1817,1819,1846-1851,1865-1871,1873-1874,1885,1898,1924-1934,2024-2038,2240,2244-2247,2382,2395,2397,2403,2409-2412,2469-2470,2545-2547,2562-2655,2686-2692,2695-2699,2704,2730-2765,2799,2847-2855,2884-2890,2900-2908,2939-2945,3026,3032-3035,3046,3048-3051,3068-3081,3156,3165-3175,3186-3196,3198,3223-3229,3234,3236-3247,3251-3253,3260-3265,3292-3308,3335-3339,3341,3354-3356,3358,3364-3369,3385-3386,3404-3405,3439,3441-3476,3494,3669-3673,3696-3699,3707,3783-3801,4219,4224-4225,4237-4240,4397,4402,4422-4423,4488,4657-4685,4687-4689,4691-4711,4713-4720,4727-4728,4742-4745,4758-4774,4789,4791-4796,4813-4818,4824-4828,4831-4832,4837-4839,4842-4848,4863,4876,4886-4887,4910-4917,5200-5210,5220-5223,5232-5273,5290,5319-5321,5323-5324,5360,5368-5369,5391,5428-5432,5524,6031-6033,6042-6043,6050,6082-6083,6248,6275,6343-6347,6421-6457,6459-6463,6505-6511,6517,6527,6545-6546,6557-6571,6574-6575,6651-6656,6707,6709-6716,6750-6751,6764-6776,6798,6887-6904,6906-6910,7072-7089,7249-7258,7351,7391-7780,7788,7814-7817,7835-7845
+src/services/mcpSkillTools.ts
+  h_18676a549cd52a 1,14-15,29,46,57,67,125-129,133-143,204
+src/services/mcpTasks.ts
+  h_18676a549cd52a 1-165
+src/services/mcpTools.ts
+  h_18676a549cd52a 1-2,30-33,46,80-86,113-118,122,131,140-141,260-261,374-380,453,471-490,493,600,649,758-759,761,780-789,791-801,805-953,972-1012,1164-1178,1224,1300-1313,1315-1317,1324-1334,1336-1339,1355-1356,1439,1443,1449,1461,1470,1584,1606,1617,1651,1707-1715,1717-1719,1725-1742,1745-1748,1756-1757,1829,1833,1839,1851,1861,1969,1981,1989,2024,2111-2112
+src/services/oauthApprovalService.ts
+  h_18676a549cd52a 4,32
+src/services/oauthClientRegistration.ts
+  h_18676a549cd52a 108-110,113,115-117,120,124-293,296,724-725,753-757,873-877
+src/services/oauthServerService.ts
+  h_18676a549cd52a 18-22,25-30,37,89-90,98,115-119,225,235,275-281,290,296-300,321,333,339,356-370,379-385,394,400,409,415,419-420,422-427,604,606
+src/services/oauthService.ts
+  h_18676a549cd52a 147-151,243-244
+src/services/oauthSettingsStore.ts
+  h_18676a549cd52a 1-2,41-44,64,67-68,146,154,234
+src/services/openApiGeneratorService.ts
+  h_18676a549cd52a 6,245,250,272,346-356
+src/services/personalOAuthContinuationService.ts
+  h_18676a549cd52a 3,56,158-162,164-166
+src/services/personalOAuthFlowService.ts
+  h_18676a549cd52a 13,30,97-101
+src/services/personalOAuthService.ts
+  h_18676a549cd52a 20,86,152-175,177-189,229-241,285-286,288-293,365,373,454,507
+src/services/plugins/archive.ts
+  h_18676a549cd52a 1-20
+src/services/plugins/auth.ts
+  h_18676a549cd52a 1-15
+src/services/plugins/distributions/claudeHttp.ts
+  h_18676a549cd52a 1-44
+src/services/plugins/distributions/git.ts
+  h_18676a549cd52a 1-72
+src/services/plugins/formats/claude.ts
+  h_18676a549cd52a 1-22
+src/services/plugins/formats/codex.ts
+  h_18676a549cd52a 1-20
+src/services/plugins/formats/metadata.ts
+  h_18676a549cd52a 1-17
+src/services/plugins/gitTarget.ts
+  h_18676a549cd52a 1-133
+src/services/plugins/publishers/git.ts
+  h_18676a549cd52a 1-161
+src/services/plugins/snapshot.ts
+  h_18676a549cd52a 1-74
+src/services/principalRuntimeService.ts
+  h_18676a549cd52a 326,344
+src/services/proxy.ts
+  h_18676a549cd52a 200-220
+src/services/replicaLock.ts
+  h_18676a549cd52a 192-193,209,241,243-245,247
+src/services/requestContextService.ts
+  h_18676a549cd52a 8,20-36,136-143,346-353
+src/services/routeReferences.ts
+  h_18676a549cd52a 1-46
+src/services/routeServerService.ts
+  h_18676a549cd52a 1-468
+src/services/serverConfigEnvironment.ts
+  h_18676a549cd52a 8,62-84
+src/services/serverConfigPresenter.ts
+  h_18676a549cd52a 38-45,59-60,153-183
+src/services/sharedOAuthFlowService.ts
+  h_18676a549cd52a 1,17,65-66,129,261-267,276-283,316-425,447-452,454,460-478,483-486,488,511-519,531
+src/services/smartRoutingService.ts
+  h_18676a549cd52a 27,40,71,78,543-544,757-761,1225-1228,1232
+src/services/sseService.ts
+  h_18676a549cd52a 1,3,14-15,21,25,29,43,124-480,506-528,547-549,732-733,753,761,860-867,1373-1374,1441-1529,1562-1563,1565-1570,1781-1789,1990-1995,2025-2054,2189-2197
+src/services/statelessElicitationService.ts
+  h_18676a549cd52a 1-221
+src/services/templateService.ts
+  h_18676a549cd52a 26-27,132,149,331-338,388-389,399,489,496-497,501,514,519-527,575,634-641,644-651,692,731-743,754-759,806
+src/services/toolResultCompressionService.ts
+  h_18676a549cd52a 455-457,468-473,483-484,487-490,495,581-591
+src/services/upstreamCapabilities.ts
+  h_18676a549cd52a 1-134
+src/services/userGroupService.ts
+  h_18676a549cd52a 537-541,543,546,565,567,571,573,575-580
+src/services/vectorSearchService.ts
+  h_18676a549cd52a 16-19,2235-2236,2255-2258,2340-2351
+src/types/gitMarketplace.ts
+  h_18676a549cd52a 1-7
+src/types/index.ts
+  h_18676a549cd52a 46,88,115-126,146-147,158,354,365,370,424-425,503-505,510-511,513-515,523-524,738,761,794-797,812,856,897-927,971-997,1008,1010-1011,1032-1035,1072-1077,1292,1323
+src/types/mcpEvents.ts
+  h_18676a549cd52a 3,5
+src/utils/__tests__/abortIsolatingFetch.test.ts
+  h_18676a549cd52a 43-63
+src/utils/__tests__/ssrf.test.ts
+  h_18676a549cd52a 332-386
+src/utils/abortIsolatingFetch.ts
+  h_18676a549cd52a 26-30
+src/utils/basePath.ts
+  h_18676a549cd52a 1-8,16-28
+src/utils/bearerAuth.ts
+  h_18676a549cd52a 30-31,55-56,96,101
+src/utils/brandingImage.ts
+  h_18676a549cd52a 2,57-69,71-151,153-174,176-184,189-224,238-240,249-253,257-258,261-279,281-282,295,333
+src/utils/cacheUtils.test.ts
+  h_18676a549cd52a 14-15,248-281,441-509
+src/utils/cacheUtils.ts
+  h_18676a549cd52a 61-74,82-89,93-96,103-107,112,116-120,145-158,160-162,171-172,178-180,182-185,188,390-393,594,629-640
+src/utils/connectionRelevantConfig.ts
+  h_18676a549cd52a 50
+src/utils/corsOrigin.test.ts
+  h_18676a549cd52a 52-82
+src/utils/corsOrigin.ts
+  h_18676a549cd52a 16-17,19-21,23-34,46-48,50-54
+src/utils/credentialTemplate.ts
+  h_18676a549cd52a 14-22,25-29,36-52,86,104-107,116,139-140,222
+src/utils/dbRetry.test.ts
+  h_18676a549cd52a 2,9-231
+src/utils/dbRetry.ts
+  h_18676a549cd52a 137-170,188,194,230-234
+src/utils/faithfulNumber.ts
+  h_18676a549cd52a 42-67
+src/utils/fileStagingConfig.ts
+  h_18676a549cd52a 232-233
+src/utils/frontendShell.ts
+  h_18676a549cd52a 4,107
+src/utils/installBaseUrl.ts
+  h_18676a549cd52a 3,76-92
+src/utils/marketplaceBase.ts
+  h_18676a549cd52a 1-72
+src/utils/mcpProtocol.ts
+  h_18676a549cd52a 25,35-42
+src/utils/migration.ts
+  h_18676a549cd52a 8-9,18,196-202,314,317,342,359-362,368,466,485-488,490-492,494,496,498-499,510-511,513,516
+src/utils/oauthBearer.ts
+  h_18676a549cd52a 6,48
+src/utils/oauthConsentResource.ts
+  h_18676a549cd52a 1-3,44-47,49-52,66-72,75,82,94,105,122-126
+src/utils/oauthCredentialHash.test.ts
+  h_18676a549cd52a 1-68
+src/utils/oauthCredentialHash.ts
+  h_18676a549cd52a 1-125
+src/utils/oauthError.ts
+  h_18676a549cd52a 1-21
+src/utils/oauthRedirectUri.ts
+  h_18676a549cd52a 5-13,18-21,38,48-57,66-71
+src/utils/openApiRequestBody.test.ts
+  h_18676a549cd52a 43-66,101-112,157-244,255-260,266
+src/utils/openApiRequestBody.ts
+  h_18676a549cd52a 25-28,38-47,66-76,80-85,110,155-157,161-167,172-173,250-296,305-306,315-317,319
+src/utils/openApiResponse.ts
+  h_18676a549cd52a 1-467
+src/utils/openApiSchema.ts
+  h_18676a549cd52a 7-9,21-32,50-52,59-76,82-83,85,90-104,108-174,180-181,183-190,192-198,205-208,212-224,233-243,245,249,251-263,268,271-300,302-361,364,369-371,377,385,389,397,399,401,405,410,414,418-423
+src/utils/parameterConversion.ts
+  h_18676a549cd52a 20-21,35-56,181-190
+src/utils/protectedResource.ts
+  h_18676a549cd52a 4-9,22-27,37-40,43,52-53,61-84,89,97
+src/utils/resourceUri.ts
+  h_18676a549cd52a 13
+src/utils/restToolSession.ts
+  h_18676a549cd52a 1-30
+src/utils/routeGroup.ts
+  h_18676a549cd52a 1-26
+src/utils/serverAvailability.ts
+  h_18676a549cd52a 12-23
+src/utils/serverConfigPersistence.ts
+  h_18676a549cd52a 20-26,401-409,496-498,611-640,646-649,767-785,844,965-966,970,986-1027,1042-1044,1046,1061
+src/utils/serverConfigValidation.ts
+  h_18676a549cd52a 12,30-35
+src/utils/serverLogContext.ts
+  h_18676a549cd52a 3-7,9-12,20,22-31,37-49,51-77
+src/utils/serverNameValidation.ts
+  h_18676a549cd52a 53-58,79
+src/utils/serverSecretEncryption.ts
+  h_18676a549cd52a 1,9,163-209
+src/utils/settingsSync.ts
+  h_18676a549cd52a 1,8,14,20-25,27,32-34,42,71-73,134-141,153,177-188,219-246,282-316,332-334,336,347-348,352-366,375-380,396,399,421,423,430,465-470,488,528,598-601,603-620,623,625-626,629-634,639-642,645-646
+src/utils/smartRouting.ts
+  h_18676a549cd52a 476,521
+src/utils/ssrf.ts
+  h_18676a549cd52a 110-111,284-296,314,318,332-338,344-347,350
+src/utils/tokenTruncation.ts
+  h_18676a549cd52a 129-130
+tests/cli/commands/call.test.ts
+  h_18676a549cd52a 31-41,43-87
+tests/cli/commands/discover.test.ts
+  h_18676a549cd52a 2,5,10,14-15,50-80,86-102
+tests/cli/commands/encrypt-secrets.test.ts
+  h_18676a549cd52a 1-146
+tests/cli/commands/install.test.ts
+  h_18676a549cd52a 5,11,18,22-23,206-463,471-490
+tests/cli/commands/servers.test.ts
+  h_18676a549cd52a 53-78,212-247,267-274
+tests/cli/main.test.ts
+  h_18676a549cd52a 25,36-40,54,113-181
+tests/cli/parse-args.test.ts
+  h_18676a549cd52a 121-155,177-194
+tests/cli/profile.test.ts
+  h_18676a549cd52a 10,120-161
+tests/controllers/activityController.test.ts
+  h_18676a549cd52a 218-284
+tests/controllers/brandingController.test.ts
+  h_18676a549cd52a 15,19,24,41-42,62,144-169
+tests/controllers/discoveryController.test.ts
+  h_18676a549cd52a 176,178,269-309
+tests/controllers/groupController.name.test.ts
+  h_18676a549cd52a 16,24,26,165-221
+tests/controllers/marketController.test.ts
+  h_18676a549cd52a 34,41
+tests/controllers/oauthCallbackController.test.ts
+  h_18676a549cd52a 41,138-164
+tests/controllers/oauthClientController.test.ts
+  h_18676a549cd52a 19,164-190
+tests/controllers/oauthServerController.basePath.test.ts
+  h_18676a549cd52a 98-110
+tests/controllers/oauthServerController.metadata.test.ts
+  h_18676a549cd52a 25,253-311
+tests/controllers/oauthServerController.shell.test.ts
+  h_18676a549cd52a 19,21,72,130-148
+tests/controllers/openApiController.arrayParameters.test.ts
+  h_18676a549cd52a 55
+tests/controllers/openApiController.routeNames.test.ts
+  h_18676a549cd52a 18,55,69-86
+tests/controllers/promptController.serverName.test.ts
+  h_18676a549cd52a 1-46
+tests/controllers/registryController.test.ts
+  h_18676a549cd52a 25-36
+tests/controllers/serverController-connections.test.ts
+  h_18676a549cd52a 20-21,120,127
+tests/controllers/serverController-fileStaging.test.ts
+  h_18676a549cd52a 27,30,593
+tests/controllers/serverController-hiddenParams.test.ts
+  h_18676a549cd52a 71,78
+tests/controllers/serverController.serverName.test.ts
+  h_18676a549cd52a 1-240
+tests/controllers/serverController.test.ts
+  h_18676a549cd52a 32,71,76,81,111,136,180,574-613,740-741,812,818,820-821,830-833,860-863,1083-1098,1109-1137,1839-1865,3045-3063,3234-3261,4187-4190,4192-4195,4197
+tests/controllers/smartRoutingController.test.ts
+  h_18676a549cd52a 426-462
+tests/controllers/templateController-import.test.ts
+  h_18676a549cd52a 1-65
+tests/dao/builtinConfigDao.test.ts
+  h_18676a549cd52a 1-42
+tests/dao/oauthCredentialHashDao.test.ts
+  h_18676a549cd52a 1-406
+tests/dao/oauthTokenReplayDao.test.ts
+  h_18676a549cd52a 1-157
+tests/db/repositories/groupRepository.keyScopes.test.ts
+  h_18676a549cd52a 63
+tests/db/rolling-schema.test.ts
+  h_18676a549cd52a 1-215
+tests/docker/replicas/Dockerfile
+  h_18676a549cd52a 10,12
+tests/docker/replicas/refresh-worker.mjs
+  h_18676a549cd52a 1,11-27
+tests/docker/replicas/smoke.mjs
+  h_18676a549cd52a 231,238-240,275,279
+tests/fixtures/branding/images.ts
+  h_18676a549cd52a 1-50
+tests/frontend/codeModeSettingsMerge.test.ts
+  h_18676a549cd52a 6,22,26-31,44,59
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 7-20,22
+tests/frontend/dynamicForm.test.ts
+  h_18676a549cd52a 1-322
+tests/frontend/fakeIpExceptionsSettings.test.ts
+  h_18676a549cd52a 16-18,22-23,52
+tests/frontend/jsonImport.test.ts
+  h_18676a549cd52a 52-57,62-63,189-205,277-306
+tests/frontend/koreanLocale.test.ts
+  h_18676a549cd52a 1-38
+tests/frontend/marketInstallation.test.ts
+  h_18676a549cd52a 1-2,6-15
+tests/frontend/mcpClientSnippets.test.ts
+  h_18676a549cd52a 3-4,778-822
+tests/frontend/nonLoginAutofill.test.ts
+  h_18676a549cd52a 1-182
+tests/frontend/routeMembers.test.ts
+  h_18676a549cd52a 1-31
+tests/frontend/select.test.ts
+  h_18676a549cd52a 1-122
+tests/frontend/serverFormPayload.test.ts
+  h_18676a549cd52a 1-4,9-35,626-680,724,744
+tests/frontend/serverFormRoute.test.ts
+  h_18676a549cd52a 1-135
+tests/frontend/serverFormUi.test.ts
+  h_18676a549cd52a 6,9,352-385,390-391
+tests/frontend/serverPermissions.test.ts
+  h_18676a549cd52a 52,65
+tests/frontend/skillPublication.test.ts
+  h_18676a549cd52a 1-5,60-111
+tests/frontend/toolCardArguments.test.ts
+  h_18676a549cd52a 1-121
+tests/frontend/toolService.test.ts
+  h_18676a549cd52a 1-94
+tests/integration/admin-mcp-endpoint.test.ts
+  h_18676a549cd52a 20,22,118,120,205,281-286,306-331
+tests/integration/audit-db.test.ts
+  h_18676a549cd52a 6-8,67,85,117-121,131,140,151-152,200,284-326
+tests/integration/audit-route-matrix.test.ts
+  h_18676a549cd52a 229
+tests/integration/bearer-exclude-scope.test.ts
+  h_18676a549cd52a 3,53,60,140,425-461
+tests/integration/claude-marketplace.test.ts
+  h_18676a549cd52a 1-395
+tests/integration/elicitation-forwarding.test.ts
+  h_18676a549cd52a 134-142,398-420,536-622
+tests/integration/elicitation-per-call.test.ts
+  h_18676a549cd52a 1-852
+tests/integration/events-direct-delivery-prototype.test.ts
+  h_18676a549cd52a 17,38,490,704-814,965-1350
+tests/integration/git-marketplace.test.ts
+  h_18676a549cd52a 1-255
+tests/integration/group-rename-bearer-scope.test.ts
+  h_18676a549cd52a 7,120-121,166-170,172,270-280
+tests/integration/hosted-skills-delivery.test.ts
+  h_18676a549cd52a 427-428,430,441,464-468,472-479,483,489-619
+tests/integration/hosted-skills-ownership.test.ts
+  h_18676a549cd52a 44,229-237,353,612-623
+tests/integration/hosted-skills.test.ts
+  h_18676a549cd52a 471,990
+tests/integration/mcp-request-scope.test.ts
+  h_18676a549cd52a 58
+tests/integration/mcp-tasks.test.ts
+  h_18676a549cd52a 1-212
+tests/integration/mcpService-reconnect.test.ts
+  h_18676a549cd52a 17-18,144-150,159,852-1039
+tests/integration/oauth-callback-reconnect.test.ts
+  h_18676a549cd52a 165-235
+tests/integration/oauth-consent-memory.test.ts
+  h_18676a549cd52a 57-63
+tests/integration/oauth-disabled-static-header.test.ts
+  h_18676a549cd52a 1-130
+tests/integration/oauth-insecure-token-endpoint.test.ts
+  h_18676a549cd52a 73,90-119,122-125,156
+tests/integration/oauth-jwt-bearer.test.ts
+  h_18676a549cd52a 602-627
+tests/integration/oauth-replay-revocation.test.ts
+  h_18676a549cd52a 1-297
+tests/integration/oauth-server-base-path.test.ts
+  h_18676a549cd52a 1-371
+tests/integration/oauth-transport-lifetime.test.ts
+  h_18676a549cd52a 1-68
+tests/integration/openapi-query-arrays.test.ts
+  h_18676a549cd52a 1-85
+tests/integration/openapi-query-objects.test.ts
+  h_18676a549cd52a 1-150
+tests/integration/personal-credentials.test.ts
+  h_18676a549cd52a 54,337,489-524,1808-1810,1812,2010-2011,2033,2036,2043,2074,2081,2086,2094,2097,2413-2415
+tests/integration/personal-key-group-scope.test.ts
+  h_18676a549cd52a 604,613-615
+tests/integration/personal-oauth-client-signin.test.ts
+  h_18676a549cd52a 29,79,97,259,341-351,436
+tests/integration/personal-oauth-request-transaction-db.test.ts
+  h_18676a549cd52a 250,394
+tests/integration/personal-oauth.test.ts
+  h_18676a549cd52a 2,22,56-57,152-283,421,455,502,511,522,535,576,613,622,649,663,826,860,944-960,1011-1012,1136,1193,1245-1247,1324
+tests/integration/protected-resource-metadata.test.ts
+  h_18676a549cd52a 79,110,116-120
+tests/integration/replica-config.test.ts
+  h_18676a549cd52a 27,253-284,289-308
+tests/integration/resource-subscriptions.test.ts
+  h_18676a549cd52a 1-1051
+tests/integration/server-config-persistence.test.ts
+  h_18676a549cd52a 7,63,67,83,101-123
+tests/integration/settings-sync.test.ts
+  h_18676a549cd52a 1,3,5,23,35-47,68,72,142,158-161,175-184,200-206,209,236-237,260-261,267,281-286,324-326,629-632,1050-1417
+tests/integration/shared-oauth-fresh-authorize.test.ts
+  h_18676a549cd52a 2,22-25,66-74,161,171-288
+tests/integration/sse-service-real-client.test.ts
+  h_18676a549cd52a 58,139-191
+tests/integration/tool-policy-db.test.ts
+  h_18676a549cd52a 60-110
+tests/integration/upstream-negotiation-fallback.test.ts
+  h_18676a549cd52a 203-244
+tests/integration/user-group-sync-db.test.ts
+  h_18676a549cd52a 1-113
+tests/middlewares/replicaConfig.test.ts
+  h_18676a549cd52a 1-45
+tests/routes/index.test.ts
+  h_18676a549cd52a 35
+tests/services/adminMcp/readTools.test.ts
+  h_18676a549cd52a 1-98
+tests/services/codeModeIntegration.test.ts
+  h_18676a549cd52a 140-146,430-579,620-694,839-1097,1353-1356,1391,1453-1750
+tests/services/codeModeSandbox.test.ts
+  h_18676a549cd52a 7,9,14,17-18,32-38,40,42-47,57,102,166-268,271,292,319-324,354-392,418,492-651,659,695-727,729-762,783-788,852-855,866-888
+tests/services/credentialBindingService.test.ts
+  h_18676a549cd52a 826-837
+tests/services/credentialServerIndexService.test.ts
+  h_18676a549cd52a 1-154
+tests/services/elicitationService.test.ts
+  h_18676a549cd52a 3,5,45-52,72-211
+tests/services/embeddingSyncScheduler.test.ts
+  h_18676a549cd52a 7-8,587-618
+tests/services/gitPublisher.test.ts
+  h_18676a549cd52a 1-141
+tests/services/groupService-authorization.test.ts
+  h_18676a549cd52a 67-68,78-96
+tests/services/groupService-connections.test.ts
+  h_18676a549cd52a 7-8,144-150
+tests/services/keepAliveService.test.ts
+  h_18676a549cd52a 136-155,319-338,456-481
+tests/services/logService.test.ts
+  h_18676a549cd52a 147-155
+tests/services/mcpOAuthProvider.test.ts
+  h_18676a549cd52a 230-252,429
+tests/services/mcpResourceSubscriptions.test.ts
+  h_18676a549cd52a 1-1198
+tests/services/mcpService-apps.test.ts
+  h_18676a549cd52a 8-9,178
+tests/services/mcpService-authorization-classify.test.ts
+  h_18676a549cd52a 1-434
+tests/services/mcpService-capability-display.test.ts
+  h_18676a549cd52a 1-293
+tests/services/mcpService-group-alias.test.ts
+  h_18676a549cd52a 122
+tests/services/mcpService-hidden-params.test.ts
+  h_18676a549cd52a 43,51
+tests/services/mcpService-modern-refresh.test.ts
+  h_18676a549cd52a 13,58,109,159,471-540
+tests/services/mcpService-onDemand.test.ts
+  h_18676a549cd52a 20-21,29,121-125,175,407-451,497-502,654-659,680,719-749,854-940,944-946,965-967,992,994,1378-1383,1397-1402
+tests/services/mcpService-openapi-binary.test.ts
+  h_18676a549cd52a 1-371
+tests/services/mcpService-passthrough-headers.test.ts
+  h_18676a549cd52a 8,380-610
+tests/services/mcpService-per-session-client.test.ts
+  h_18676a549cd52a 1,18-19,518-546,603-604
+tests/services/mcpService-prompts.test.ts
+  h_18676a549cd52a 102,223-333,484
+tests/services/mcpService-reinit-race.test.ts
+  h_18676a549cd52a 12-13
+tests/services/mcpService-request-options.test.ts
+  h_18676a549cd52a 5-6
+tests/services/mcpService-resource-templates.test.ts
+  h_18676a549cd52a 2-3,129
+tests/services/mcpService-route.test.ts
+  h_18676a549cd52a 1-579
+tests/services/mcpService-server-metadata.test.ts
+  h_18676a549cd52a 2-3,126,393-421,678-680,686-712
+tests/services/mcpService-serverLogContext.test.ts
+  h_18676a549cd52a 9,16-17,22,118,122,125,130,132-136,328-508
+tests/services/mcpService-smart-routing-group.test.ts
+  h_18676a549cd52a 110
+tests/services/mcpService-smart-routing-pinned-tools.test.ts
+  h_18676a549cd52a 93-94,192
+tests/services/mcpService-start-imported.test.ts
+  h_18676a549cd52a 1-249
+tests/services/mcpService-startup-concurrency.test.ts
+  h_18676a549cd52a 12-13
+tests/services/mcpService-stdio-cleanup.test.ts
+  h_18676a549cd52a 37-38,141
+tests/services/mcpService-stdio-permission.test.ts
+  h_18676a549cd52a 167-171
+tests/services/mcpService-targeted-reload.test.ts
+  h_18676a549cd52a 15-16
+tests/services/mcpService-toggle.test.ts
+  h_18676a549cd52a 12-13,93
+tests/services/mcpService-transport-error.test.ts
+  h_18676a549cd52a 12-13
+tests/services/mcpTasks.test.ts
+  h_18676a549cd52a 1-122
+tests/services/mcpTools-route.test.ts
+  h_18676a549cd52a 1-416
+tests/services/oauth-token-grant-recovery.test.ts
+  h_18676a549cd52a 1-244
+tests/services/oauthClientRegistration.test.ts
+  h_18676a549cd52a 41,43,52-69,557-645
+tests/services/openApiGeneratorService.test.ts
+  h_18676a549cd52a 394-402,416-419,429-431,448
+tests/services/pluginAdapters.test.ts
+  h_18676a549cd52a 1-66
+tests/services/replicaLock.test.ts
+  h_18676a549cd52a 57-96
+tests/services/requestContextService.test.ts
+  h_18676a549cd52a 17-26
+tests/services/routeServerService.test.ts
+  h_18676a549cd52a 1-321
+tests/services/serverConfigEnvironment.test.ts
+  h_18676a549cd52a 4-5,24-44
+tests/services/sharedOAuthFlowService.test.ts
+  h_18676a549cd52a 17-28,30,34-39,41,140-141,145,149,157-158,160-161,207-366,377-451
+tests/services/smartRoutingService-alias.test.ts
+  h_18676a549cd52a 136-148
+tests/services/smartRoutingService-metatools.test.ts
+  h_18676a549cd52a 222-284
+tests/services/smartRoutingService-search-results.test.ts
+  h_18676a549cd52a 189-228
+tests/services/templateService.test.ts
+  h_18676a549cd52a 18-20,62-231,888-938,1041-1138
+tests/services/toolResultCompressionService.test.ts
+  h_18676a549cd52a 3,195-215,238-264,546-619
+tests/services/upstreamCapabilities.test.ts
+  h_18676a549cd52a 1-238
+tests/services/vectorSearchService.test.ts
+  h_18676a549cd52a 39-43,1039-1041,1121-1133,1136,1139,1274,1277
+tests/utils/bearerAuth.test.ts
+  h_18676a549cd52a 5,35-43,87-91,107,145-150,196
+tests/utils/brandingImage.test.ts
+  h_18676a549cd52a 9-11,47,57,63-65,75,78,84,86-97,103,105,110-212
+tests/utils/credentialArguments.test.ts
+  h_18676a549cd52a 1-11
+tests/utils/credentialTemplate.test.ts
+  h_18676a549cd52a 1-98
+tests/utils/mcpProtocol.test.ts
+  h_18676a549cd52a 13-26
+tests/utils/oauthConsentResource.test.ts
+  h_18676a549cd52a 3-18,81-96,116-172
+tests/utils/oauthRedirectUri.test.ts
+  h_18676a549cd52a 3,6,61-89,95-138
+tests/utils/openApiResponse.test.ts
+  h_18676a549cd52a 1-16
+tests/utils/openApiSchema.test.ts
+  h_18676a549cd52a 2,73-96,152-171,201-312,323-398
+tests/utils/parameterConversion.test.ts
+  h_18676a549cd52a 107-151,449-453
+tests/utils/protectedResource.test.ts
+  h_18676a549cd52a 2-7,44-51,72-137
+tests/utils/resourceUri.test.ts
+  h_18676a549cd52a 6-7,20
+tests/utils/restToolSession.test.ts
+  h_18676a549cd52a 1-15
+tests/utils/serverAvailability.test.ts
+  h_18676a549cd52a 1,24-62
+tests/utils/serverConfigPersistence-route.test.ts
+  h_18676a549cd52a 1-79
+tests/utils/serverConfigPersistence.test.ts
+  h_18676a549cd52a 96-111,571,580-581,1018-1044
+tests/utils/serverLogContext.test.ts
+  h_18676a549cd52a 2,4,6-7,9,39-81
+tests/utils/serverNameValidation.test.ts
+  h_18676a549cd52a 61-65,111-118
+tests/utils/serverSecretEncryption.test.ts
+  h_18676a549cd52a 135,144-145,152
+tests/utils/smartRouting.test.ts
+  h_18676a549cd52a 48-49,359,362-363,368,550-585
+tests/utils/tokenTruncation.test.ts
+  h_18676a549cd52a 154-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7dd8708b96412b8854f2328365ad254e621a5861",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

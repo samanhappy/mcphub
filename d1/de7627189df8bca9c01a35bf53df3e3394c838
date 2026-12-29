@@ -1,0 +1,27 @@
+docs/zh/api-reference/mcp-http.mdx
+  s_57a6eec3f96342::t_ac62b5de5a16e9 97-98
+src/services/mcpTasks.ts
+  s_57a6eec3f96342::t_ac62b5de5a16e9 7,111-112
+tests/services/mcpTasks.test.ts
+  s_57a6eec3f96342::t_f9857ae321d9e2 71-122
+docs/api-reference/mcp-http.mdx
+  s_57a6eec3f96342::t_ac62b5de5a16e9 110-111
+docs/vi/api-reference/mcp-http.mdx
+  s_57a6eec3f96342::t_ac62b5de5a16e9 80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d1de7627189df8bca9c01a35bf53df3e3394c838",
+  "prompts": {},
+  "sessions": {
+    "s_57a6eec3f96342": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b286-3dba-7972-a686-9d50f9ee9a1a",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
