@@ -464,6 +464,170 @@ describe('Parameter Conversion Utilities', () => {
         mixed: '5',
       });
     });
+
+    it('should convert "null" strings to null for nullable non-string schemas', () => {
+      const schema = {
+        properties: {
+          limit: { type: ['integer', 'null'] },
+          optInt: { anyOf: [{ type: 'integer' }, { type: 'null' }] },
+          ratio: { type: 'number', nullable: true },
+          flag: { oneOf: [{ type: 'null' }, { type: 'boolean' }] },
+          tags: { type: ['array', 'null'] },
+          ids: { anyOf: [{ type: 'array', items: { type: 'integer' } }, { type: 'null' }] },
+          config: { type: 'object', nullable: true },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            limit: 'null',
+            optInt: 'null',
+            ratio: ' null ',
+            flag: 'null',
+            tags: 'null',
+            ids: 'null',
+            config: ' null ',
+          },
+          schema,
+        ),
+      ).toEqual({
+        limit: null,
+        optInt: null,
+        ratio: null,
+        flag: null,
+        tags: null,
+        ids: null,
+        config: null,
+      });
+    });
+
+    it('should leave "null" strings unchanged for non-nullable and nullable string schemas', () => {
+      const schema = {
+        properties: {
+          count: { type: 'integer' },
+          price: { type: 'number' },
+          enabled: { type: 'boolean' },
+          tags: { type: 'array' },
+          nullableStr: { type: ['string', 'null'] },
+          anyOfStr: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          flagStr: { type: 'string', nullable: true },
+          mixed: { type: ['integer', 'string', 'null'] },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            count: 'null',
+            price: 'null',
+            enabled: 'null',
+            tags: 'null',
+            nullableStr: 'null',
+            anyOfStr: 'null',
+            flagStr: 'null',
+            mixed: 'null',
+          },
+          schema,
+        ),
+      ).toEqual({
+        count: 'null',
+        price: 'null',
+        enabled: 'null',
+        tags: ['null'],
+        nullableStr: 'null',
+        anyOfStr: 'null',
+        flagStr: 'null',
+        mixed: 'null',
+      });
+    });
+
+    it('should preserve item nullability when converting array elements', () => {
+      const schema = {
+        properties: {
+          ids: { type: 'array', items: { type: ['integer', 'null'] } },
+          scores: { type: 'array', items: { anyOf: [{ type: 'number' }, { type: 'null' }] } },
+          flags: { type: 'array', items: { type: 'boolean', nullable: true } },
+          strictIds: { type: 'array', items: { type: 'integer' } },
+          nullableLabels: { type: 'array', items: { type: ['string', 'null'] } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            ids: '1, null, 2',
+            scores: ['1.5', 'null', '3'],
+            flags: 'true, null, false',
+            strictIds: '1, null, 2',
+            nullableLabels: 'a, null, b',
+          },
+          schema,
+        ),
+      ).toEqual({
+        ids: [1, null, 2],
+        scores: [1.5, null, 3],
+        flags: [true, null, false],
+        strictIds: [1, 'null', 2],
+        nullableLabels: ['a', 'null', 'b'],
+      });
+    });
+
+    it('should convert array items when items schema type is object', () => {
+      const schema = {
+        properties: {
+          filters: { type: 'array', items: { type: 'object' } },
+          nullableFilters: { type: 'array', items: { type: ['object', 'null'] } },
+          anyOfFilters: { type: 'array', items: { anyOf: [{ type: 'object' }, { type: 'null' }] } },
+          strictFilters: { type: 'array', items: { type: 'object' } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            filters: ['{"a":1}', '{"b":2}'],
+            nullableFilters: ['{"a":1}', 'null'],
+            anyOfFilters: ['{"a":1}', 'null'],
+            strictFilters: ['{"a":1}', 'null', '{bad}'],
+          },
+          schema,
+        ),
+      ).toEqual({
+        filters: [{ a: 1 }, { b: 2 }],
+        nullableFilters: [{ a: 1 }, null],
+        anyOfFilters: [{ a: 1 }, null],
+        strictFilters: [{ a: 1 }, 'null', '{bad}'],
+      });
+    });
+
+    it('should parse a single JSON object string without splitting on inner commas when items type is object', () => {
+      const schema = {
+        properties: {
+          filters: { type: 'array', items: { type: 'object' } },
+          nullableFilters: { type: 'array', items: { type: ['object', 'null'] } },
+          multipleFilters: { type: 'array', items: { type: 'object' } },
+          invalidFilter: { type: 'array', items: { type: 'object' } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            filters: '{"a":1,"b":2}',
+            nullableFilters: '{"a":1,"b":2}',
+            multipleFilters: '[{"a":1,"b":2},{"c":3}]',
+            invalidFilter: '{invalid, json}',
+          },
+          schema,
+        ),
+      ).toEqual({
+        filters: [{ a: 1, b: 2 }],
+        nullableFilters: [{ a: 1, b: 2 }],
+        multipleFilters: [{ a: 1, b: 2 }, { c: 3 }],
+        invalidFilter: ['{invalid, json}'],
+      });
+    });
   });
 
   describe('numbers a double would change', () => {

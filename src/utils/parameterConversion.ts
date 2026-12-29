@@ -70,6 +70,8 @@ function parseJsonArray(value: string): unknown[] | undefined {
   }
 }
 
+const NON_STRING_COERCIBLE_TYPES = ['integer', 'number', 'boolean', 'array', 'object'];
+
 /**
  * Convert parameters to their proper types based on the tool's input schema
  * This ensures that form-submitted string values are converted to the correct types
@@ -102,6 +104,16 @@ export function convertParametersToTypes(
     const propType = effectiveDef.type;
 
     try {
+      if (
+        typeof value === 'string' &&
+        value.trim() === 'null' &&
+        NON_STRING_COERCIBLE_TYPES.includes(propType) &&
+        schemaAllowsNull(propDef)
+      ) {
+        convertedParams[key] = null;
+        continue;
+      }
+
       switch (propType) {
         case 'integer':
         case 'number':
@@ -145,11 +157,18 @@ export function convertParametersToTypes(
         case 'array': {
           // Handle array conversion if needed: a JSON array string (as the object
           // case accepts JSON objects) or comma-separated values.
+          const rawItemsDef =
+            effectiveDef.items &&
+            typeof effectiveDef.items === 'object' &&
+            !Array.isArray(effectiveDef.items)
+              ? effectiveDef.items
+              : undefined;
+          const itemsDef = rawItemsDef ? resolveEffectiveSchema(rawItemsDef) : undefined;
           const jsonItems = typeof value === 'string' ? parseJsonArray(value) : undefined;
           let items =
             jsonItems !== undefined
               ? jsonItems
-              : typeof value === 'string' && value.includes(',')
+              : typeof value === 'string' && value.includes(',') && itemsDef?.type !== 'object'
                 ? value.split(',').map((item) => item.trim())
                 : value;
           if (
@@ -160,13 +179,13 @@ export function convertParametersToTypes(
             // A single query or form value arrives as a scalar; the schema wants an array
             items = [items];
           }
-          const itemsDef =
-            effectiveDef.items && typeof effectiveDef.items === 'object'
-              ? resolveEffectiveSchema(effectiveDef.items)
-              : undefined;
-          if (Array.isArray(items) && ['integer', 'number', 'boolean'].includes(itemsDef?.type)) {
+          if (
+            Array.isArray(items) &&
+            ['integer', 'number', 'boolean', 'object'].includes(itemsDef?.type)
+          ) {
             convertedParams[key] = items.map(
-              (item) => convertParametersToTypes({ item }, { properties: { item: itemsDef } }).item,
+              (item) =>
+                convertParametersToTypes({ item }, { properties: { item: rawItemsDef } }).item,
             );
           } else {
             convertedParams[key] = items;
@@ -181,10 +200,6 @@ export function convertParametersToTypes(
               const parsed = JSON.parse(value);
               if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
                 convertedParams[key] = parsed;
-              } else if (parsed === null && schemaAllowsNull(propDef)) {
-                // Nullable object schemas accept JSON null. Keep the string
-                // "null" only when the schema is a strict object.
-                convertedParams[key] = null;
               } else {
                 convertedParams[key] = value;
               }
