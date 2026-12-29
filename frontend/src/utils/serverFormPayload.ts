@@ -423,6 +423,7 @@ export const buildServerPayload = ({
     config.enableKeepAlive = keepAliveEnabled;
     config.keepAliveInterval = keepAliveEnabled ? formData.keepAlive?.interval || 60000 : undefined;
   } else {
+    config.protocolNegotiation = formData.protocolNegotiation;
     config.command = formData.command.trim();
     config.args = formData.args;
     config.env = env;

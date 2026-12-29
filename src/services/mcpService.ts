@@ -33,6 +33,7 @@ export {
   summarizeToolResultForLogging,
 } from '../utils/mcpRequestLogging.js';
 import { compatibleToolNames } from '../utils/compatibleToolNames.js';
+import { callWithTasks, registerTaskHandlers } from './mcpTasks.js';
 import { getToolPolicy } from './toolPolicyService.js';
 import { getContentPolicy, type ContentAction } from './mcpContentPolicy.js';
 import type { AuthorizationAction } from './authorization/types.js';
@@ -666,6 +667,7 @@ type McpServerDescriptor = {
   upstreamSkills?: UpstreamSkills;
   groupSkills?: GroupUpstreamSkills;
   resourcesSubscribe?: boolean;
+  routeServers: FilteredGroupServersResult;
 };
 
 const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
@@ -744,18 +746,20 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     // Built-in smart routing hints first, then the group's own text and the skills hint
     const smartRoutingInstructions =
       group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
-    const { filteredServerInfos } = await getFilteredServerInfosForGroup(getGroupLookupName(group));
+    const routeServers = await getFilteredServerInfosForGroup(getGroupLookupName(group));
     return {
+      routeServers,
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
-      resourcesSubscribe: hasResourceSubscriptionSupport(filteredServerInfos),
+      resourcesSubscribe: hasResourceSubscriptionSupport(routeServers.filteredServerInfos),
     };
   }
 
-  const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
+  const routeServers = await getFilteredServerInfosForGroup(group);
+  const { filteredServerInfos } = routeServers;
   const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
   const groupSkills = await getGroupUpstreamSkills(group);
   if (filteredServerInfos.length === 1) {
@@ -769,6 +773,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       !(await findRouteGroup(group));
     return {
       groupSkills,
+      routeServers,
       upstreamSkills: proxy
         ? await withReplicaServerScope(async () => {
             const visible = getVisibleServerByName(group);
@@ -796,6 +801,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     name: config.mcpHubName,
     version: config.mcpHubVersion,
     group,
+    routeServers,
     instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
@@ -811,6 +817,40 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
 
   if (!sessionId) {
     const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    if (RequestContextService.getInstance().getRequestContext()?.stateless) {
+      const lookup = getGroupLookupName(group);
+      const { filteredServerInfos, serverConfigsByName } = descriptor.routeServers;
+      registerTaskHandlers(server, filteredServerInfos, async (info, name) =>
+        withReplicaServerScope(async () => {
+          if (getVisibleServerByName(info.name)?.client !== info.client) return false;
+          const tool = info.tools.find(
+            (t) => normalizeToolNameForServer(info.name, t.name) === name,
+          );
+          if (!tool) return false;
+          const live = await getServerDao().findById(info.name);
+          if (
+            !live ||
+            live.enabled === false ||
+            live.id !== info.config?.id ||
+            live.owner !== info.config?.owner ||
+            !getDataService().filterData([live]).length
+          ) return false;
+          const enabled = await filterToolsByConfig(info.name, [tool], live);
+          const visible = await filterToolsByGroup(
+            lookup,
+            info.name,
+            enabled,
+            serverConfigsByName.get(info.name),
+          );
+          if (!visible.length) return false;
+          const policy = await getToolPolicy(group);
+          const decision = policy.authorizeAsync
+            ? await policy.authorizeAsync(info.name, name, false, 'tool.invoke')
+            : policy.authorize(info.name, name);
+          return decision.decision !== 'deny';
+        }),
+      );
+    }
     const authorization =
       RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
     if (group && authorization) {
@@ -1892,6 +1932,7 @@ type StdioGrantConnection = {
   release?: () => void;
 };
 
+const stdioLaunchChecks = new WeakMap<Transport, () => void | Promise<void>>();
 const stdioGrantForTransport = new WeakMap<Transport, StdioGrantConnection>();
 // A process can be running before a regular, personal, or session runtime is published.
 const stdioConnections = new Map<string, Map<StdioGrantConnection, () => void>>();
@@ -1917,7 +1958,17 @@ export const connectClientWithDiagnostics = async (
     };
   }
   try {
-    await client.connect(transport, options);
+    // The SDK spawns a disposable STDIO probe before calling the session transport's start().
+    // Check the owner before both launches. The SDK handles STDIO fallback on the session
+    // transport, keeping it under the same grant even when the probe process exits.
+    const checkLaunch = stdioLaunchChecks.get(transport);
+    if (checkLaunch) await checkLaunch();
+    await client.connect(
+      transport,
+      transport instanceof StdioClientTransport && options?.legacyFallbackTransport
+        ? { ...options, legacyFallbackTransport: undefined }
+        : options,
+    );
     if (grant?.revoked) throw new Error(STDIO_PERMISSION_REVOKED);
   } catch (error) {
     if (grant?.started) closeIsolatedClient(grant.name, client, transport);
@@ -3009,12 +3060,16 @@ export const createTransportFromConfig = async (
           grant.release?.();
           await close.call(stdio);
         };
-        stdio.start = async () => {
+        const checkLaunch = async () => {
           const owner = await getUserDao().findByUsername(grant.owner);
           if (canStartStdio && !canStartStdio()) throw new QueuedConnectCancelledError();
           if (grant.revoked || !hasStdioOwnerPermission(owner)) {
             throw new Error(STDIO_PERMISSION_REVOKED);
           }
+        };
+        stdioLaunchChecks.set(stdio, checkLaunch);
+        stdio.start = async () => {
+          await checkLaunch();
           const onclose = stdio.onclose;
           stdio.onclose = () => {
             grant.release?.();
@@ -3025,8 +3080,12 @@ export const createTransportFromConfig = async (
         };
       } else if (canStartStdio) {
         const start = stdio.start.bind(stdio);
-        stdio.start = async () => {
+        const checkLaunch = () => {
           if (!canStartStdio()) throw new QueuedConnectCancelledError();
+        };
+        stdioLaunchChecks.set(stdio, checkLaunch);
+        stdio.start = async () => {
+          checkLaunch();
           await start();
         };
       }
@@ -3198,11 +3257,13 @@ const callToolWithReconnectInner = async (
                     normalizeToolNameForServer(serverInfo.name, tool.name) === toolParams.name,
                 )
               : undefined;
-          const result = await currentClient.callTool(
-            toolParams,
-            toolDefinition
-              ? { ...callOptions, toolDefinition: toolDefinition as McpTool }
-              : callOptions,
+          const result = await callWithTasks(currentClient, serverInfo.name, toolParams.name, () =>
+            currentClient.callTool(
+              toolParams,
+              toolDefinition
+                ? { ...callOptions, toolDefinition: toolDefinition as McpTool }
+                : callOptions,
+            ),
           );
           checkAuthError(result);
           return result;
@@ -4762,8 +4823,14 @@ export const getServersInfo = async (
           ),
         );
 
+        const promptRuntimeNames = prompts.map((prompt) => prompt.name);
         const promptsWithEnabled = prompts.map((prompt) => {
-          const promptConfig = serverConfig?.prompts?.[prompt.name];
+          const promptConfig = findToolConfig(
+            serverConfig?.prompts,
+            name,
+            prompt.name,
+            promptRuntimeNames,
+          );
           return {
             ...prompt,
             description: resolveDescriptionOverride(prompt.description, promptConfig),
@@ -5187,7 +5254,10 @@ export const addServer = async (
 ): Promise<{ success: boolean; message?: string }> => {
   validateMaxBufferSize(config.options?.maxBufferSize);
   validateCredentialTemplate(config);
-  const server: ServerConfigWithName = { name, ...config };
+  if (await findRouteGroup(name)) {
+    return { success: false, message: 'Server name conflicts with a group route' };
+  }
+  const server: ServerConfigWithName = { ...config, name };
   const result = await getServerDao().create(server);
   if (result) {
     return { success: true, message: 'Server added successfully' };
@@ -5287,7 +5357,8 @@ export const addOrUpdateServer = async (
         return { success: false, message: 'Server no longer exists' };
       }
     } else {
-      await getServerDao().create({ name, ...config });
+      const result = await addServer(name, config);
+      if (!result.success) return result;
     }
 
     // Defer closing old connections and pruning serverInfos until DB commit
@@ -6006,6 +6077,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
   filterPromptsByGroup: (...args) => filterPromptsByGroup(...args),
   classifyUnavailableReason,
   beginOnDemandToolCall,
+  ensureServerReady,
 });
 
 const {

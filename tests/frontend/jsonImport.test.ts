@@ -49,12 +49,18 @@ describe('protocol negotiation JSON import', () => {
     expect(result.issues).toEqual([]);
     expect(result.servers[0].config.protocolNegotiation).toBe(mode);
   });
+  it('accepts automatic negotiation for command-based servers', () => {
+    const result = normalizeImportedServers({
+      mcpServers: { local: { command: 'node', protocolNegotiation: 'auto' } },
+    });
+    expect(result.servers[0].config.protocolNegotiation).toBe('auto');
+  });
   it('reports auto on a legacy-only transport', () => {
     const result = normalizeImportedServers({
       mcpServers: {
         local: {
-          type: 'stdio',
-          command: 'node',
+          type: 'sse',
+          url: 'https://example.com/sse',
           protocolNegotiation: 'auto',
         },
       },

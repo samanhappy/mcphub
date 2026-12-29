@@ -351,6 +351,7 @@ export interface SystemConfig {
   routing?: {
     events?: import('./mcpEvents.js').McpEventsSettings;
     enableGlobalRoute?: boolean; // Controls whether the /sse endpoint without group is enabled
+    groupServerNameConflict?: 'deny' | 'prefer-group';
     enableGroupNameRoute?: boolean; // Controls whether group routing by name is allowed
     enableBearerAuth?: boolean; // Controls whether MCP endpoints require bearer authentication
     bearerAuthKey?: string; // Legacy bearer auth key (used for one-time migration)
@@ -757,7 +758,7 @@ export interface ServerConfig {
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[]; // Local MCPHub usernames allowed when visibility is 'group'.
   proxySkills?: boolean;
-  protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
+  protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms for SSE servers)
   tools?: Record<
@@ -972,6 +973,7 @@ export interface OpenAPISecurityConfig {
 export interface UpstreamCapabilitySummary {
   skills?: boolean;
   events?: boolean;
+  tasks?: boolean;
   apps?: boolean;
 }
 

@@ -104,6 +104,7 @@ import {
   isStdioServerConfig,
   ServerConfigValidationError,
 } from '../utils/serverConfigValidation.js';
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
 import {
@@ -1507,6 +1508,11 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           success: false,
           message: `Server name '${targetName}' already exists`,
         });
+        return;
+      }
+
+      if (await findRouteGroup(targetName)) {
+        res.status(400).json({ success: false, message: 'Server name conflicts with a group route' });
         return;
       }
 
@@ -3164,9 +3170,19 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
     const hasFileStagingUpdate = fileStagingUpdate !== undefined;
 
+    const conflictPolicy = routing?.groupServerNameConflict;
+    if (
+      conflictPolicy !== undefined &&
+      conflictPolicy !== 'deny' &&
+      conflictPolicy !== 'prefer-group'
+    ) {
+      res.status(400).json({ success: false, message: 'Invalid routing.groupServerNameConflict' });
+      return;
+    }
     const hasRoutingUpdate =
       routing &&
       (typeof routing.enableGlobalRoute === 'boolean' ||
+        conflictPolicy !== undefined ||
         typeof routing.enableGroupNameRoute === 'boolean' ||
         typeof routing.enableBearerAuth === 'boolean' ||
         typeof routing.bearerAuthKey === 'string' ||
@@ -3488,6 +3504,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.routing.enableGlobalRoute = routing.enableGlobalRoute;
       }
 
+      if (conflictPolicy !== undefined) systemConfig.routing.groupServerNameConflict = conflictPolicy;
       if (typeof routing.enableGroupNameRoute === 'boolean') {
         systemConfig.routing.enableGroupNameRoute = routing.enableGroupNameRoute;
       }

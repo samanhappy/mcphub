@@ -115,6 +115,17 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
             />
 
             <SettingsToggleRow
+              id="prefer-group-route"
+              label={t('settings.preferGroupRoute')}
+              description={t('settings.preferGroupRouteDescription')}
+              checked={routingConfig.groupServerNameConflict === 'prefer-group'}
+              disabled={routingBusy || !routingConfig.enableGroupNameRoute}
+              onCheckedChange={(checked) =>
+                void updateRoutingConfig('groupServerNameConflict', checked ? 'prefer-group' : 'deny')
+              }
+            />
+
+            <SettingsToggleRow
               id="skip-auth"
               label={t('settings.skipAuth')}
               description={t('settings.skipAuthDescription')}
