@@ -77,6 +77,12 @@ export function selectRequestBodyContent(
   return null;
 }
 
+// Matches `type: string` as well as OpenAPI 3.1's nullable `type: [string, 'null']`.
+function hasOnlyType(schema: Record<string, unknown>, type: string): boolean {
+  const types = [schema.type].flat().filter((member) => member !== 'null');
+  return types.length === 1 && types[0] === type;
+}
+
 // Rewrites a multipart/form-data body schema for model consumption. Binary
 // fields (`type: string, format: binary`) become plain strings carrying
 // base64-encoded contents, because tool arguments arrive as JSON — a model
@@ -101,7 +107,7 @@ export function makeMultipartBodySchemaModelFriendly(schema: unknown): unknown {
     const clone: Record<string, unknown> = { ...source };
     cache.set(node, clone);
 
-    if (source.type === 'string' && source.format === 'binary') {
+    if (hasOnlyType(source, 'string') && source.format === 'binary') {
       delete clone.format;
       const ownDescription =
         typeof source.description === 'string' ? `${source.description.trim()} ` : '';
@@ -241,6 +247,53 @@ function appendMultipartField(
   parts.push({ name, value: String(value) });
 }
 
+// Finds the declarations of a form field, including those a body composed with
+// `allOf` takes from its parts. `ancestors` stops at circular schemas (#959).
+function findPropertySchemas(
+  schema: unknown,
+  name: string,
+  ancestors: readonly unknown[] = [],
+): unknown[] {
+  if (!schema || typeof schema !== 'object' || ancestors.includes(schema)) {
+    return [];
+  }
+  const { properties, allOf } = schema as OpenAPIV3.SchemaObject;
+  const own =
+    properties && Object.prototype.hasOwnProperty.call(properties, name) ? [properties[name]] : [];
+  const inherited = Array.isArray(allOf)
+    ? allOf.flatMap((part) => findPropertySchemas(part, name, [...ancestors, schema]))
+    : [];
+  return [...own, ...inherited];
+}
+
+// Whether the values of a form field are files, directly, as the items of an array
+// (each becomes a repeated part) or through a union such as FastAPI's
+// `anyOf: [<file>, {type: 'null'}]` for an optional upload. A union that also
+// accepts something other than a file stays text: a plain string is valid there.
+function isFileSchema(schema: unknown, ancestors: readonly unknown[] = []): boolean {
+  if (!schema || typeof schema !== 'object' || ancestors.includes(schema)) {
+    return false;
+  }
+  const source = schema as Record<string, unknown>;
+  const path = [...ancestors, schema];
+  if (hasOnlyType(source, 'string') && source.format === 'binary') {
+    return true;
+  }
+  if (hasOnlyType(source, 'array')) {
+    return isFileSchema(source.items, path);
+  }
+  if (Array.isArray(source.allOf) && source.allOf.some((part) => isFileSchema(part, path))) {
+    return true;
+  }
+  return [source.anyOf, source.oneOf].some((union) => {
+    if (!Array.isArray(union)) {
+      return false;
+    }
+    const members = union.filter((member) => member?.type !== 'null');
+    return members.length > 0 && members.every((member) => isFileSchema(member, path));
+  });
+}
+
 export function buildMultipartParts(
   bodyValue: unknown,
   schema?: OpenAPIV3.SchemaObject,
@@ -249,21 +302,8 @@ export function buildMultipartParts(
     throw new Error('multipart/form-data request body must be provided as an object of form fields');
   }
 
-  const properties = schema?.properties as Record<string, OpenAPIV3.SchemaObject> | undefined;
-  const isBinaryField = (name: string): boolean => {
-    const propertySchema =
-      properties && Object.prototype.hasOwnProperty.call(properties, name)
-        ? properties[name]
-        : undefined;
-    // Multipart arrays use the item schema to determine each repeated part's type.
-    const partSchema = propertySchema?.type === 'array' ? propertySchema.items : propertySchema;
-    return (
-      !!partSchema &&
-      'type' in partSchema &&
-      partSchema.type === 'string' &&
-      partSchema.format === 'binary'
-    );
-  };
+  const isBinaryField = (name: string): boolean =>
+    findPropertySchemas(schema, name).some((propertySchema) => isFileSchema(propertySchema));
 
   const parts: MultipartPart[] = [];
   for (const [name, value] of Object.entries(bodyValue as Record<string, unknown>)) {

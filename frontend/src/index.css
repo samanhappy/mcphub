@@ -656,7 +656,7 @@ input[role='switch']:disabled + .hub-switch {
     minmax(126px, 0.54fr)
     minmax(max-content, 0.45fr)
     minmax(100px, 0.5fr)
-    repeat(3, minmax(76px, 0.36fr))
+    repeat(var(--capability-count), minmax(76px, 0.36fr))
     minmax(112px, 0.5fr)
     44px
     28px;
@@ -690,10 +690,25 @@ input[role='switch']:disabled + .hub-switch {
   align-items: flex-start;
 }
 
+/* Two stacked badges (connection + authorization state) cannot fit a fixed
+   30px cell: let the cell grow while the authorization badge is shown. */
+.hub-server-card-status-cell.hub-server-card-status-with-auth {
+  height: auto;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .hub-status.hub-server-card-status {
   gap: 5px;
   font-size: 11.5px;
   min-height: 24px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* Badges stacked under the connection dot (e.g. the authorization state) must
+   not outgrow the card column: cap them and let the label ellipsize. */
+.hub-server-card-status .hub-status {
   max-width: 100%;
   min-width: 0;
 }
@@ -852,7 +867,7 @@ summary.hub-personal-oauth-trigger::-webkit-details-marker {
       minmax(122px, 0.52fr)
       minmax(max-content, 0.42fr)
       minmax(88px, 0.5fr)
-      repeat(3, minmax(66px, 0.34fr))
+      repeat(var(--capability-count), minmax(66px, 0.34fr))
       minmax(100px, 0.46fr)
       44px
       28px;
@@ -1578,7 +1593,7 @@ button.hub-btn.primary.is-loading::after {
       minmax(116px, 0.5fr)
       minmax(max-content, 0.4fr)
       minmax(80px, 0.45fr)
-      repeat(3, minmax(58px, 0.3fr))
+      repeat(var(--capability-count), minmax(58px, 0.3fr))
       minmax(92px, 0.42fr)
       40px
       24px;

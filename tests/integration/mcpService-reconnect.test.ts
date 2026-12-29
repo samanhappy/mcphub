@@ -850,6 +850,66 @@ describe('mcpService reconnect config integration', () => {
     expect(mockReconnectClient.connect).not.toHaveBeenCalled();
   });
 
+  describe.each(['sse', 'streamable-http'])('401 reported in a tool result over %s', (type) => {
+    const unauthorized = {
+      content: [{ type: 'text', text: JSON.stringify({ code: 401, message: 'Unauthorized' }) }],
+      isError: false,
+    };
+    const setup = () => {
+      const url = new URL('https://example.com/mcp');
+      const initialCallTool = jest.fn().mockResolvedValue(unauthorized);
+      const serverInfo = createServerInfo(
+        initialCallTool,
+        type === 'sse' ? new SSEClientTransport(url) : new StreamableHTTPClientTransport(url),
+      ) as any;
+      mcpService.setServerInfosForTest([serverInfo]);
+      return { initialCallTool, serverInfo };
+    };
+    const call = () =>
+      mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'call_tool',
+            arguments: { toolName: 'clock-server::get_current_time', arguments: {} },
+          },
+        },
+        { sessionId: 'session-1', server: 'clock-server' },
+      );
+
+    afterEach(() => {
+      mcpService.closeServer('clock-server');
+      mcpService.setServerInfosForTest([]);
+    });
+
+    it('reconnects for the next call without running the tool again', async () => {
+      const { initialCallTool, serverInfo } = setup();
+
+      const result = await call();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('401');
+      expect(initialCallTool).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.callTool).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+
+      expect((await call()).content[0].text).toBe('ok-after-reconnect');
+      expect(mockReconnectClient.callTool).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run the tool again when the reconnect fails', async () => {
+      const { initialCallTool, serverInfo } = setup();
+      mockReconnectClient.connect.mockRejectedValueOnce(new Error('offline'));
+
+      const result = await call();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('401');
+      expect(initialCallTool).toHaveBeenCalledTimes(1);
+      expect(serverInfo.status).toBe('disconnected');
+    });
+  });
+
   it('re-binds active resource subscriptions and updates supportsResourceSubscribe on shared tool reconnect', async () => {
     const initialSubscribe = jest.fn().mockResolvedValue({});
     const initialHandlers = new Map<string, (n: any) => void>();

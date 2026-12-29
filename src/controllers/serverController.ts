@@ -32,6 +32,8 @@ import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
 import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
+import { evaluateManagementPermission } from '../middlewares/managementPermission.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 import {
   ApiResponse,
   BatchToggleToolsRequest,
@@ -113,6 +115,7 @@ import {
   isStdioServerConfig,
   ServerConfigValidationError,
 } from '../utils/serverConfigValidation.js';
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
 import {
@@ -392,7 +395,16 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
     // Get current user for filtering
     const currentUser = UserContextService.getInstance().getCurrentUser();
     const isAdmin = !currentUser || currentUser.isAdmin;
-    const listOptions = { preferIdleCatalog: true };
+    const canListResources = await evaluateManagementPermission(req, 'resource.list');
+    const listServers = (page?: number, limit?: number) =>
+      canListResources
+        ? withDashboardContentContext(req, () =>
+            getServersInfo(page, limit, currentUser, undefined, {
+              preferIdleCatalog: true,
+              includeResourceTemplateCount: true,
+            }),
+          )
+        : getServersInfo(page, limit, currentUser, undefined, { preferIdleCatalog: true });
 
     // Get servers info with pagination if limit is specified
     let serversInfo: Omit<ServerInfo, 'client' | 'transport'>[];
@@ -407,8 +419,8 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
         : await serverDao.findVisibleToUserPaginated(currentUser!.username, page, limit);
 
       // Get runtime info for paginated servers
-      serversInfo = await getServersInfo(page, limit, currentUser, undefined, listOptions);
-      allServers = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers(page, limit);
+      allServers = await listServers();
 
       pagination = {
         page: paginatedResult.page,
@@ -420,7 +432,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       };
     } else {
       // No pagination, get all servers (will be filtered by mcpService)
-      serversInfo = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers();
     }
 
     // #1036 Phase 1: withhold OAuth session-recovery fields from principals
@@ -1519,6 +1531,11 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           success: false,
           message: `Server name '${targetName}' already exists`,
         });
+        return;
+      }
+
+      if (await findRouteGroup(targetName)) {
+        res.status(400).json({ success: false, message: 'Server name conflicts with a group route' });
         return;
       }
 
@@ -3176,9 +3193,19 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
     const hasFileStagingUpdate = fileStagingUpdate !== undefined;
 
+    const conflictPolicy = routing?.groupServerNameConflict;
+    if (
+      conflictPolicy !== undefined &&
+      conflictPolicy !== 'deny' &&
+      conflictPolicy !== 'prefer-group'
+    ) {
+      res.status(400).json({ success: false, message: 'Invalid routing.groupServerNameConflict' });
+      return;
+    }
     const hasRoutingUpdate =
       routing &&
       (typeof routing.enableGlobalRoute === 'boolean' ||
+        conflictPolicy !== undefined ||
         typeof routing.enableGroupNameRoute === 'boolean' ||
         typeof routing.enableBearerAuth === 'boolean' ||
         typeof routing.bearerAuthKey === 'string' ||
@@ -3542,6 +3569,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.routing.enableGlobalRoute = routing.enableGlobalRoute;
       }
 
+      if (conflictPolicy !== undefined) systemConfig.routing.groupServerNameConflict = conflictPolicy;
       if (typeof routing.enableGroupNameRoute === 'boolean') {
         systemConfig.routing.enableGroupNameRoute = routing.enableGroupNameRoute;
       }

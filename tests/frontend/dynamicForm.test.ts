@@ -45,16 +45,23 @@ function mountForm(schema: ToolInputSchema) {
   };
   render();
 
+  const trySubmit = () => {
+    const form = render().find((node) => node.type === 'form')!;
+    (form.props.onSubmit as (event: unknown) => void)({ preventDefault: jest.fn() });
+  };
+
   return {
+    texts: () => render().flatMap((node) => node.props.children),
+    textInputs: () => render().filter((node) => node.props.type === 'text'),
     numberInputs: () => render().filter((node) => node.props.type === 'number'),
     textarea: () => render().find((node) => node.type === 'textarea')!,
     click: (label: string) => {
       const button = render().find((node) => node.props.children === label)!;
       (button.props.onClick as () => void)();
     },
+    trySubmit,
     submit: () => {
-      const form = render().find((node) => node.type === 'form')!;
-      (form.props.onSubmit as (event: unknown) => void)({ preventDefault: jest.fn() });
+      trySubmit();
       expect(onSubmit).toHaveBeenCalledTimes(1);
       return onSubmit.mock.calls[0][0];
     },
@@ -211,5 +218,105 @@ describe('DynamicForm integer parsing', () => {
     type(form.numberInputs()[0], '1.5');
 
     expect(form.numberInputs()[0].props.value).toBe(1.5);
+  });
+});
+
+describe('DynamicForm parameter names with a dot', () => {
+  it('sends a list under the name that the tool declares', () => {
+    const form = mountForm({
+      type: 'object',
+      properties: { 'user.fields': { type: 'array', items: { type: 'string' } } },
+    });
+
+    form.click('tool.addItem');
+    type(form.textInputs()[0], 'created_at');
+
+    expect(form.textInputs()[0].props.value).toBe('created_at');
+    expect(form.submit()).toEqual({ 'user.fields': ['created_at'] });
+  });
+
+  it('submits a required parameter that was filled in', () => {
+    const form = mountForm({
+      type: 'object',
+      properties: { 'page.size': { type: 'integer' }, 'filter.name': { type: 'string' } },
+      required: ['filter.name'],
+    });
+
+    type(form.textInputs()[0], 'docs');
+    type(form.numberInputs()[0], '20');
+
+    expect(form.submit()).toEqual({ 'page.size': 20, 'filter.name': 'docs' });
+  });
+
+  it('shows the error of an empty required parameter until it is filled in', () => {
+    const form = mountForm({
+      type: 'object',
+      properties: { 'filter.name': { type: 'string' } },
+      required: ['filter.name'],
+    });
+    const error = 'filter.name is required';
+
+    form.trySubmit();
+    expect(form.texts()).toContain(error);
+
+    type(form.textInputs()[0], 'docs');
+    expect(form.texts()).not.toContain(error);
+  });
+
+  it('shows the error of a nested parameter on its own field', () => {
+    const text = { type: 'string' };
+    const form = mountForm({
+      type: 'object',
+      properties: {
+        user: { type: 'object', properties: { 'first.name': text }, required: ['first.name'] },
+        'user.first.name': text,
+      },
+    });
+    const errors = () => form.texts().filter((shown) => shown === 'first.name is required');
+
+    form.trySubmit();
+    expect(errors()).toHaveLength(1);
+
+    type(form.textInputs()[1], 'outer');
+    expect(errors()).toHaveLength(1);
+
+    type(form.textInputs()[0], 'inner');
+    expect(errors()).toHaveLength(0);
+    expect(form.submit()).toEqual({
+      user: { 'first.name': 'inner' },
+      'user.first.name': 'outer',
+    });
+  });
+
+  it('keeps names apart that differ only in a dot, a tilde or the nesting', () => {
+    const text = { type: 'string' };
+    const form = mountForm({
+      type: 'object',
+      properties: {
+        user: { type: 'object', properties: { name: text, 'first.name': text } },
+        'user.name': text,
+        'user~1name': text,
+        'user~name': text,
+      },
+    });
+
+    form.textInputs().forEach((_input, index) => type(form.textInputs()[index], `${index}`));
+
+    expect(form.submit()).toEqual({
+      user: { name: '0', 'first.name': '1' },
+      'user.name': '2',
+      'user~1name': '3',
+      'user~name': '4',
+    });
+  });
+
+  it('shows a value typed in JSON mode', () => {
+    const form = mountForm({ type: 'object', properties: { 'filter.name': { type: 'string' } } });
+
+    form.click('tool.jsonMode');
+    type(form.textarea(), '{"filter.name":"docs"}');
+    form.click('tool.formMode');
+
+    expect(form.textInputs()[0].props.value).toBe('docs');
   });
 });

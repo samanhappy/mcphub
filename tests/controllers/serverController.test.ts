@@ -29,6 +29,7 @@ const mockUserDao = {
 };
 
 const mockGroupDao = {
+  findByName: jest.fn(),
   findAll: jest.fn(),
   updateServerName: jest.fn(),
 };
@@ -1084,6 +1085,22 @@ describe('serverController - updateSystemConfig', () => {
       },
     });
     mockSystemConfigDao.update.mockResolvedValue(true);
+  });
+
+  it('validates and persists a standalone group/server conflict policy', async () => {
+    mockRequest.body = { routing: { groupServerNameConflict: 'prefer-server' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    for (const groupServerNameConflict of ['prefer-group', 'deny']) {
+      mockRequest.body = { routing: { groupServerNameConflict } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockSystemConfigDao.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          routing: expect.objectContaining({ groupServerNameConflict, enableGroupNameRoute: true }),
+        }),
+      );
+    }
   });
 
   it('merges adminMcp settings', async () => {
@@ -4964,6 +4981,7 @@ describe('serverController - getAllServers OAuth session scrub (#1036)', () => {
     const json = jest.fn();
     const req = {
       query: { page: '1', limit: '5' },
+      headers: {},
       user: { username: 'alice', isAdmin: false },
     } as unknown as Request;
     const res = { json } as unknown as Response;
@@ -5000,6 +5018,7 @@ describe('serverController - getAllServers OAuth session scrub (#1036)', () => {
     const json = jest.fn();
     const req = {
       query: { page: '1', limit: '5' },
+      headers: {},
       user: { username: 'admin', isAdmin: true },
     } as unknown as Request;
     const res = { json } as unknown as Response;

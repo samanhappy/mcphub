@@ -1,3 +1,4 @@
+import { taskWire } from './taskWire.js';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   recordUpstreamList,
@@ -279,6 +280,7 @@ export class LegacyMcpClient extends Client {
     const hadOwnOnClose = Object.prototype.hasOwnProperty.call(transport, 'onclose');
     const previousOnClose = transport.onclose;
 
+    const tasks = taskWire();
     const wrappedSend: TransportLike['send'] = (message, sendOptions) => {
       const listenId = getSubscriptionsListenId(message);
       if (listenId !== undefined) {
@@ -294,7 +296,7 @@ export class LegacyMcpClient extends Client {
         this.capturedRequestId = trackedId;
       }
       try {
-        const pending = previousSend.call(transport, message, sendOptions);
+        const pending = previousSend.call(transport, tasks.send(message), sendOptions);
         if (trackedId !== undefined) {
           pending.catch(() => {
             this.pendingCacheableIds.delete(trackedId);
@@ -336,6 +338,7 @@ export class LegacyMcpClient extends Client {
           .finish('error' in message ? new Error('Event stream rejected') : undefined);
         return;
       }
+      tasks.receive(message);
       previousOnMessage?.(this.applyModernCacheHintDefaults(message), extra);
     };
 

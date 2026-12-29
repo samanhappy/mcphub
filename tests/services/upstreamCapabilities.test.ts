@@ -27,6 +27,15 @@ describe('summarizeUpstreamCapabilities', () => {
     expect(summarizeUpstreamCapabilities({ tools: {}, resources: {} })).toBeUndefined();
   });
 
+  it('shows Tasks only for a valid extension, including a Tasks-only server', () => {
+    const summary = (value: unknown) =>
+      summarizeUpstreamCapabilities({ extensions: { 'io.modelcontextprotocol/tasks': value } });
+    expect(summary({})).toEqual({ tasks: true });
+    expect(summary(null)).toBeUndefined();
+    expect(summary([])).toBeUndefined();
+    expect(summarizeUpstreamCapabilities({ tasks: {} })).toBeUndefined();
+  });
+
   it('detects skills, events and apps declarations', () => {
     expect(
       summarizeUpstreamCapabilities({

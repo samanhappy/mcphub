@@ -279,6 +279,7 @@ describe('mcpService capability display projection', () => {
       extensions: {
         'io.modelcontextprotocol/skills': {},
         'io.modelcontextprotocol/events': {},
+        'io.modelcontextprotocol/tasks': {},
         'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] },
       },
     });
@@ -287,6 +288,6 @@ describe('mcpService capability display projection', () => {
     ]);
     await initUpstreamServers();
     const [server] = await getServersInfo();
-    expect(server.capabilitySummary).toEqual({ skills: true, events: true, apps: true });
+    expect(server.capabilitySummary).toEqual({ skills: true, events: true, tasks: true, apps: true });
   });
 });
