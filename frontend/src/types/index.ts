@@ -441,6 +441,7 @@ export interface Server {
   tools?: Tool[];
   prompts?: Prompt[];
   resources?: Resource[];
+  resourceTemplateCount?: number;
   capabilitySummary?: { skills?: boolean; events?: boolean; tasks?: boolean; apps?: boolean };
   upstreamSkills?: { uri: string; name: string; description?: string }[];
   upstreamEvents?: { name: string; description?: string; delivery: string[] }[];

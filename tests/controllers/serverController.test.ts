@@ -4763,6 +4763,7 @@ describe('serverController - getAllServers OAuth session scrub (#1036)', () => {
     const json = jest.fn();
     const req = {
       query: { page: '1', limit: '5' },
+      headers: {},
       user: { username: 'alice', isAdmin: false },
     } as unknown as Request;
     const res = { json } as unknown as Response;
@@ -4799,6 +4800,7 @@ describe('serverController - getAllServers OAuth session scrub (#1036)', () => {
     const json = jest.fn();
     const req = {
       query: { page: '1', limit: '5' },
+      headers: {},
       user: { username: 'admin', isAdmin: true },
     } as unknown as Request;
     const res = { json } as unknown as Response;
