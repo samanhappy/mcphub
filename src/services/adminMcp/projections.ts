@@ -208,6 +208,9 @@ export const projectSystemConfig = (config: Json | undefined) => {
     enableSessionRebuild: systemConfig.enableSessionRebuild === true,
     routing: compact({
       enableGlobalRoute: routing.enableGlobalRoute ?? true,
+      globalRouteInstructions: isSet(routing.globalRouteInstructions)
+        ? (routing.globalRouteInstructions as string).trim()
+        : undefined,
       enableGroupNameRoute: routing.enableGroupNameRoute ?? true,
       groupServerNameConflict:
         routing.groupServerNameConflict === 'prefer-group' ? 'prefer-group' : 'deny',

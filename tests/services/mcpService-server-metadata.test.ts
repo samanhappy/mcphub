@@ -86,6 +86,7 @@ jest.mock('../../src/services/proxy.js', () => ({
 
 const mockFindAll = jest.fn();
 const mockGetSmartRoutingConfig = jest.fn(async (): Promise<any> => ({ enabled: false }));
+const mockGetSystemConfig = jest.fn(async (): Promise<any> => ({}));
 
 jest.mock('../../src/utils/smartRouting.js', () => ({
   ...jest.requireActual('../../src/utils/smartRouting.js'),
@@ -106,7 +107,7 @@ jest.mock('../../src/dao/index.js', () => ({
     findById: jest.fn(async () => null),
   })),
   getSystemConfigDao: jest.fn(() => ({
-    get: jest.fn(async () => ({})),
+    get: mockGetSystemConfig,
   })),
   getBuiltinPromptDao: jest.fn(() => ({
     findEnabled: jest.fn(async () => []),
@@ -148,6 +149,7 @@ describe('mcpService initialize metadata', () => {
     mockFilterData.mockImplementation((data: any) => data);
     mockIsSmartRoutingGroup.mockImplementation(() => false);
     mockGetSmartRoutingConfig.mockResolvedValue({ enabled: false });
+    mockGetSystemConfig.mockResolvedValue({});
     cleanupAllServers();
   });
 
@@ -603,6 +605,98 @@ describe('mcpService initialize metadata', () => {
         { name: 'weather-server', type: 'stdio', command: 'node', args: ['w.js'], enabled: true },
       ]);
       await initUpstreamServers();
+      expect(await instructionsFor('weather-server')).toBe(
+        'Use the weather tools for forecast lookups.',
+      );
+    });
+  });
+
+  describe('unified endpoint instructions', () => {
+    let sessionCounter = 0;
+    const instructionsFor = async (group?: string): Promise<string | undefined> =>
+      ((await getMcpServer(`global-instructions-${++sessionCounter}`, group)) as any)._instructions;
+
+    beforeEach(() => {
+      mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
+    });
+
+    it('sends routing.globalRouteInstructions on the unified endpoint', async () => {
+      mockGetSystemConfig.mockResolvedValue({
+        routing: {
+          globalRouteInstructions: 'Try MarkItDown first for PDFs; fall back to OCR for scans.',
+        },
+      });
+
+      expect(await instructionsFor(undefined)).toBe(
+        'Try MarkItDown first for PDFs; fall back to OCR for scans.',
+      );
+    });
+
+    it('omits instructions on the unified endpoint when globalRouteInstructions is unset or blank', async () => {
+      mockGetSystemConfig.mockResolvedValue({ routing: { globalRouteInstructions: '   \n\t  ' } });
+
+      expect(await instructionsFor(undefined)).toBeUndefined();
+    });
+
+    it('puts built-in smart routing hints before globalRouteInstructions on bare $smart', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue({ enabled: true, codeMode: { enabled: true } });
+      mockGetSystemConfig.mockResolvedValue({
+        routing: {
+          globalRouteInstructions: 'Try MarkItDown first for PDFs.',
+        },
+      });
+
+      const instructions = await instructionsFor('$smart');
+
+      expect(instructions).toMatch(/^This server exposes tools/);
+      expect(instructions).toMatch(/only reads data\.\n\nTry MarkItDown first for PDFs\.$/);
+    });
+
+    it('sends only globalRouteInstructions on bare $smart when smart routing is disabled', async () => {
+      mockGetSmartRoutingConfig.mockResolvedValue({ enabled: false });
+      mockGetSystemConfig.mockResolvedValue({
+        routing: {
+          globalRouteInstructions: 'Try MarkItDown first for PDFs.',
+        },
+      });
+
+      expect(await instructionsFor('$smart')).toBe('Try MarkItDown first for PDFs.');
+    });
+
+    it('does not override named group, $smart/<group>, or single-server instructions', async () => {
+      mockGetSystemConfig.mockResolvedValue({
+        routing: {
+          globalRouteInstructions: 'Unified guidance.',
+        },
+      });
+      mockFindAll.mockResolvedValue([
+        { name: 'weather-server', type: 'stdio', command: 'node', args: ['w.js'], enabled: true },
+        { name: 'calendar-server', type: 'stdio', command: 'node', args: ['c.js'], enabled: true },
+      ]);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'weather-server', tools: 'all', prompts: 'all', resources: 'all' },
+        { name: 'calendar-server', tools: 'all', prompts: 'all', resources: 'all' },
+      ]);
+      mockFindGroupByName.mockResolvedValue({
+        id: 'group-a',
+        name: 'team-a',
+        owner: 'admin',
+        instructions: 'Group-only guidance.',
+        servers: ['weather-server', 'calendar-server'],
+      });
+      await initUpstreamServers();
+
+      expect(await instructionsFor('team-a')).toBe('Group-only guidance.');
+      expect(await instructionsFor('$smart/team-a')).toBe('Group-only guidance.');
+
+      mockFindGroupByName.mockResolvedValue(null);
+      mockGetServerConfigsInGroup.mockResolvedValue([]);
+      cleanupAllServers();
+      mockFindAll.mockResolvedValue([
+        { name: 'weather-server', type: 'stdio', command: 'node', args: ['w.js'], enabled: true },
+      ]);
+      await initUpstreamServers();
+
       expect(await instructionsFor('weather-server')).toBe(
         'Use the weather tools for forecast lookups.',
       );

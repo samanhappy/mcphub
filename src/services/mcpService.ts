@@ -685,12 +685,19 @@ const joinInstructions = (...parts: (string | undefined)[]): string | undefined 
     .join('\n\n') || undefined;
 
 // Instructions of the group a route names ($smart/<group> or <group>), for a
-// caller allowed on that route. Bare $smart and server-name routes have no group.
-const getGroupInstructions = async (group?: string): Promise<string | undefined> => {
+// caller allowed on that route. Unified routes (/mcp, /sse, and bare $smart)
+// fall back to systemConfig.routing.globalRouteInstructions.
+const getRouteInstructions = async (group?: string): Promise<string | undefined> => {
   const lookupGroup = getGroupLookupName(group);
-  const foundGroup = lookupGroup ? await findRouteGroup(lookupGroup) : null;
-  const base =
-    foundGroup && canAccessGroupRoute(foundGroup) ? foundGroup.instructions : undefined;
+  let base: string | undefined;
+  if (lookupGroup) {
+    const foundGroup = await findRouteGroup(lookupGroup);
+    base = foundGroup && canAccessGroupRoute(foundGroup) ? foundGroup.instructions : undefined;
+  } else {
+    const systemConfig = await getSystemConfigDao().get();
+    const rawGlobalInstructions = systemConfig?.routing?.globalRouteInstructions;
+    base = typeof rawGlobalInstructions === 'string' ? rawGlobalInstructions : undefined;
+  }
   const skillHint = (await shouldExposeSkillTools(group))
     ? SKILLS_TOOLS_INSTRUCTION
     : undefined;
@@ -702,7 +709,7 @@ const routeTargetExists = async (target: string): Promise<boolean> =>
 
 const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescriptor> => {
   const [groupInstructions, skillsDelivery] = await Promise.all([
-    getGroupInstructions(group),
+    getRouteInstructions(group),
     getGroupSkillsDelivery(group),
   ]);
   if (!group || isSmartRoutingGroup(group)) {

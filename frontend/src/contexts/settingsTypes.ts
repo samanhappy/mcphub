@@ -36,6 +36,7 @@ export interface AdminMcpConfig {
 
 export interface RoutingConfig {
   enableGlobalRoute: boolean;
+  globalRouteInstructions: string;
   enableGroupNameRoute: boolean;
   groupServerNameConflict: 'deny' | 'prefer-group';
   enableBearerAuth: boolean;
