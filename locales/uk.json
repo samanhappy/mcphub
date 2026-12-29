@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — цей сервер надає повторно використовувані навички",
     "eventsCapability": "Події",
     "eventsCapabilityHint": "MCP Events — цей сервер може доставляти події джерела",
+    "tasksCapability": "Завдання",
+    "tasksCapabilityHint": "MCP Tasks — Цей сервер підтримує асинхронні завдання",
     "upstreamSkillsHint": "Попередній перегляд навичок, оголошених вищим сервером (лише читання).",
     "upstreamEventsHint": "Типи подій, оголошені вищим сервером.",
     "visibility": "Видимість",

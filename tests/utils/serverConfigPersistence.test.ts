@@ -568,7 +568,7 @@ it.each([undefined, false, true])('round-trips HTTP OAuth exception=%s', (value)
 });
 
 describe('upstream protocol negotiation configuration', () => {
-  it('rejects unknown modes and auto on transports without modern HTTP discovery', () => {
+  it('rejects unknown modes and auto on transports without modern discovery', () => {
     expect(() =>
       normalizeServerConfigForPersistence({
         type: 'streamable-http',
@@ -577,8 +577,8 @@ describe('upstream protocol negotiation configuration', () => {
     ).toThrow(/protocolNegotiation/);
     expect(() =>
       normalizeServerConfigForPersistence({
-        type: 'stdio',
-        command: 'node',
+        type: 'sse',
+        url: 'https://example.com/sse',
         protocolNegotiation: 'auto',
       } as any),
     ).toThrow(/streamable-http/);

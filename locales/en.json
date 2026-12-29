@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — this server exposes reusable skills",
     "eventsCapability": "Events",
     "eventsCapabilityHint": "MCP Events — this server can deliver upstream events",
+    "tasksCapability": "Tasks",
+    "tasksCapabilityHint": "MCP Tasks — This server supports asynchronous tasks",
     "upstreamSkillsHint": "Read-only preview of skills advertised by the upstream server.",
     "upstreamEventsHint": "Event types advertised by the upstream server.",
     "visibility": "Visibility",

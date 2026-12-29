@@ -5,6 +5,8 @@ import { Client } from '@modelcontextprotocol/client';
 const createMockClient = () => ({
   connect: jest.fn().mockResolvedValue(undefined),
   close: jest.fn(),
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   getServerCapabilities: jest.fn(() => ({ tools: {}, resources: {}, prompts: {} })),
   getServerVersion: jest.fn(() => ({ name: 'apps-upstream', version: '1.0.0' })),
   getInstructions: jest.fn(),

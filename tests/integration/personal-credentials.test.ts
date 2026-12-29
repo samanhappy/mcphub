@@ -2007,6 +2007,8 @@ test.each(['stdio', 'streamable-http'] as const)(
             [type === 'stdio' ? 'env.PERSONAL_KEY' : 'headers.Authorization']: key,
           },
         });
+    // Auto STDIO launches one disposable probe and one session per connection.
+    const launches = type === 'stdio' ? 2 : 1;
     const count = () =>
       type === 'stdio'
         ? fs.readFileSync(starts, 'utf8').trim().split('\n').length
@@ -2028,17 +2030,17 @@ test.each(['stdio', 'streamable-http'] as const)(
         resources: first.resources,
       });
       expect((await list(bob)).tools).toHaveLength(2);
-      expect(count()).toBe(2);
+      expect(count()).toBe(2 * launches);
       await save(alice, 'full-alice').expect(200);
       expect((await list(alice)).tools).toHaveLength(2);
-      expect(count()).toBe(3);
+      expect(count()).toBe(3 * launches);
       await new Promise((resolve) => setTimeout(resolve, idleTimeoutMs * 2));
       await request(app)
         .delete(`/api/credentials/${name}`)
         .set('x-auth-token', apiToken(alice))
         .expect(200);
       expect((await list(alice)).tools).toEqual([]);
-      expect(count()).toBe(3);
+      expect(count()).toBe(3 * launches);
     } finally {
       await removeServer(name);
     }
@@ -2069,18 +2071,19 @@ test('on-demand personal snapshots restore isolated tools without spawning and r
       .put(`/api/credentials/${name}`)
       .set('x-auth-token', apiToken(username))
       .send({ values: { 'env.PERSONAL_KEY': key } });
+  const launches = 2; // Disposable probe and session process.
   const count = () => fs.readFileSync(starts, 'utf8').trim().split('\n').length;
   try {
     expect((await save(alice, 'limited-alice')).status).toBe(200);
     expect((await save(bob, 'full-bob')).status).toBe(200);
     expect((await list(alice)).tools).toHaveLength(1);
     expect((await list(bob)).tools).toHaveLength(2);
-    expect(count()).toBe(2);
+    expect(count()).toBe(2 * launches);
     // Drop principal runtimes while keeping their persisted snapshots.
     credentialBindingEvents.emit('invalidate', { serverName: name });
     expect((await list(alice)).tools).toHaveLength(1);
     expect((await list(bob)).tools).toHaveLength(2);
-    expect(count()).toBe(2);
+    expect(count()).toBe(2 * launches);
     const result = await asUser(alice, () =>
       handleCallToolRequest(
         { params: { name: `${name}${getNameSeparator()}identity`, arguments: {} } },
@@ -2088,10 +2091,10 @@ test('on-demand personal snapshots restore isolated tools without spawning and r
       ),
     );
     expect(parseIdentity(result).credential).toBe('limited-alice');
-    expect(count()).toBe(3);
+    expect(count()).toBe(3 * launches);
     expect((await save(alice, 'full-alice')).status).toBe(200);
     expect((await list(alice)).tools).toHaveLength(2);
-    expect(count()).toBe(4);
+    expect(count()).toBe(4 * launches);
     const stored = fs.readFileSync(`${process.env.MCPHUB_SETTING_PATH}.capabilities.json`, 'utf8');
     expect(stored).not.toContain('limited-alice');
     expect(stored).not.toContain('full-bob');

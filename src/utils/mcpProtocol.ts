@@ -22,7 +22,7 @@ export const isEraNegotiationFailure = (error: unknown): boolean =>
   error !== null &&
   (error as { code?: unknown }).code === 'ERA_NEGOTIATION_FAILED';
 
-/** HTTP discovery is automatic except for elicitation relays without an explicit opt-in. */
+/** STDIO and Streamable HTTP discovery is automatic except for elicitation relays without an explicit opt-in. */
 export const resolveUpstreamProtocolMode = (
   config: ServerConfig,
   legacyElicitation = false,
@@ -32,9 +32,14 @@ export const resolveUpstreamProtocolMode = (
   if (mode !== undefined && mode !== 'auto' && mode !== 'legacy') {
     throw new ServerConfigValidationError('protocolNegotiation must be auto or legacy');
   }
-  if (mode === 'auto' && config.type !== 'streamable-http') {
-    throw new ServerConfigValidationError('protocolNegotiation auto requires streamable-http');
+  const stdio =
+    config.type === 'stdio' ||
+    (!config.type && !config.url && Boolean(config.command || config.args?.length));
+  if (!stdio && config.type !== 'streamable-http') {
+    if (mode !== 'auto') return 'legacy';
+    throw new ServerConfigValidationError(
+      'protocolNegotiation auto requires streamable-http or stdio',
+    );
   }
-  if (config.type !== 'streamable-http') return 'legacy';
   return mode ?? (legacyElicitation ? 'legacy' : 'auto');
 };

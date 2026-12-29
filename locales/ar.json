@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — يوفّر هذا الخادم مهارات قابلة لإعادة الاستخدام",
     "eventsCapability": "الأحداث",
     "eventsCapabilityHint": "MCP Events — يمكن لهذا الخادم تسليم أحداث المصدر",
+    "tasksCapability": "المهام",
+    "tasksCapabilityHint": "MCP Tasks — يدعم هذا الخادم المهام غير المتزامنة",
     "upstreamSkillsHint": "معاينة للقراءة فقط للمهارات التي يعلنها خادم المصدر.",
     "upstreamEventsHint": "أنواع الأحداث التي يعلنها خادم المصدر.",
     "visibility": "مستوى الظهور",

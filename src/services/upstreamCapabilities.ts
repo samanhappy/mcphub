@@ -1,3 +1,4 @@
+import { TASKS_EXTENSION } from '../clients/taskWire.js';
 import { z } from 'zod';
 import type {
   ServerInfo,
@@ -34,8 +35,9 @@ export const summarizeUpstreamCapabilities = (
   const skills = extensionValue(capabilities, SKILLS_EXTENSION_ID);
   if (skills && typeof skills === 'object') summary.skills = true;
   if (declaresEventsExtension(capabilities)) summary.events = true;
+  if (asRecord(extensionValue(capabilities, TASKS_EXTENSION))) summary.tasks = true;
   if (hasMcpAppsCapability(capabilities)) summary.apps = true;
-  return summary.skills || summary.events || summary.apps ? summary : undefined;
+  return summary.skills || summary.events || summary.tasks || summary.apps ? summary : undefined;
 };
 
 const skillPage = z.object({
