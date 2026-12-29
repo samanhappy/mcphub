@@ -49,7 +49,7 @@ const HOST = `http://127.0.0.1:${PORT}`;
 const specWithServers = (serverUrl: string | undefined) => ({
   openapi: '3.0.0',
   info: { title: 'Base Path API', version: '1.0.0' },
-  ...(serverUrl ? { servers: [{ url: serverUrl }] } : {}),
+  ...(serverUrl !== undefined ? { servers: [{ url: serverUrl }] } : {}),
   paths: {
     '/ping': {
       get: {
@@ -64,12 +64,15 @@ const specWithServers = (serverUrl: string | undefined) => ({
   },
 });
 
-async function makeInitializedClient(serverUrl: string | undefined) {
+async function makeInitializedClient(
+  serverUrl: string | undefined,
+  specUrl = `${HOST}/v3/api-docs`,
+) {
   const client = new OpenAPIClient({
     name: 'basepath',
     type: 'openapi',
     owner: 'admin',
-    openapi: { url: `${HOST}/v3/api-docs` },
+    openapi: { url: specUrl },
   });
   instances[0].get.mockResolvedValue({
     data: JSON.stringify(specWithServers(serverUrl)),
@@ -162,5 +165,33 @@ describe('OpenAPIClient tool call base path resolution (#1098)', () => {
       url: '/api/v1/ping?tag=null&tag=alpha',
       params: {},
     });
+  });
+});
+
+describe('OpenAPIClient relative server URLs', () => {
+  test.each([
+    ['v1', '/apis/billing/openapi.json', '/apis/billing/v1/ping'],
+    ['./v1/', '/apis/billing/openapi.json', '/apis/billing/v1/ping'],
+    ['../v1', '/apis/billing/openapi.json', '/apis/v1/ping'],
+    ['.', '/apis/billing/openapi.json', '/apis/billing/ping'],
+    ['v1', '/billing/docs?file=specs/all.yaml', '/billing/v1/ping'],
+    ['localhost:8080', '/billing/openapi.json', '/billing/localhost:8080/ping'],
+  ])('resolves %j against the spec at %s', async (serverUrl, specPath, expected) => {
+    const client = await makeInitializedClient(serverUrl, `${HOST}${specPath}`);
+    await client.callTool('ping', {});
+
+    expect(instances[0].request.mock.calls[0][0]).toMatchObject({ baseURL: HOST, url: expected });
+  });
+
+  test.each([
+    ['', '/billing/openapi.json', '/ping'],
+    ['/v1', '/billing/openapi.json', '/v1/ping'],
+    ['v1', '/openapi.json', '/v1/ping'],
+    ['v1', '//openapi.json', '/v1/ping'],
+  ])('keeps %j with the spec at %s on the host root', async (serverUrl, specPath, expected) => {
+    const client = await makeInitializedClient(serverUrl, `${HOST}${specPath}`);
+    await client.callTool('ping', {});
+
+    expect(instances[0].request.mock.calls[0][0]).toMatchObject({ baseURL: HOST, url: expected });
   });
 });
