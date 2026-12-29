@@ -13,6 +13,7 @@ jest.mock('../../src/services/groupService.js', () => ({
     servers,
   })),
   updateGroup: jest.fn(async (id: string, data: object) => ({ id, name: id, ...data })),
+  updateGroupServers: jest.fn(async (id: string, servers: unknown) => ({ id, name: id, servers })),
   presentGroup: jest.fn(async (group: unknown) => group),
 }));
 
@@ -20,8 +21,9 @@ import {
   batchCreateGroups,
   createNewGroup,
   updateExistingGroup,
+  updateGroupServersBatch,
 } from '../../src/controllers/groupController.js';
-import { createGroup, updateGroup } from '../../src/services/groupService.js';
+import { createGroup, updateGroup, updateGroupServers } from '../../src/services/groupService.js';
 
 const mockResponse = () => {
   const res = {} as Response;
@@ -159,5 +161,62 @@ describe('groupController name validation', () => {
       },
     ]);
     expect(createGroup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['null', [null]],
+    ['a number', [123]],
+    ['a boolean', [true]],
+    ['a mixed array containing null', ['fetch', null]],
+  ])(
+    'rejects %s in updateGroupServersBatch instead of passing it through',
+    async (_label, servers) => {
+      const res = mockResponse();
+      await updateGroupServersBatch(
+        { params: { id: 'g1' }, body: { servers } } as unknown as Request,
+        res,
+      );
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Group server entries must be strings or objects',
+      });
+      expect(updateGroupServers).not.toHaveBeenCalled();
+    },
+  );
+
+  it('rejects an empty server name in updateGroupServersBatch without writing', async () => {
+    const res = mockResponse();
+    await updateGroupServersBatch(
+      { params: { id: 'g1' }, body: { servers: [''] } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(updateGroupServers).not.toHaveBeenCalled();
+  });
+
+  it('allows an empty array to clear the group in updateGroupServersBatch', async () => {
+    const res = mockResponse();
+    await updateGroupServersBatch(
+      { params: { id: 'g1' }, body: { servers: [] } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(updateGroupServers).toHaveBeenCalledWith('g1', []);
+  });
+
+  it('accepts valid string and object entries in updateGroupServersBatch', async () => {
+    const res = mockResponse();
+    const servers = ['fetch', { name: 'github', tools: 'all' }];
+    await updateGroupServersBatch(
+      { params: { id: 'g1' }, body: { servers } } as unknown as Request,
+      res,
+    );
+
+    expect(res.status).not.toHaveBeenCalledWith(400);
+    expect(updateGroupServers).toHaveBeenCalledWith('g1', servers);
   });
 });
