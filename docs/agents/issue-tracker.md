@@ -20,7 +20,7 @@ Infer the repo from `git remote -v`. Read [triage labels](triage-labels.md) befo
 
 Use [github-coordinator](../../.agents/skills/github-coordinator/SKILL.md) for global queue management and [github-worker](../../.agents/skills/github-worker/SKILL.md) for individual delivery. The [local-first coordination protocol](github-coordination.md) is authoritative for local queue state, task tracking, dispatch, resumption and release.
 
-- Coordinator reads issues, all open PRs, comments, reviews and current evidence, checks duplicates/dependencies, and owns Type/Area/Priority/workflow labels on issues and workflow labels on PRs. Preserve unrelated labels and respect explicit owner decisions. Default triaged actionable work, including review-ready external PRs, to `agent:pending`.
+- Coordinator reads issues, all open PRs, comments, reviews and current evidence, checks duplicates/dependencies, and owns Type/Priority/workflow labels on issues and workflow labels on PRs. Preserve unrelated labels and respect explicit owner decisions. Default triaged actionable work, including review-ready external PRs, to `agent:pending`.
 - Workers investigate and report evidence, remaining uncertainty, proposed next-action label and concrete next step for their assigned task only. Group related issues at the coordinator level instead of duplicating analysis.
 - Use the [maintainer decision gate](triage-labels.md#maintainer-decision-gate) before escalating. Record the specific question, options, trade-offs and recommendation. Request only missing external information. A workflow label tracks the next actor; waiting on owner or user keeps the task's local branch/PR binding without blocking new concurrent runs.
 - Avoid repeated comments or label churn. Keep internal scheduling state in local coordinator storage rather than public GitHub comments. Do not close issues or defer work without maintainer authorization.
@@ -38,7 +38,7 @@ Use [github-coordinator](../../.agents/skills/github-coordinator/SKILL.md) for g
 
 The coordinator may dispatch a worker directly into `implementation` to work on an isolated branch and open a reviewable PR straight to `owner:review` — combining pre-implementation and PR review into a single review (never to merge, release, or push to `main`) — under `authorization_ref: "standing_approval:bounded_pr"` (superseding the legacy `standing_approval:low_risk_fix` alias) **only** when **all** of the following hold:
 
-- **Clear priority and converged design:** priority is established (`priority:p0`, `priority:p1`, `priority:p2`, or a confirmed bug) and investigation converged on a single clear design with no mutually-exclusive product or architecture fork.
+- **Clear priority and converged design:** priority is established (`priority:p0`/`priority:p1`, or confirmed normal priority — including a confirmed bug) and investigation converged on a single clear design with no mutually-exclusive product or architecture fork.
 - **Backward-compatible, additive, and reversible:** existing default behavior is preserved (new behavior is opt-in or strictly additive). This explicitly allows isolated bug fixes, docs/tests, internal refactors, additive backward-compatible DB columns/tables, and additive/opt-in APIs or dashboard UI (with full tests and English UI screenshots).
 - **Hard exclusions (must still stop for `owner:decision`):**
   1. **Security, authentication, or authorization boundary changes** (e.g., relaxing access control, changing session/token trust models, or changing release CI privileges/attestation permissions).
