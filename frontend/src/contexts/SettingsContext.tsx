@@ -216,6 +216,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [routingConfig, setRoutingConfig] = useState<RoutingConfig>({
     enableGlobalRoute: true,
     enableGroupNameRoute: true,
+    groupServerNameConflict: 'deny',
     enableBearerAuth: true,
     bearerAuthKey: '',
     bearerAuthHeaderName: 'Authorization',
@@ -374,6 +375,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setRoutingConfig({
           enableGlobalRoute: routing.enableGlobalRoute ?? true,
           enableGroupNameRoute: routing.enableGroupNameRoute ?? true,
+          groupServerNameConflict:
+            routing.groupServerNameConflict === 'prefer-group' ? 'prefer-group' : 'deny',
           enableBearerAuth: routing.enableBearerAuth ?? true,
           bearerAuthKey: routing.bearerAuthKey || '',
           bearerAuthHeaderName: routing.bearerAuthHeaderName || 'Authorization',

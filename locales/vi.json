@@ -1309,6 +1309,8 @@
     "enableGlobalRoute": "Bật Tuyến đường toàn hệ thống (Global Route)",
     "enableGlobalRouteDescription": "Cho phép kết nối đến endpoint /sse mà không cần chỉ định ID nhóm",
     "enableGroupNameRoute": "Bật Tuyến đường theo Tên nhóm",
+    "preferGroupRoute": "Ưu tiên nhóm khi trùng tên",
+    "preferGroupRouteDescription": "Nếu nhóm và máy chủ đã trùng tên, chuyển yêu cầu đến nhóm. Mặc định, đường dẫn chung bị chặn nhưng vẫn có thể dùng ID nhóm.",
     "enableGroupNameRouteDescription": "Cho phép kết nối đến endpoint /sse sử dụng tên nhóm thay vì chỉ dùng ID nhóm",
     "enableBearerAuth": "Bật Xác thực Bearer (Bearer Authentication)",
     "enableBearerAuthDescription": "Yêu cầu xác thực token bearer cho các endpoint MCP (mặc định bật)",

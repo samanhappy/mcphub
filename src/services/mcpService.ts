@@ -5150,7 +5150,10 @@ export const addServer = async (
 ): Promise<{ success: boolean; message?: string }> => {
   validateMaxBufferSize(config.options?.maxBufferSize);
   validateCredentialTemplate(config);
-  const server: ServerConfigWithName = { name, ...config };
+  if (await findRouteGroup(name)) {
+    return { success: false, message: 'Server name conflicts with a group route' };
+  }
+  const server: ServerConfigWithName = { ...config, name };
   const result = await getServerDao().create(server);
   if (result) {
     return { success: true, message: 'Server added successfully' };
@@ -5250,7 +5253,8 @@ export const addOrUpdateServer = async (
         return { success: false, message: 'Server no longer exists' };
       }
     } else {
-      await getServerDao().create({ name, ...config });
+      const result = await addServer(name, config);
+      if (!result.success) return result;
     }
 
     // Defer closing old connections and pruning serverInfos until DB commit

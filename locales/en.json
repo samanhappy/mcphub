@@ -1312,6 +1312,8 @@
     "enableGlobalRoute": "Enable Global Route",
     "enableGlobalRouteDescription": "Allow connections to /sse endpoint without specifying a group ID",
     "enableGroupNameRoute": "Enable Group Name Route",
+    "preferGroupRoute": "Prefer the group for shared names",
+    "preferGroupRouteDescription": "When a group and server already share a name, route requests to the group. By default, the shared path is blocked and the group ID still works.",
     "enableGroupNameRouteDescription": "Allow connections to /sse endpoint using group names instead of just group IDs",
     "enableBearerAuth": "Enable Bearer Authentication",
     "enableBearerAuthDescription": "Require bearer token authentication for MCP endpoints (default on)",

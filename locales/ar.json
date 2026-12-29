@@ -1334,6 +1334,8 @@
     "enableGlobalRoute": "تفعيل المسار الشامل",
     "enableGlobalRouteDescription": "السماح بالاتصال بنقطة النهاية /sse دون تحديد معرف مجموعة",
     "enableGroupNameRoute": "تفعيل مسار اسم المجموعة",
+    "preferGroupRoute": "تفضيل المجموعة عند تطابق الأسماء",
+    "preferGroupRouteDescription": "إذا كانت المجموعة والخادم يحملان الاسم نفسه، فوجّه الطلبات إلى المجموعة. يُحظر المسار المشترك افتراضيًا ويظل معرّف المجموعة متاحًا.",
     "enableGroupNameRouteDescription": "السماح بالاتصال بنقطة النهاية /sse باستخدام أسماء المجموعات بدلاً من معرفات المجموعات فقط",
     "enableBearerAuth": "تفعيل مصادقة Bearer",
     "enableBearerAuthDescription": "طلب مصادقة Bearer لنقاط نهاية MCP (مفعَّل افتراضيًا)",

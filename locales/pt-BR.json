@@ -1260,6 +1260,8 @@
     "enableGlobalRoute": "Ativar rota global",
     "enableGlobalRouteDescription": "Permite conexões ao endpoint /sse sem informar um ID de grupo.",
     "enableGroupNameRoute": "Ativar rota por nome de grupo",
+    "preferGroupRoute": "Priorizar o grupo em caso de nomes iguais",
+    "preferGroupRouteDescription": "Se um grupo e um servidor tiverem o mesmo nome, direcionar as solicitações ao grupo. Por padrão, o caminho compartilhado fica bloqueado e o ID do grupo continua válido.",
     "enableGroupNameRouteDescription": "Permite usar o nome ou o ID do grupo para acessar o endpoint /sse.",
     "enableBearerAuth": "Ativar autenticação Bearer",
     "enableBearerAuthDescription": "Exige autenticação por token Bearer nos endpoints MCP. Ativada por padrão.",

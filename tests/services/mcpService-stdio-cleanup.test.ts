@@ -136,7 +136,7 @@ jest.mock('../../src/dao/index.js', () => ({
   getSystemConfigDao: jest.fn(() => ({
     get: jest.fn(),
   })),
-  getGroupDao: jest.fn(),
+  getGroupDao: jest.fn(() => ({ findByName: async () => null })),
   getBuiltinPromptDao: jest.fn(),
   getBuiltinResourceDao: jest.fn(),
 }));
