@@ -899,7 +899,11 @@
     "mainProcess": "메인 프로세스",
     "childProcess": "하위 프로세스",
     "main": "메인",
-    "child": "하위"
+    "child": "하위",
+    "server": "서버",
+    "allServers": "모든 서버",
+    "noServerLogs": "{{server}}의 로그가 아직 없습니다.",
+    "filterByServer": "{{server}}의 로그만 표시"
   },
   "groups": {
     "legacyVisibility": "레거시 — 공개 범위 선택",
