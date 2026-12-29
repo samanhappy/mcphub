@@ -1,6 +1,8 @@
 import {
   EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+  EMAIL_NOT_VERIFIED_CODE,
   getEmailDomain,
+  getSsoEmailRefusal,
   isSsoEmailAllowed,
   parseEmailDomainList,
 } from '../../src/services/ssoEmailDomain.js';
@@ -103,7 +105,39 @@ describe('isSsoEmailAllowed', () => {
     expect(isSsoEmailAllowed(null, ['example.com'])).toBe(false);
   });
 
-  it('exposes the login error code', () => {
+  it('exposes the login error codes', () => {
     expect(EMAIL_DOMAIN_NOT_ALLOWED_CODE).toBe('email_domain_not_allowed');
+    expect(EMAIL_NOT_VERIFIED_CODE).toBe('email_not_verified');
+  });
+});
+
+describe('getSsoEmailRefusal', () => {
+  it('returns null while the list is empty or for a verified email in a listed domain', () => {
+    expect(getSsoEmailRefusal({ email: 'a@gmail.com', emailVerified: false }, [])).toBeNull();
+    expect(
+      getSsoEmailRefusal({ email: 'a@example.com', emailVerified: true }, ['example.com']),
+    ).toBeNull();
+  });
+
+  it('reports an unverified email in a listed domain as not verified', () => {
+    expect(
+      getSsoEmailRefusal({ email: 'a@example.com', emailVerified: false }, ['example.com']),
+    ).toBe('email_not_verified');
+  });
+
+  it('reports a domain outside the list as not allowed, verified or not', () => {
+    expect(
+      getSsoEmailRefusal({ email: 'a@gmail.com', emailVerified: true }, ['example.com']),
+    ).toBe('email_domain_not_allowed');
+    expect(
+      getSsoEmailRefusal({ email: 'a@gmail.com', emailVerified: false }, ['example.com']),
+    ).toBe('email_domain_not_allowed');
+  });
+
+  it('reports a missing identity or email as not allowed', () => {
+    expect(getSsoEmailRefusal({ email: null, emailVerified: false }, ['example.com'])).toBe(
+      'email_domain_not_allowed',
+    );
+    expect(getSsoEmailRefusal(null, ['example.com'])).toBe('email_domain_not_allowed');
   });
 });

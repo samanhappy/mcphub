@@ -199,6 +199,7 @@
     "error.invalid_code": "Mã xác thực không hợp lệ. Vui lòng thử lại.",
     "error.unable_to_get_user_info": "Không thể lấy thông tin người dùng từ nhà cung cấp danh tính.",
     "error.email_domain_not_allowed": "Tên miền email của bạn không được phép đăng nhập. Hãy dùng tài khoản công ty.",
+    "error.email_not_verified": "Vui lòng xác minh địa chỉ email với nhà cung cấp danh tính rồi thử lại.",
     "emptyFields": "Tên người dùng và mật khẩu không được để trống",
     "loginFailed": "Đăng nhập thất bại, vui lòng kiểm tra tên người dùng và mật khẩu",
     "loginError": "Đã xảy ra lỗi trong quá trình đăng nhập",

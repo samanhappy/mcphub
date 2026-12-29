@@ -12,9 +12,13 @@ import {
 import {
   createEmailDomainDatabaseHooks,
   createEmailDomainUserInfoValidator,
+  describeSsoEmailRefusal,
   mergeDatabaseHooks,
 } from './services/betterAuthEmailDomainHooks.js';
-import { EMAIL_DOMAIN_NOT_ALLOWED_CODE } from './services/ssoEmailDomain.js';
+import {
+  EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+  type SsoEmailRefusalCode,
+} from './services/ssoEmailDomain.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConfigCache.js';
 import { logger } from './utils/logger.js';
 import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
@@ -207,12 +211,14 @@ const oidcDatabaseHooks =
 
 /**
  * Refusal thrown by the email-domain hooks; Better Auth's OAuth callback turns
- * its code into `?error=email_domain_not_allowed` on the login page.
+ * its code into `?error=<code>` on the login page.
  */
-export const createEmailDomainRefusal = (): Error =>
+export const createEmailDomainRefusal = (
+  code: SsoEmailRefusalCode = EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+): Error =>
   new APIError('FORBIDDEN', {
-    code: EMAIL_DOMAIN_NOT_ALLOWED_CODE,
-    message: 'Email domain is not allowed',
+    code,
+    message: describeSsoEmailRefusal(code),
   });
 
 const getAllowedEmailDomains = async () =>

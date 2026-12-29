@@ -199,6 +199,7 @@
     "error.invalid_code": "Geçersiz yetkilendirme kodu. Lütfen tekrar deneyin.",
     "error.unable_to_get_user_info": "Kimlik sağlayıcıdan kullanıcı bilgileri alınamıyor.",
     "error.email_domain_not_allowed": "E-posta alan adınızın oturum açmasına izin verilmiyor. Şirket hesabınızı kullanın.",
+    "error.email_not_verified": "Lütfen e-posta adresinizi kimlik sağlayıcıda doğrulayıp tekrar deneyin.",
     "emptyFields": "Kullanıcı adı ve şifre boş olamaz",
     "loginFailed": "Giriş başarısız, lütfen kullanıcı adınızı ve şifrenizi kontrol edin",
     "loginError": "Giriş sırasında bir hata oluştu",

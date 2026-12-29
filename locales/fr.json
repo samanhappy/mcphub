@@ -199,6 +199,7 @@
     "error.invalid_code": "Code d'autorisation invalide. Veuillez réessayer.",
     "error.unable_to_get_user_info": "Impossible d'obtenir les informations utilisateur du fournisseur d'identité.",
     "error.email_domain_not_allowed": "Le domaine de votre adresse e-mail n'est pas autorisé à se connecter. Utilisez votre compte d'entreprise.",
+    "error.email_not_verified": "Vérifiez votre adresse e-mail auprès du fournisseur d'identité, puis réessayez.",
     "emptyFields": "Le nom d'utilisateur et le mot de passe ne peuvent pas être vides",
     "loginFailed": "Échec de la connexion, veuillez vérifier votre nom d'utilisateur et votre mot de passe",
     "loginError": "Une erreur est survenue lors de la connexion",

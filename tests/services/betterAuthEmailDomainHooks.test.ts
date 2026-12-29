@@ -9,7 +9,7 @@ class Refusal extends Error {}
 const makeHooks = (domains: string[]) =>
   createEmailDomainDatabaseHooks({
     getAllowedDomains: async () => domains,
-    createRefusal: () => new Refusal('Email domain is not allowed'),
+    createRefusal: (code) => new Refusal(code),
   });
 
 const ctxWithUser = (user: unknown) => ({
@@ -21,10 +21,18 @@ describe('createEmailDomainDatabaseHooks', () => {
     it('refuses a session for an existing user outside the allowed domains', async () => {
       const hooks = makeHooks(['example.com']);
       const ctx = ctxWithUser({ id: 'u1', email: 'a@gmail.com', emailVerified: true });
-      await expect(hooks.session.create.before({ userId: 'u1' }, ctx)).rejects.toBeInstanceOf(
-        Refusal,
+      await expect(hooks.session.create.before({ userId: 'u1' }, ctx)).rejects.toThrow(
+        new Refusal('email_domain_not_allowed'),
       );
       expect(ctx.context.internalAdapter.findUserById).toHaveBeenCalledWith('u1');
+    });
+
+    it('refuses a session for a stored user with an unverified email as not verified', async () => {
+      const hooks = makeHooks(['example.com']);
+      const ctx = ctxWithUser({ id: 'u1', email: 'a@example.com', emailVerified: false });
+      await expect(hooks.session.create.before({ userId: 'u1' }, ctx)).rejects.toThrow(
+        new Refusal('email_not_verified'),
+      );
     });
 
     it('lets a session for an allowed user through', async () => {
@@ -56,6 +64,24 @@ describe('createEmailDomainUserInfoValidator', () => {
   it('rejects the fresh provider email when it is outside the allowed domains', async () => {
     await expect(
       validate(['example.com'])({ user: { email: 'a@gmail.com', emailVerified: true } }),
+    ).resolves.toEqual({
+      error: 'email_domain_not_allowed',
+      errorDescription: 'Email domain is not allowed',
+    });
+  });
+
+  it('rejects an unverified email in an allowed domain as not verified', async () => {
+    await expect(
+      validate(['example.com'])({ user: { email: 'a@example.com', emailVerified: false } }),
+    ).resolves.toEqual({
+      error: 'email_not_verified',
+      errorDescription: 'Email is not verified',
+    });
+  });
+
+  it('rejects an unverified email outside the allowed domains as a domain refusal', async () => {
+    await expect(
+      validate(['example.com'])({ user: { email: 'a@gmail.com', emailVerified: false } }),
     ).resolves.toEqual({
       error: 'email_domain_not_allowed',
       errorDescription: 'Email domain is not allowed',

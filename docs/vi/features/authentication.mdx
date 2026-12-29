@@ -247,11 +247,11 @@ MCPHub gắn các Better Auth session với người dùng cục bộ hoàn toà
 Để chỉ tài khoản công ty được đăng nhập bằng SSO, hãy liệt kê các tên miền được phép trong **Tên miền email được phép** ở Cài đặt → Better Auth, đặt `systemConfig.auth.betterAuth.allowedEmailDomains` (ví dụ `["example.com"]`), hoặc đặt `BETTER_AUTH_ALLOWED_EMAIL_DOMAINS` (phân tách bằng dấu phẩy hoặc mảng JSON). Biến môi trường khác rỗng sẽ ghi đè danh sách đã lưu. Để trống danh sách để cho phép mọi tên miền (mặc định).
 
 - **Khớp chính xác:** `example.com` cho phép `alice@example.com` nhưng không cho phép `alice@sub.example.com`. Hãy liệt kê riêng từng tên miền con.
-- **Chỉ email đã xác minh:** provider phải báo email đã được xác minh. Tài khoản có email chưa xác minh bị từ chối kể cả khi tên miền khớp.
+- **Chỉ email đã xác minh:** provider phải báo email đã được xác minh. Tài khoản có email chưa xác minh bị từ chối kể cả khi tên miền khớp; khi đó trang đăng nhập yêu cầu người dùng xác minh địa chỉ với nhà cung cấp danh tính thay vì đổi tài khoản.
 - **Mọi SSO provider:** việc kiểm tra áp dụng cho Google, GitHub và provider OIDC cục bộ, và chạy ở mỗi lần đăng nhập với email mà provider trả về tại thời điểm đó. Kiểm tra cũng chạy trước khi tạo tài khoản, nên người ngoài không bao giờ có người dùng cục bộ.
 - **Không ảnh hưởng tài khoản cục bộ:** người dùng username/mật khẩu, passkey và danh tính forward-auth nằm ngoài cài đặt này. Kết hợp với [đăng nhập chỉ bằng SSO](#đăng-nhập-chỉ-bằng-sso) để SSO là cách đăng nhập duy nhất.
 - **Có hiệu lực không cần khởi động lại.** Khi một tên miền bị gỡ khỏi danh sách, người dùng thuộc tên miền đó mất phiên bảng điều khiển, token OAuth của MCPHub và bearer key cá nhân ở request tiếp theo. MCPHub lưu email từ provider ở mỗi lần đăng nhập SSO, nên việc đổi email trên provider được tính từ lần đăng nhập tiếp theo của người dùng. Để chặn ai đó ngay lập tức, hãy vô hiệu hóa người dùng từ bảng điều khiển.
-- Lần đăng nhập bị từ chối quay về trang đăng nhập với lỗi `email_domain_not_allowed`. API cài đặt từ chối (`400`) các mục không phải tên miền hợp lệ (ví dụ `@`, mục có khoảng trắng, hoặc giá trị không có dấu chấm).
+- Lần đăng nhập bị từ chối quay về trang đăng nhập với lỗi `email_domain_not_allowed` khi tên miền không có trong danh sách, hoặc `email_not_verified` khi tên miền có trong danh sách nhưng email chưa được xác minh. API cài đặt từ chối (`400`) các mục không phải tên miền hợp lệ (ví dụ `@`, mục có khoảng trắng, hoặc giá trị không có dấu chấm).
 
 ### Đăng nhập chỉ bằng SSO
 

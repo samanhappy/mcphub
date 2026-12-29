@@ -5,6 +5,11 @@
  */
 
 export const EMAIL_DOMAIN_NOT_ALLOWED_CODE = 'email_domain_not_allowed';
+export const EMAIL_NOT_VERIFIED_CODE = 'email_not_verified';
+
+export type SsoEmailRefusalCode =
+  | typeof EMAIL_DOMAIN_NOT_ALLOWED_CODE
+  | typeof EMAIL_NOT_VERIFIED_CODE;
 
 export interface EmailDomainList {
   domains: string[];
@@ -75,16 +80,24 @@ export const getEmailDomain = (email: unknown): string | null => {
 };
 
 /**
- * True when the list is empty (feature off) or the identity has a
- * provider-verified email whose domain is listed exactly; subdomains are not
- * implied.
+ * Why the identity may not sign in, or null when it may: the list is empty
+ * (feature off), or the email is provider-verified and its domain is listed
+ * exactly (subdomains are not implied). A domain outside the list wins over an
+ * unverified email, so the login page only asks for verification when that
+ * would actually let the user in.
  */
+export const getSsoEmailRefusal = (
+  identity: SsoEmailIdentity | null | undefined,
+  allowedDomains: readonly string[] | undefined,
+): SsoEmailRefusalCode | null => {
+  if (!allowedDomains || allowedDomains.length === 0) return null;
+  const domain = getEmailDomain(identity?.email);
+  if (domain === null || !allowedDomains.includes(domain)) return EMAIL_DOMAIN_NOT_ALLOWED_CODE;
+  if (identity?.emailVerified !== true) return EMAIL_NOT_VERIFIED_CODE;
+  return null;
+};
+
 export const isSsoEmailAllowed = (
   identity: SsoEmailIdentity | null | undefined,
   allowedDomains: readonly string[] | undefined,
-): boolean => {
-  if (!allowedDomains || allowedDomains.length === 0) return true;
-  if (identity?.emailVerified !== true) return false;
-  const domain = getEmailDomain(identity.email);
-  return domain !== null && allowedDomains.includes(domain);
-};
+): boolean => getSsoEmailRefusal(identity, allowedDomains) === null;

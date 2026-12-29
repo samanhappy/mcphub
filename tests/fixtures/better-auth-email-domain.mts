@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { betterAuth } from 'better-auth';
 
 // Run in Node's ESM runtime so the installed Better Auth decides how a refused
@@ -92,6 +93,20 @@ const signIn = async (): Promise<string | null> => {
   return error ? `${location.pathname}?error=${error}` : location.pathname;
 };
 
+// The login page shows `auth.error.<code>` for `?error=<code>`; read the same
+// English strings so the test pins what a refused user is told.
+const enAuthStrings = JSON.parse(readFileSync('locales/en.json', 'utf8')).auth as Record<
+  string,
+  string
+>;
+const loginMessage = (path: string | null): string | undefined => {
+  const code = new URL(path ?? '', origin).searchParams.get('error');
+  return code ? enAuthStrings[`error.${code}`] : undefined;
+};
+const DOMAIN_MESSAGE = 'Your email domain is not allowed to sign in. Use your company account.';
+const VERIFY_MESSAGE =
+  'Please verify your email address with your identity provider and try again.';
+
 try {
   auth = betterAuth({
     baseURL: `${origin}${authPath}`,
@@ -111,13 +126,23 @@ try {
   // A verified email in an allowed domain signs in and is created.
   assert.equal(await signIn(), '/success');
 
-  // A new identity outside the allowed domains is refused before it is created.
+  // A new identity outside the allowed domains is refused before it is created,
+  // and the login page asks for the company account.
   profile = { sub: 'outsider', email: 'outsider@gmail.com', email_verified: true };
+  let refused = await signIn();
+  assert.equal(refused, '/login?error=email_domain_not_allowed');
+  assert.equal(loginMessage(refused), DOMAIN_MESSAGE);
+
+  // An unverified email outside the allowed domains gets the domain message.
+  profile = { sub: 'outsider', email: 'outsider@gmail.com', email_verified: false };
   assert.equal(await signIn(), '/login?error=email_domain_not_allowed');
 
-  // An unverified email in an allowed domain is refused too.
+  // An unverified email in an allowed domain is refused with its own code, and
+  // the login page asks the user to verify the address instead.
   profile = { sub: 'unverified', email: 'unverified@example.com', email_verified: false };
-  assert.equal(await signIn(), '/login?error=email_domain_not_allowed');
+  refused = await signIn();
+  assert.equal(refused, '/login?error=email_not_verified');
+  assert.equal(loginMessage(refused), VERIFY_MESSAGE);
 
   // An existing user whose provider email moved to another domain is refused,
   // even though the stored row still holds the allowed address.

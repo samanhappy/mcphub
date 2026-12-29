@@ -1,8 +1,18 @@
 import {
   EMAIL_DOMAIN_NOT_ALLOWED_CODE,
-  isSsoEmailAllowed,
+  EMAIL_NOT_VERIFIED_CODE,
+  getSsoEmailRefusal,
   type SsoEmailIdentity,
+  type SsoEmailRefusalCode,
 } from './ssoEmailDomain.js';
+
+const REFUSAL_DESCRIPTIONS: Record<SsoEmailRefusalCode, string> = {
+  [EMAIL_DOMAIN_NOT_ALLOWED_CODE]: 'Email domain is not allowed',
+  [EMAIL_NOT_VERIFIED_CODE]: 'Email is not verified',
+};
+
+export const describeSsoEmailRefusal = (code: SsoEmailRefusalCode): string =>
+  REFUSAL_DESCRIPTIONS[code];
 
 type HookFn = (data: any, ctx?: any) => unknown;
 type HookPhase = { before?: HookFn; after?: HookFn };
@@ -13,11 +23,12 @@ export interface EmailDomainHookOptions {
   /** Read on every sign-in so a Settings change applies without a restart. */
   getAllowedDomains: () => Promise<readonly string[]>;
   /**
-   * Builds the error thrown to refuse a sign-in. Better Auth's OAuth callback
-   * redirects an `APIError` carrying `body.code` to the error URL as
-   * `?error=<code>`; injected so this module stays free of Better Auth imports.
+   * Builds the error thrown to refuse a sign-in for the given reason. Better
+   * Auth's OAuth callback redirects an `APIError` carrying `body.code` to the
+   * error URL as `?error=<code>`; injected so this module stays free of Better
+   * Auth imports.
    */
-  createRefusal: () => Error;
+  createRefusal: (code: SsoEmailRefusalCode) => Error;
 }
 
 interface SessionInput {
@@ -37,7 +48,9 @@ interface HookContext {
  * identity the provider asserted on this callback (not the stored row) when it
  * creates a user, links an account, and signs an existing OAuth user in again,
  * so an account whose provider email left the allowed domains is refused. The
- * returned error code reaches the login page as `?error=<code>`.
+ * returned error code reaches the login page as `?error=<code>`: an unverified
+ * email in an allowed domain gets its own code so the page can ask the user to
+ * verify it instead of switching accounts.
  */
 export const createEmailDomainUserInfoValidator =
   (getAllowedDomains: () => Promise<readonly string[]>) =>
@@ -51,8 +64,9 @@ export const createEmailDomainUserInfoValidator =
       // Some OIDC issuers send email_verified as the string "true"
       emailVerified: user.emailVerified === true || user.emailVerified === 'true',
     };
-    if (isSsoEmailAllowed(identity, await getAllowedDomains())) return undefined;
-    return { error: EMAIL_DOMAIN_NOT_ALLOWED_CODE, errorDescription: 'Email domain is not allowed' };
+    const refusal = getSsoEmailRefusal(identity, await getAllowedDomains());
+    if (refusal === null) return undefined;
+    return { error: refusal, errorDescription: describeSsoEmailRefusal(refusal) };
   };
 
 /**
@@ -72,7 +86,8 @@ export const createEmailDomainDatabaseHooks = ({
         const findUserById = ctx?.context?.internalAdapter?.findUserById;
         const user =
           session.userId && findUserById ? await findUserById(session.userId) : null;
-        if (!isSsoEmailAllowed(user, allowedDomains)) throw createRefusal();
+        const refusal = getSsoEmailRefusal(user, allowedDomains);
+        if (refusal !== null) throw createRefusal(refusal);
       },
     },
   },

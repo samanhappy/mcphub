@@ -199,6 +199,7 @@
     "error.invalid_code": "授权码无效，请重试。",
     "error.unable_to_get_user_info": "无法从身份提供方获取用户信息。",
     "error.email_domain_not_allowed": "你的邮箱域名不允许登录，请使用公司账号。",
+    "error.email_not_verified": "请先在身份提供方处验证你的邮箱地址，然后重试。",
     "emptyFields": "用户名和密码不能为空",
     "loginFailed": "登录失败，请检查用户名和密码",
     "loginError": "登录过程中出现错误",

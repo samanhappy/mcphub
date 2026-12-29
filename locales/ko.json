@@ -199,6 +199,7 @@
     "error.invalid_code": "유효하지 않은 인가 코드. 재시도 필요",
     "error.unable_to_get_user_info": "ID 공급자에서 사용자 정보 불러오기 불가",
     "error.email_domain_not_allowed": "이메일 도메인 로그인 허용 안 됨. 회사 계정 사용 필요",
+    "error.email_not_verified": "ID 공급자에서 이메일 주소 인증 후 다시 시도 필요",
     "emptyFields": "사용자 이름과 비밀번호 입력 필요",
     "loginFailed": "로그인 실패. 사용자 이름과 비밀번호 확인 필요",
     "loginError": "로그인 중 오류 발생",
