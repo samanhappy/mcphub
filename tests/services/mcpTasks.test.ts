@@ -68,3 +68,55 @@ it('reserves capacity before dispatch and counts only live tasks after calls set
     },
   );
 });
+
+it('keeps on-demand STDIO calls synchronous even when another server enables Tasks', async () => {
+  const capabilities = { extensions: { [TASKS_EXTENSION]: {} } };
+  const upstream = (name: string, startOnDemand: boolean) => ({
+    name,
+    config: { command: 'jobs', startOnDemand },
+    client: {
+      getProtocolEra: () => 'modern',
+      getServerCapabilities: () => capabilities,
+    } as unknown as Client,
+    status: 'connected' as const,
+    error: null,
+    createTime: Date.now(),
+    tools: [],
+    prompts: [],
+    resources: [],
+  });
+  const idle = upstream('idle', true);
+  const shared = upstream('shared', false);
+  await RequestContextService.getInstance().runWithCustomRequestContext(
+    { headers: {}, stateless: true, clientCapabilities: capabilities },
+    async () => {
+      const advertised = (...targets: (typeof idle)[]) => {
+        const server = new Server({ name: 'hub', version: '1' });
+        registerTaskHandlers(server, targets, async () => true);
+        return server.getCapabilities().extensions?.[TASKS_EXTENSION];
+      };
+      expect(advertised(idle)).toBeUndefined();
+      expect(advertised(idle, shared)).toEqual({});
+      const message = {
+        jsonrpc: '2.0' as const,
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'start' },
+      };
+      for (const target of [idle, shared]) {
+        const send = async () => {
+          const sent = taskWire().send(message);
+          if (target === idle) expect(sent).toEqual(message);
+          else
+            expect(sent).toMatchObject({
+              params: { _meta: { 'io.modelcontextprotocol/clientCapabilities': capabilities } },
+            });
+          return { content: [] };
+        };
+        await expect(callWithTasks(target.client, target.name, 'start', send)).resolves.toEqual({
+          content: [],
+        });
+      }
+    },
+  );
+});

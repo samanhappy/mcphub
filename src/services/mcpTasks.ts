@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Client } from '../clients/mcpSdkClient.js';
 import { TASK_REQUEST, TASKS_EXTENSION, taskExchange } from '../clients/taskWire.js';
 import type { ServerInfo } from '../types/index.js';
+import { isStdioServer } from './mcpConnectionLifecycle.js';
 import { RequestContextService, type RequestContext } from './requestContextService.js';
 import { requiresRequestCredentials } from './requestScopedRuntime.js';
 
@@ -107,6 +108,8 @@ export function registerTaskHandlers(
       status === 'connected' &&
       client?.getProtocolEra?.() === 'modern' &&
       !config?.perSessionClient &&
+      // The idle shutdown timer resumes as soon as tools/call returns a handle.
+      !(config?.startOnDemand && isStdioServer(config)) &&
       !requiresRequestCredentials(config) &&
       !config?.passthroughHeaders?.length &&
       hasTasks(client.getServerCapabilities()),

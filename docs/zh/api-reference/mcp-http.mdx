@@ -94,6 +94,8 @@ STDIO 也默认自动协商。SDK 使用临时进程探测，旧服务不支持�
 
 后续请求应使用相同的凭据、路由和可选的 `X-MCPHub-State-Id`。MCPHub 每次都会复查工具权限。任务句柄只在当前 MCPHub 进程和原共享 STDIO 或 Streamable HTTP 连接上有效，有效期取上游 TTL 和 24 小时中的较短值。多副本部署需使用粘性路由。会话隔离、个人凭据、请求级凭据及透传请求头的连接暂不支持任务透传。
 
+使用 STDIO 任务透传时需关闭 `startOnDemand`，避免进程因空闲而关闭，导致任务中断。
+
 ## Elicitation 转发
 
 MCPHub 在直接工具调用和智能路由的 `call_tool` 中转发 elicitation。旧版客户端可使用下表所列的模式，无状态客户端仅支持表单模式。

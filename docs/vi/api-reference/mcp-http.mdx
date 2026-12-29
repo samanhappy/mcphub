@@ -77,6 +77,8 @@ Với MCP `2026-07-28`, kiểm tra `capabilities.extensions["io.modelcontextprot
 
 Dùng cùng thông tin xác thực, route và `X-MCPHub-State-Id` (nếu có). MCPHub kiểm tra lại quyền sử dụng công cụ ở mỗi yêu cầu. ID chỉ hợp lệ trong tiến trình MCPHub hiện tại và trên kết nối STDIO hoặc Streamable HTTP dùng chung ban đầu, tối đa 24 giờ hoặc TTL của upstream nếu ngắn hơn. Khi có nhiều bản sao, hãy định tuyến các yêu cầu về cùng một bản sao. Kết nối cách ly theo phiên, dùng thông tin xác thực cá nhân, theo yêu cầu hoặc chuyển tiếp header chưa được hỗ trợ.
 
+Để chuyển tiếp Tasks qua STDIO, hãy tắt `startOnDemand` để tránh gián đoạn tác vụ khi tiến trình tự dừng do không hoạt động.
+
 ## Chuyển tiếp elicitation
 
 MCPHub chuyển tiếp elicitation trong các lệnh gọi công cụ trực tiếp và `call_tool` của Smart Routing. Client cũ có thể dùng các chế độ trong bảng dưới đây. Client không trạng thái chỉ dùng được biểu mẫu.

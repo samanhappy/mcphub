@@ -107,6 +107,8 @@ For MCP `2026-07-28`, check `server/discover` for `capabilities.extensions["io.m
 
 Use the same credential, route, and `X-MCPHub-State-Id` (if supplied). MCPHub checks tool access again on every request. Handles are private to the running hub process and the original shared STDIO or Streamable HTTP connection. They expire after the upstream TTL or 24 hours, whichever comes first. Use sticky routing with multiple replicas. Per-session, personal-credential, request-scoped and header-passthrough connections are excluded.
 
+For STDIO Tasks, disable `startOnDemand` so idle shutdown cannot interrupt a running task.
+
 ## Elicitation forwarding
 
 MCPHub forwards elicitation during direct tool calls and Smart Routing's `call_tool`. Legacy clients can use the modes below. Stateless clients can use form mode only.
