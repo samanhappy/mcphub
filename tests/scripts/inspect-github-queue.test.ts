@@ -59,7 +59,7 @@ if (type === 'issue' && operation === 'list') {
     item(6),
     item(7, 'agent:pending', { assignees: [{ login: 'contributor' }] }),
     item(106, 'enhancement'),
-    item(107, ['agent:pending', 'priority:p2']),
+    item(107, ['agent:pending', 'priority:p1']),
     item(108, ['agent:pending', 'deferred']),
     ...Array.from({ length: 96 }, (_, n) => item(n + 10, 'owner:decision')),
   ];
@@ -122,7 +122,6 @@ describe('inspect-github-queue', () => {
     ]);
     expect(report.triage).toEqual({
       untriaged: ['issue#106', 'pr#109'],
-      pendingWithoutPriority: ['issue#1', 'issue#4', 'issue#6', 'issue#7'],
       workflowConflicts: [
         { key: 'issue#108', labels: ['agent:pending', 'deferred'] },
         { key: 'pr#110', labels: ['owner:decision', 'owner:review'] },

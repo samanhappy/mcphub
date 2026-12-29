@@ -184,6 +184,7 @@ export interface BetterAuthConfig {
   basePath: string;
   trustedOrigins: string[];
   disablePasswordLogin: boolean;
+  allowedEmailDomains: string[];
   providers: {
     google: BetterAuthProviderToggle;
     github: BetterAuthProviderToggle;

@@ -347,6 +347,10 @@ export const deleteExistingUser = async (req: Request, res: Response): Promise<v
       message: 'User deleted successfully',
     });
   } catch (error) {
+    if (error instanceof UserAdminConflict) {
+      res.status(409).json({ success: false, message: error.message });
+      return;
+    }
     res.status(500).json({
       success: false,
       message: 'Internal server error',

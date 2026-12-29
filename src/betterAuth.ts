@@ -1,13 +1,24 @@
-import { betterAuth, BetterAuthOptions } from 'better-auth';
+import { APIError, betterAuth, BetterAuthOptions } from 'better-auth';
 import { genericOAuth } from 'better-auth/plugins';
 import { PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import defaultConfig, { loadSettings } from './config/index.js';
 import {
+  getBetterAuthRuntimeConfig,
   resolveBetterAuthBaseUrl,
   resolveBetterAuthRuntimeConfig,
   SsoProviderName,
 } from './services/betterAuthConfig.js';
+import {
+  createEmailDomainDatabaseHooks,
+  createEmailDomainUserInfoValidator,
+  describeSsoEmailRefusal,
+  mergeDatabaseHooks,
+} from './services/betterAuthEmailDomainHooks.js';
+import {
+  EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+  type SsoEmailRefusalCode,
+} from './services/ssoEmailDomain.js';
 import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConfigCache.js';
 import { logger } from './utils/logger.js';
 import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
@@ -30,7 +41,13 @@ const resolveSystemConfig = () => {
 
 const systemConfig = resolveSystemConfig();
 const runtimeConfig = resolveBetterAuthRuntimeConfig(systemConfig);
-const socialProviders: Record<string, { clientId: string; clientSecret: string }> = {};
+// Every provider rewrites the stored Better Auth user (email, name, image) from
+// the provider on each sign-in, so the email-domain allowlist, which checks the
+// stored row on later requests, follows the provider's current email.
+const socialProviders: Record<
+  string,
+  { clientId: string; clientSecret: string; overrideUserInfoOnSignIn: boolean }
+> = {};
 const plugins: any[] = [];
 // The providers this auth instance can sign in with; fixed for the process lifetime
 export const registeredSsoProviders: SsoProviderName[] = [];
@@ -42,6 +59,7 @@ if (
   socialProviders.google = {
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    overrideUserInfoOnSignIn: true,
   };
   registeredSsoProviders.push('google');
 }
@@ -53,6 +71,7 @@ if (
   socialProviders.github = {
     clientId: process.env.GITHUB_CLIENT_ID,
     clientSecret: process.env.GITHUB_CLIENT_SECRET,
+    overrideUserInfoOnSignIn: true,
   };
   registeredSsoProviders.push('github');
 }
@@ -77,6 +96,7 @@ if (
           scopes: runtimeConfig.providers.oidc.scopes,
           pkce: runtimeConfig.providers.oidc.pkce,
           prompt: runtimeConfig.providers.oidc.prompt,
+          overrideUserInfo: true,
           // Some OIDC issuers (e.g. self-hosted GitLab < 16.0) do not include
           // a `name` claim in the ID token; better-auth only exposes it via
           // the userinfo endpoint, which it skips whenever an id_token is
@@ -162,10 +182,14 @@ const oidcDatabaseHooks =
         clientId: process.env.OIDC_CLIENT_ID,
         loadIdentityAndAccount: async (betterAuthUserId, providerId) => {
           const [userResult, accountResult] = await Promise.all([
-            pool.query<{ id: string; email: string | null; name: string | null }>(
-              'select id, email, name from "user" where id = $1 limit 1',
-              [betterAuthUserId],
-            ),
+            pool.query<{
+              id: string;
+              email: string | null;
+              name: string | null;
+              emailVerified: boolean | null;
+            }>('select id, email, name, "emailVerified" from "user" where id = $1 limit 1', [
+              betterAuthUserId,
+            ]),
             pool.query<{ accountId: string }>(
               'select "accountId" from "account" where "userId" = $1 and "providerId" = $2 limit 1',
               [betterAuthUserId, providerId],
@@ -185,10 +209,35 @@ const oidcDatabaseHooks =
       })
     : undefined;
 
+/**
+ * Refusal thrown by the email-domain hooks; Better Auth's OAuth callback turns
+ * its code into `?error=<code>` on the login page.
+ */
+export const createEmailDomainRefusal = (
+  code: SsoEmailRefusalCode = EMAIL_DOMAIN_NOT_ALLOWED_CODE,
+): Error =>
+  new APIError('FORBIDDEN', {
+    code,
+    message: describeSsoEmailRefusal(code),
+  });
+
+const getAllowedEmailDomains = async () =>
+  (await getBetterAuthRuntimeConfig()).allowedEmailDomains;
+
+const emailDomainDatabaseHooks = createEmailDomainDatabaseHooks({
+  getAllowedDomains: getAllowedEmailDomains,
+  createRefusal: createEmailDomainRefusal,
+});
+
+const databaseHooks = mergeDatabaseHooks(emailDomainDatabaseHooks, oidcDatabaseHooks);
+
 const authOptions: BetterAuthOptions = {
   baseURL,
   database,
-  ...(oidcDatabaseHooks ? { databaseHooks: oidcDatabaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
+  ...(databaseHooks ? { databaseHooks: databaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
+  user: {
+    validateUserInfo: createEmailDomainUserInfoValidator(getAllowedEmailDomains),
+  },
   emailAndPassword: {
     enabled: false,
   },

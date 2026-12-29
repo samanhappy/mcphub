@@ -13,7 +13,7 @@ import { buildOperationTool, GraphQLOperationError } from '../utils/graphqlTools
 import { readGraphQLDocument } from '../utils/graphqlSources.js';
 import { parseJsonKeepingNumbers } from '../utils/faithfulNumber.js';
 import { formatOpenApiErrorData } from '../utils/openApiResponse.js';
-import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import { isSafePassthroughHeader, parsePassthroughHeader } from '../utils/passthroughHeaders.js';
 import { sanitizeStringForLogging } from '../utils/serialization.js';
 import { assertSafeUrl, ssrfConnectionOptions } from '../utils/ssrf.js';
 
@@ -164,9 +164,10 @@ export class GraphQLClient {
 
     const headers: Record<string, string> = {};
     if (passthroughHeaders && this.config.graphql?.passthroughHeaders) {
-      for (const headerName of this.config.graphql.passthroughHeaders) {
-        if (isSafePassthroughHeader(headerName) && passthroughHeaders[headerName]) {
-          headers[headerName] = passthroughHeaders[headerName];
+      for (const entry of this.config.graphql.passthroughHeaders) {
+        const { source, target } = parsePassthroughHeader(entry);
+        if (isSafePassthroughHeader(entry) && passthroughHeaders[source]) {
+          headers[target] = passthroughHeaders[source];
         }
       }
     }

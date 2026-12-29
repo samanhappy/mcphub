@@ -9,12 +9,24 @@ export interface LogEntry {
   source: string;
   message: string;
   processId?: string;
+  // Set by the backend on entries written for one upstream server (#1821).
+  serverName?: string;
 }
 
-// Fetch all logs
-export const fetchLogs = async (): Promise<LogEntry[]> => {
+// `GET /api/logs` and `GET /api/logs/stream` take `?server=<name>` to return
+// only one upstream server's entries. An empty name means every server.
+export const withServerParam = (path: string, serverName?: string): string => {
+  if (!serverName) return path;
+  const separator = path.includes('?') ? '&' : '?';
+  return `${path}${separator}server=${encodeURIComponent(serverName)}`;
+};
+
+// Fetch all logs, or only the logs of one upstream server
+export const fetchLogs = async (serverName?: string): Promise<LogEntry[]> => {
   try {
-    const response = await apiGet<{ success: boolean; data: LogEntry[]; error?: string }>('/logs');
+    const response = await apiGet<{ success: boolean; data: LogEntry[]; error?: string }>(
+      withServerParam('/logs', serverName),
+    );
 
     if (!response.success) {
       throw new Error(response.error || 'Failed to fetch logs');
@@ -42,15 +54,21 @@ export const clearLogs = async (): Promise<void> => {
 };
 
 /**
- * Singleton SSE connection manager.  Maintains a single EventSource shared
- * across all subscribers so that multiple components (e.g. the Logs page and
- * the embedding-sync alert listener) reuse one HTTP connection.
+ * SSE connection manager.  Maintains a single EventSource shared across all
+ * subscribers so that multiple components (e.g. the Logs page and the
+ * embedding-sync alert listener) reuse one HTTP connection.  A manager created
+ * with a server name streams only that server's entries (`?server=<name>`).
  */
 class LogStreamManager {
   private eventSource: EventSource | null = null;
   private subscribers = new Set<(event: MessageEvent) => void>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private openAttempts = 0;
+
+  constructor(
+    private readonly serverName?: string,
+    private readonly onIdle?: () => void,
+  ) {}
 
   /** Subscribe to incoming SSE messages.  Returns an unsubscribe callback. */
   subscribe(callback: (event: MessageEvent) => void): () => void {
@@ -64,6 +82,7 @@ class LogStreamManager {
       this.subscribers.delete(callback);
       if (this.subscribers.size === 0) {
         this.close();
+        this.onIdle?.();
       }
     };
   }
@@ -79,7 +98,7 @@ class LogStreamManager {
     }
 
     try {
-      const url = getApiUrl(`/logs/stream?token=${token}`);
+      const url = getApiUrl(withServerParam(`/logs/stream?token=${token}`, this.serverName));
 
       let redactedUrl = url;
       try {
@@ -160,19 +179,41 @@ class LogStreamManager {
 
 export const logStreamManager = new LogStreamManager();
 
-// Hook to use logs with SSE streaming
-export const useLogs = () => {
+const serverStreamManagers = new Map<string, LogStreamManager>();
+
+/**
+ * The stream manager for one upstream server, or the shared unfiltered manager
+ * when no server is given.  Per-server managers are dropped once their last
+ * subscriber leaves, so switching filters does not leave connections open.
+ */
+export const getLogStreamManager = (serverName?: string): LogStreamManager => {
+  if (!serverName) return logStreamManager;
+  let manager = serverStreamManagers.get(serverName);
+  if (!manager) {
+    manager = new LogStreamManager(serverName, () => serverStreamManagers.delete(serverName));
+    serverStreamManagers.set(serverName, manager);
+  }
+  return manager;
+};
+
+// Hook to use logs with SSE streaming, optionally for one upstream server
+export const useLogs = (serverName?: string) => {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
     let mounted = true;
+    // A new filter starts from an empty list rather than showing the previous
+    // server's entries until the fetch returns.
+    setLogs([]);
+    setLoading(true);
+    setError(null);
 
     // Fetch initial logs
     const loadInitialLogs = async () => {
       try {
-        const initialLogs = await fetchLogs();
+        const initialLogs = await fetchLogs(serverName);
         if (mounted) {
           setLogs(initialLogs);
           setLoading(false);
@@ -204,13 +245,13 @@ export const useLogs = () => {
       }
     };
 
-    const unsubscribe = logStreamManager.subscribe(handleMessage);
+    const unsubscribe = getLogStreamManager(serverName).subscribe(handleMessage);
 
     return () => {
       mounted = false;
       unsubscribe();
     };
-  }, []);
+  }, [serverName]);
 
   const clearAllLogs = async () => {
     try {

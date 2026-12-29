@@ -546,6 +546,101 @@ describe('MCP Service - passthrough headers for upstream MCP transports', () => 
     }
   });
 
+  it('keeps renamed Authorization on same-origin redirects and strips it on cross-origin redirects for streamable-http and SSE', async () => {
+    const config = jest.spyOn(systemConfigCache, 'getCachedSystemConfig').mockReturnValue({
+      routing: { bearerAuthHeaderName: 'X-Hub-Key', allowAuthorizationPassthrough: true },
+    });
+
+    const queueRedirectChain = (sameOriginPath: string, crossOriginUrl: string) => {
+      mockBaseFetch
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 307,
+          headers: new Headers({ location: sameOriginPath }),
+          body: { cancel: jest.fn() },
+        } as any)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 302,
+          headers: new Headers({ location: crossOriginUrl }),
+          body: { cancel: jest.fn() },
+        } as any)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          body: { cancel: jest.fn() },
+        } as any);
+    };
+
+    try {
+      await createTransportFromConfig('redirect-renamed-http', {
+        type: 'streamable-http',
+        url: 'https://93.184.216.34/mcp',
+        passthroughHeaders: ['Authorization -> OAI-Sites-Authorization', 'X-Custom-User-Id'],
+      });
+      await createTransportFromConfig('redirect-renamed-sse', {
+        type: 'sse',
+        url: 'https://93.184.216.34/sse',
+        passthroughHeaders: ['Authorization -> OAI-Sites-Authorization', 'X-Custom-User-Id'],
+      });
+
+      const httpOptions = (StreamableHTTPClientTransport as jest.Mock).mock.calls[0][1];
+      const sseOptions = (SSEClientTransport as jest.Mock).mock.calls[0][1];
+
+      queueRedirectChain('/v2/mcp', 'https://1.1.1.1/mcp');
+      queueRedirectChain('/v2/sse', 'https://1.1.1.1/sse');
+
+      await RequestContextService.getInstance().runWithCustomRequestContext(
+        {
+          headers: {
+            authorization: 'Bearer sites-secret',
+            'x-custom-user-id': 'user-42',
+          },
+        },
+        async () => {
+          const httpResponse = await httpOptions.fetch('https://93.184.216.34/mcp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+          });
+          expect(httpResponse.status).toBe(200);
+
+          const sseResponse = await sseOptions.eventSourceInit.fetch('https://93.184.216.34/sse', {
+            method: 'GET',
+            headers: { Accept: 'text/event-stream' },
+          });
+          expect(sseResponse.status).toBe(200);
+        },
+      );
+
+      expect(mockBaseFetch).toHaveBeenCalledTimes(6);
+
+      // Streamable HTTP: hop 1 & 2 (same-origin) keep OAI-Sites-Authorization, hop 3 (cross-origin) strips it
+      expect(
+        new Headers(mockBaseFetch.mock.calls[0][1]?.headers).get('oai-sites-authorization'),
+      ).toBe('Bearer sites-secret');
+      expect(
+        new Headers(mockBaseFetch.mock.calls[1][1]?.headers).get('oai-sites-authorization'),
+      ).toBe('Bearer sites-secret');
+      const httpHop3 = new Headers(mockBaseFetch.mock.calls[2][1]?.headers);
+      expect(httpHop3.has('oai-sites-authorization')).toBe(false);
+      expect(httpHop3.get('x-custom-user-id')).toBe('user-42');
+
+      // SSE: hop 1 & 2 (same-origin) keep OAI-Sites-Authorization, hop 3 (cross-origin) strips it
+      expect(
+        new Headers(mockBaseFetch.mock.calls[3][1]?.headers).get('oai-sites-authorization'),
+      ).toBe('Bearer sites-secret');
+      expect(
+        new Headers(mockBaseFetch.mock.calls[4][1]?.headers).get('oai-sites-authorization'),
+      ).toBe('Bearer sites-secret');
+      const sseHop3 = new Headers(mockBaseFetch.mock.calls[5][1]?.headers);
+      expect(sseHop3.has('oai-sites-authorization')).toBe(false);
+      expect(sseHop3.get('x-custom-user-id')).toBe('user-42');
+    } finally {
+      config.mockRestore();
+    }
+  });
+
   it('preserves redirect-validating dispatcher disposal through createRequestContextAwareFetch and transport.close', async () => {
     const validatingFetch = ssrf.createRedirectValidatingFetch(
       mockBaseFetch,

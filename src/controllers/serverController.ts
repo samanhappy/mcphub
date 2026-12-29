@@ -1,4 +1,13 @@
 import { getCredentialBindingDao } from '../dao/DaoFactory.js';
+import { resolveBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
+import {
+  getEnabledSsoProviderIds,
+  isPasswordLoginLockArmed,
+} from '../services/passwordLoginLock.js';
+import { hasUsableSsoAdmin } from '../services/ssoAdminGuard.js';
+import { parseEmailDomainList } from '../services/ssoEmailDomain.js';
+import { UserAdminConflict, withUserAdminLock } from '../services/userService.js';
+
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
 import { withServerConfigLock } from '../services/serverConfigLock.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
@@ -23,6 +32,8 @@ import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
 import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
+import { evaluateManagementPermission } from '../middlewares/managementPermission.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 import {
   ApiResponse,
   BatchToggleToolsRequest,
@@ -115,6 +126,9 @@ import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
 import { normalizeAuditRetentionDays, recordAuditEvent } from '../services/auditService.js';
+
+const NO_USABLE_SSO_ADMIN_MESSAGE =
+  'This change would leave no administrator who can sign in with SSO while password login is disabled';
 
 const SERVER_AUDIT_FIELDS = new Set([
   'name',
@@ -381,7 +395,16 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
     // Get current user for filtering
     const currentUser = UserContextService.getInstance().getCurrentUser();
     const isAdmin = !currentUser || currentUser.isAdmin;
-    const listOptions = { preferIdleCatalog: true };
+    const canListResources = await evaluateManagementPermission(req, 'resource.list');
+    const listServers = (page?: number, limit?: number) =>
+      canListResources
+        ? withDashboardContentContext(req, () =>
+            getServersInfo(page, limit, currentUser, undefined, {
+              preferIdleCatalog: true,
+              includeResourceTemplateCount: true,
+            }),
+          )
+        : getServersInfo(page, limit, currentUser, undefined, { preferIdleCatalog: true });
 
     // Get servers info with pagination if limit is specified
     let serversInfo: Omit<ServerInfo, 'client' | 'transport'>[];
@@ -396,8 +419,8 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
         : await serverDao.findVisibleToUserPaginated(currentUser!.username, page, limit);
 
       // Get runtime info for paginated servers
-      serversInfo = await getServersInfo(page, limit, currentUser, undefined, listOptions);
-      allServers = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers(page, limit);
+      allServers = await listServers();
 
       pagination = {
         page: paginatedResult.page,
@@ -409,7 +432,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       };
     } else {
       // No pagination, get all servers (will be filtered by mcpService)
-      serversInfo = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers();
     }
 
     // #1036 Phase 1: withhold OAuth session-recovery fields from principals
@@ -3311,6 +3334,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof auth.betterAuth.basePath === 'string' ||
         Array.isArray(auth.betterAuth.trustedOrigins) ||
         typeof auth.betterAuth.disablePasswordLogin === 'boolean' ||
+        auth.betterAuth.allowedEmailDomains !== undefined ||
         (auth.betterAuth.providers &&
           (typeof auth.betterAuth.providers.google?.enabled === 'boolean' ||
             typeof auth.betterAuth.providers.github?.enabled === 'boolean' ||
@@ -3353,6 +3377,47 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     // Get system config from DAO (supports both file and database modes)
     const systemConfigDao = getSystemConfigDao();
     let systemConfig = await systemConfigDao.get();
+    // Password-login lock state before this request mutates the stored config
+    // object in place below.
+    const currentBetterAuthRuntime = resolveBetterAuthRuntimeConfig(systemConfig);
+
+    let allowedEmailDomainsUpdate: string[] | undefined;
+    if (auth?.betterAuth?.allowedEmailDomains !== undefined) {
+      const rawDomains = auth.betterAuth.allowedEmailDomains;
+      if (
+        !Array.isArray(rawDomains) ||
+        !rawDomains.every((domain: unknown) => typeof domain === 'string')
+      ) {
+        res.status(400).json({
+          success: false,
+          message: 'allowedEmailDomains must be an array of strings',
+        });
+        return;
+      }
+      const { domains, invalid } = parseEmailDomainList(rawDomains);
+      if (invalid.length > 0) {
+        res.status(400).json({
+          success: false,
+          message: `Invalid email domains: ${invalid.join(', ')}`,
+        });
+        return;
+      }
+      allowedEmailDomainsUpdate = domains;
+    }
+
+    // Turning password login off needs proof that an administrator can still
+    // sign in: the request itself must come from an admin's SSO session.
+    const enablingPasswordLock =
+      auth?.betterAuth?.disablePasswordLogin === true &&
+      systemConfig?.auth?.betterAuth?.disablePasswordLogin !== true;
+    if (enablingPasswordLock && (req as Request & { authVia?: string }).authVia !== 'sso') {
+      res.status(409).json({
+        success: false,
+        code: 'password_login_disable_requires_sso_admin',
+        message: 'Sign in with SSO using an administrator account before disabling password login',
+      });
+      return;
+    }
 
     // Validate the merged configuration before mutating the file-backed DAO's
     // cached object. Environment overrides use the same resolver as runtime.
@@ -4018,6 +4083,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         target.disablePasswordLogin = auth.betterAuth.disablePasswordLogin;
       }
 
+      if (allowedEmailDomainsUpdate !== undefined) {
+        target.allowedEmailDomains = allowedEmailDomainsUpdate;
+      }
+
       if (Array.isArray(auth.betterAuth.trustedOrigins)) {
         target.trustedOrigins = auth.betterAuth.trustedOrigins
           .filter((origin: any): origin is string => typeof origin === 'string')
@@ -4145,9 +4214,41 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       };
     }
 
+    // While password login is off, or will be once an enabled provider applies
+    // it, a change that could shrink the set of administrators able to sign in
+    // with SSO must leave one: turning the lock on or bringing it back into
+    // force (a provider re-enabled), editing the allowlist, or switching off a
+    // provider. Checked under the user-admin lock so a concurrent demotion
+    // cannot pass the same check.
+    const nextBetterAuthRuntime = resolveBetterAuthRuntimeConfig(systemConfig);
+    const nextSsoProviderIds = getEnabledSsoProviderIds(nextBetterAuthRuntime);
+    const ssoProviderRemoved = getEnabledSsoProviderIds(currentBetterAuthRuntime).some(
+      (providerId) => !nextSsoProviderIds.includes(providerId),
+    );
+    const requiresUsableSsoAdmin =
+      isPasswordLoginLockArmed(nextBetterAuthRuntime) &&
+      (enablingPasswordLock ||
+        !isPasswordLoginLockArmed(currentBetterAuthRuntime) ||
+        allowedEmailDomainsUpdate !== undefined ||
+        ssoProviderRemoved);
+
     // Save using DAO (supports both file and database modes)
     try {
-      await systemConfigDao.update(systemConfig);
+      if (requiresUsableSsoAdmin) {
+        await withUserAdminLock(async () => {
+          if (
+            !(await hasUsableSsoAdmin({
+              allowedEmailDomains: nextBetterAuthRuntime.allowedEmailDomains,
+              enabledProviderIds: nextSsoProviderIds,
+            }))
+          ) {
+            throw new UserAdminConflict(NO_USABLE_SSO_ADMIN_MESSAGE);
+          }
+          await systemConfigDao.update(systemConfig);
+        });
+      } else {
+        await systemConfigDao.update(systemConfig);
+      }
       const changedFields = Object.keys(req.body ?? {}).flatMap((key) =>
         key === 'audit' ? (hasAuditUpdate ? ['audit.retentionDays'] : []) : [key],
       );
@@ -4178,6 +4279,14 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         message: 'System configuration updated successfully',
       });
     } catch (saveError) {
+      if (saveError instanceof UserAdminConflict) {
+        res.status(409).json({
+          success: false,
+          code: 'no_usable_sso_admin',
+          message: saveError.message,
+        });
+        return;
+      }
       logger.error('Failed to save system configuration:', saveError);
       res.status(500).json({
         success: false,

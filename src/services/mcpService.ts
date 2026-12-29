@@ -74,7 +74,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { withKeyedLock, withLockConnection, withReplicaLock } from './replicaLock.js';
 import type { ToolPolicyAudit } from '../types/index.js';
-import { isSafePassthroughHeader } from '../utils/passthroughHeaders.js';
+import {
+  getSensitivePassthroughTargetHeaders,
+  isSafePassthroughHeader,
+  parsePassthroughHeader,
+} from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
 import {
   hasPersonalOAuth,
@@ -2722,16 +2726,16 @@ export const collectPassthroughHeaders = (
 
   const passthroughHeaders: Record<string, string> = {};
 
-  for (const headerName of passthroughHeaderNames) {
-    const normalizedHeaderName = headerName.trim();
-    if (!isSafePassthroughHeader(normalizedHeaderName)) {
+  for (const entry of passthroughHeaderNames) {
+    if (!isSafePassthroughHeader(entry)) {
       continue;
     }
+    const { source, target } = parsePassthroughHeader(entry);
 
-    const headerValue = headerValueToString(getHeaderValue(requestHeaders, normalizedHeaderName));
+    const headerValue = headerValueToString(getHeaderValue(requestHeaders, source));
 
     if (headerValue !== undefined) {
-      passthroughHeaders[normalizedHeaderName] = headerValue;
+      passthroughHeaders[target] = headerValue;
     }
   }
 
@@ -2906,6 +2910,7 @@ export const createTransportFromConfig = async (
         undefined,
         undefined,
         conf.id,
+        getSensitivePassthroughTargetHeaders(conf.passthroughHeaders),
       ),
       conf.passthroughHeaders,
     );
@@ -2959,6 +2964,7 @@ export const createTransportFromConfig = async (
         undefined,
         undefined,
         conf.id,
+        getSensitivePassthroughTargetHeaders(conf.passthroughHeaders),
       ),
       conf.passthroughHeaders,
     );
@@ -4363,7 +4369,7 @@ const initializeClientsForPass = async (
             }
 
             if (capabilities?.resources) {
-              void refreshServerResourceTemplatesCache(
+              const templateDiscovery = refreshServerResourceTemplatesCache(
                 liveServerInfo,
                 client,
                 initRequestOptions || requestOptions,
@@ -4378,8 +4384,14 @@ const initializeClientsForPass = async (
                   discoveredResources = resources.resources;
                   succeededCapabilities += 1;
                 })
-                .catch((error) => {
+                .catch(async (error) => {
                   if (isDeterministicCapabilityDiscoveryError(error)) {
+                    // A template-only upstream may not implement resources/list.
+                    if ((await templateDiscovery)?.length) {
+                      succeededCapabilities += 1;
+                      discoveredResources = [];
+                      return;
+                    }
                     logger.warn(
                       'Failed to list resources for server with non-retryable protocol error',
                       {
@@ -4643,7 +4655,7 @@ export const getServersInfo = async (
   limit?: number,
   user?: any,
   serverNames?: ReadonlySet<string>,
-  options?: { preferIdleCatalog: boolean },
+  options?: { preferIdleCatalog: boolean; includeResourceTemplateCount?: boolean },
 ): Promise<Omit<ServerInfo, 'client' | 'transport'>[]> => {
   const dataService = getDataService();
   const isNonAdminUser = Boolean(user && !user.isAdmin);
@@ -4773,6 +4785,38 @@ export const getServersInfo = async (
         : presentOnce(info),
     ),
   );
+  // Project only the viewer's global-route count. Listing cards must never wake
+  // upstreams or expose the unfiltered template cache (including in allServers).
+  const templateCounts = new Map<string, number>();
+  if (options?.includeResourceTemplateCount) {
+    const policy = await getContentPolicy('');
+    const { filteredServerInfos } = await getFilteredServerInfosForGroup(undefined);
+    const visible = new Set(filteredServerInfos.map((info) => info.name));
+    const configs = new Map(allServers.map((server) => [server.name, server]));
+    await Promise.all(
+      presentedInfos.map(async ({ name, status, resourceTemplates, client }) => {
+        const config = configs.get(name);
+        if (
+          !config ||
+          config.enabled === false ||
+          status !== 'connected' ||
+          !resourceTemplates ||
+          !visible.has(name) ||
+          (client && isHubSelfConnection(client)) ||
+          !(await policy.authorize('resource.discover', { serverName: name }, true))
+        ) {
+          return;
+        }
+        const templates = await filterVisibleResourceTemplates(
+          name,
+          resourceTemplates,
+          config.resources,
+          policy,
+        );
+        templateCounts.set(name, templates.length);
+      }),
+    );
+  }
   const infos = presentedInfos
     .filter((info) => requestedServerNames.has(info.name)) // Only include requested servers
     .map(
@@ -4903,6 +4947,7 @@ export const getServersInfo = async (
             : {}),
           prompts: promptsWithEnabled,
           resources: resourcesWithEnabled,
+          ...(templateCounts.has(name) ? { resourceTemplateCount: templateCounts.get(name) } : {}),
           createTime,
           enabled,
           ...(isRequestScopedTarget(runtimeConfig) || isRequestScopedTarget(serverConfig)
@@ -6099,6 +6144,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
 });
 
 const {
+  filterVisibleResourceTemplates,
   handleListResourcesRequestImpl,
   handleListResourceTemplatesRequestImpl,
   handleReadResourceRequestImpl,
@@ -6367,7 +6413,7 @@ const createPrincipalRuntime = async (
       }
       if (!info.requestScoped && capabilities?.resources) {
         // The raw client: the protected one holds the replica credential lock while listing.
-        void refreshServerResourceTemplatesCache(
+        const templateDiscovery = refreshServerResourceTemplatesCache(
           () => info,
           client,
           resolvedConfig.options,
@@ -6386,7 +6432,11 @@ const createPrincipalRuntime = async (
                 error: summarizeErrorForLogging(error),
               },
             );
-            personalSecondaryFailure ??= error;
+            if ((await templateDiscovery)?.length) {
+              succeededPersonalCapabilities += 1;
+            } else {
+              personalSecondaryFailure ??= error;
+            }
           } else {
             throw error;
           }
@@ -6599,7 +6649,15 @@ const withModernLists =
               );
               // Tool calls on this route run on the disposable client too.
               enableToolCallElicitation(client);
-              discoveryInfo = { ...info, client, transport, tools: [], prompts: [], resources: [] };
+              discoveryInfo = {
+                ...info,
+                client,
+                transport,
+                tools: [],
+                prompts: [],
+                resources: [],
+                resourceTemplates: undefined,
+              };
               if (hasPersonalAuthentication(serverConfig)) {
                 discoveryInfo.client = protectPersonalClient(client, discoveryInfo, serverConfig);
               }
@@ -6608,7 +6666,8 @@ const withModernLists =
               scoped.set(info.name, discoveryInfo);
               await connectClientWithDiagnostics(client, transport, info.options || {});
             }
-            await refreshModernServerLists(discoveryInfo, fields);
+            // Template reads revalidate templates separately and do not need resources/list.
+            if (!extra?.dashboardTemplates) await refreshModernServerLists(discoveryInfo, fields);
           } catch (error) {
             const keepCached =
               Boolean(options?.keepCachedOnRefreshFailure) && !isDisposableClient;
@@ -6663,7 +6722,7 @@ const withPrincipalServers =
     if (operation === 'prompt' && !extra?.server) {
       const builtin = await getBuiltinPromptDao().findByName(request.params?.name);
       if (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra), extra?.server)) return handler(request, extra);
-    } else if (operation === 'resource') {
+    } else if (operation === 'resource' && !extra?.dashboardTemplates) {
       const builtin = await getBuiltinResourceDao().findByUri(request.params?.uri);
       if (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra), extra?.server)) return handler(request, extra);
     }
@@ -6770,6 +6829,9 @@ const withPrincipalServers =
           routeFailures[0];
       }
       if (failure) {
+        if (extra?.dashboardTemplates) {
+          return operation === 'list' ? { resourceTemplates: [] } : null;
+        }
         if (operation === 'resource')
           return {
             contents: [
@@ -7338,12 +7400,12 @@ const withContentPolicy =
   async (request, extra) => {
     const group = getMcpRequestGroup(extra);
     const policy = await getContentPolicy(group);
-    if (!policy.active) return handler(request, extra);
+    if (!policy.active && !extra?.dashboardTemplates) return handler(request, extra);
 
     const builtin =
       action === 'prompt.get' && !extra?.server
         ? await getBuiltinPromptDao().findByName(request.params?.name)
-        : action === 'resource.read'
+        : action === 'resource.read' && !extra?.dashboardTemplates
           ? await getBuiltinResourceDao().findByUri(request.params?.uri)
           : undefined;
     if (builtin && (await isPublishedBuiltin(builtin, group, extra?.server))) {
@@ -7392,12 +7454,24 @@ const withContentPolicy =
           : action === 'resource.read'
             ? request.params?.uri
             : undefined;
+      if (
+        extra?.dashboardTemplates &&
+        action === 'resource.read' &&
+        (!(await policy.authorize('resource.discover', { serverName: info.name }, true)) ||
+          !(await policy.authorize('resource.discover', {
+            serverName: info.name,
+            name: extra.uriTemplate,
+          })))
+      ) {
+        continue;
+      }
       if (await policy.authorize(action, { serverName: info.name, name }, name === undefined)) {
         eligible.push(info);
       }
     }
     // Reject before personal credentials, passthrough clients or discovery can be acquired.
     const result = await withRequestServers(eligible, () => handler(request, extra));
+    if (extra?.dashboardTemplates) return result;
     // Authorization can change before upstream content expires, even on stateful transports.
     return { ...result, ttlMs: 0, cacheScope: 'private' };
   };
@@ -7415,7 +7489,10 @@ const listResourcesWithPrincipal = withPrincipalServers(
   'list',
 );
 const listResourceTemplatesWithPrincipal = withPrincipalServers(
-  withCacheHints(handleListResourceTemplatesRequestImpl, false, 'resourceTemplates'),
+  withModernLists(
+    withCacheHints(handleListResourceTemplatesRequestImpl, false, 'resourceTemplates'),
+    [],
+  ),
   'list',
 );
 const readResourceWithPrincipal = withPrincipalServers(

@@ -12,6 +12,7 @@ import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
 import { scheduleBearerKeyUsage } from '../utils/bearerKeyUsage.js';
 import { keyHasGroupGrant } from '../utils/groupKeyScope.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { isUserAccessAllowed } from '../utils/userSession.js';
 
 export async function claudeMarketplace(req: Request, res: Response) {
   res.set('Cache-Control', 'private, no-store');
@@ -27,7 +28,7 @@ export async function claudeMarketplace(req: Request, res: Response) {
     if (!key) return res.sendStatus(401);
     const user =
       key.kind === 'user' && key.owner ? await getUserDao().findByUsername(key.owner) : undefined;
-    if (key.kind === 'user' && (!user || user.disabled)) return res.sendStatus(401);
+    if (key.kind === 'user' && !(await isUserAccessAllowed(user))) return res.sendStatus(401);
     if (
       key.accessType !== 'groups' &&
       key.accessType !== 'all' &&

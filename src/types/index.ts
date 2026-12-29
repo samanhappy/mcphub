@@ -1,3 +1,4 @@
+import type { UpstreamResourceTemplate } from './resourceTemplate.js';
 import type { SkillsDeliveryMode } from './hostedSkill.js';
 import type { FakeIpException } from './network.js';
 import type { ToolPolicyRule, PolicyDecision } from './toolPolicy.js';
@@ -248,6 +249,7 @@ export interface BetterAuthConfig {
   trustedOrigins?: string[]; // Explicitly trusted origins for social/OIDC login requests
   disableAutoCreate?: boolean; // When true, SSO login will not auto-create new users
   disablePasswordLogin?: boolean; // When true and an SSO provider is enabled, username/password login is refused
+  allowedEmailDomains?: string[]; // When non-empty, SSO sign-in requires a verified email in one of these domains
   providers?: {
     google?: BetterAuthProviderToggle;
     github?: BetterAuthProviderToggle;
@@ -1029,6 +1031,7 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  resourceTemplateCount?: number; // Dashboard projection after discovery permissions and resource settings
   supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
   capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
   upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only
@@ -1116,9 +1119,7 @@ export interface PromptArgument {
 }
 
 // Resource template listed by a connected MCP server
-export type UpstreamResourceTemplate = Awaited<
-  ReturnType<import('@modelcontextprotocol/client').Client['listResourceTemplates']>
->['resourceTemplates'][number];
+export type { UpstreamResourceTemplate };
 
 // Resource exposed by a connected MCP server
 export interface Resource {

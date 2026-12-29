@@ -77,6 +77,7 @@ const getDefaultBetterAuthConfig = (): BetterAuthConfig => ({
   basePath: '/api/auth/better',
   trustedOrigins: [],
   disablePasswordLogin: false,
+  allowedEmailDomains: [],
   providers: {
     google: {
       enabled: true,
@@ -116,6 +117,10 @@ const normalizeBetterAuthConfig = (config?: Partial<BetterAuthConfig>): BetterAu
     basePath: config?.basePath?.trim() || defaults.basePath,
     trustedOrigins: normalizeStringArray(config?.trustedOrigins, defaults.trustedOrigins),
     disablePasswordLogin: config?.disablePasswordLogin ?? defaults.disablePasswordLogin,
+    allowedEmailDomains: normalizeStringArray(
+      config?.allowedEmailDomains,
+      defaults.allowedEmailDomains,
+    ),
     providers: {
       google: {
         enabled: config?.providers?.google?.enabled ?? defaults.providers.google.enabled,
@@ -147,6 +152,7 @@ const mergeBetterAuthConfig = (
     ...updates,
     baseUrl: updates.baseUrl ?? current.baseUrl,
     trustedOrigins: updates.trustedOrigins ?? current.trustedOrigins,
+    allowedEmailDomains: updates.allowedEmailDomains ?? current.allowedEmailDomains,
     providers: {
       ...current.providers,
       ...updates.providers,

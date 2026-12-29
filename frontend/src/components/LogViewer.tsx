@@ -1,18 +1,34 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { LogEntry } from '../services/logService';
-import { Button } from './ui/Button';
 import { Switch } from './ui/ToggleGroup';
 import { Badge } from './ui/Badge';
+import { Select } from './ui/Select';
 import { useTranslation } from 'react-i18next';
 
 interface LogViewerProps {
   logs: LogEntry[];
   isLoading?: boolean;
   error?: Error | null;
+  // Omit to hide the Clear button.
   onClear?: () => void;
+  // The upstream server the logs are filtered to, if any.
+  serverName?: string;
+  // Upstream server names offered in the toolbar server filter dropdown.
+  serverNames?: string[];
+  // Called with a server name (or '' for all) when selecting from the dropdown or clicking a badge.
+  onSelectServer?: (serverName: string) => void;
 }
 
-const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = null, onClear }) => {
+const LogViewer: React.FC<LogViewerProps> = ({
+  logs,
+  isLoading = false,
+  error = null,
+  onClear,
+  serverName,
+  serverNames,
+  onSelectServer,
+}) => {
   const { t } = useTranslation();
   const logContainerRef = useRef<HTMLDivElement>(null);
   const [autoScroll, setAutoScroll] = useState(true);
@@ -68,18 +84,47 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
 
   return (
     <div className="flex flex-col h-full">
-      <div className="bg-card p-3 rounded-t-md flex flex-wrap items-center justify-between gap-2">
+      <div
+        className="bg-card px-3 py-2.5 rounded-t-md flex flex-wrap items-center justify-between gap-2 border-b"
+        style={{ borderColor: 'var(--hub-line)' }}
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-sm">{t('logs.filters')}:</span>
+          <span className="font-medium text-[12px]" style={{ color: 'var(--hub-ink-2)' }}>
+            {t('logs.filters')}:
+          </span>
 
           {/* Text search filter */}
-          <input
-            type="text"
-            placeholder={t('logs.search')}
-            className="shadow appearance-none border border-gray-200 dark:border-gray-700 rounded py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline form-input"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <div
+            className="hub-card flex items-center gap-2 px-2.5"
+            style={{ height: 30, width: 220, background: 'var(--hub-surface)' }}
+          >
+            <Search size={13} style={{ color: 'var(--hub-ink-3)' }} className="shrink-0" />
+            <input
+              type="text"
+              placeholder={t('logs.search')}
+              className="flex-1 min-w-0 bg-transparent outline-none text-[13px]"
+              style={{ color: 'var(--hub-ink)' }}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+
+          {/* Upstream server filter */}
+          {onSelectServer && serverNames && (
+            <Select
+              id="logs-server-filter"
+              value={serverName ?? ''}
+              onChange={onSelectServer}
+              aria-label={t('logs.server')}
+              size="sm"
+              mutedWhenEmpty
+              style={{ maxWidth: 200 }}
+              options={[
+                { value: '', label: t('logs.allServers') },
+                ...serverNames.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+          )}
 
           {/* Log type filters */}
           <div className="flex gap-1 items-center">
@@ -122,8 +167,8 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-sm">
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-[13px]" style={{ color: 'var(--hub-ink-2)' }}>
             <Switch
               id="logs-auto-scroll"
               size="compact"
@@ -134,15 +179,16 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
               {t('logs.autoScroll')}
             </label>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onClear}
-            className='btn-secondary'
-            disabled={isLoading || logs.length === 0}
-          >
-            {t('logs.clearLogs')}
-          </Button>
+          {onClear && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="hub-btn"
+              disabled={isLoading || logs.length === 0}
+            >
+              {t('logs.clearLogs')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -162,7 +208,9 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
           <div className="text-center text-muted-foreground p-8">
             {filter || typeFilter.length < 4 || sourceFilter.length < 2
               ? t('logs.noMatch')
-              : t('logs.noLogs')}
+              : serverName
+                ? t('logs.noServerLogs', { server: serverName })
+                : t('logs.noLogs')}
           </div>
         ) : (
           filteredLogs.map((log, index) => (
@@ -183,6 +231,24 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
                 {log.source === 'main' ? t('logs.main') : t('logs.child')}
                 {log.processId ? ` (${log.processId})` : ''}
               </Badge>
+              {log.serverName &&
+                (onSelectServer && log.serverName !== serverName ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelectServer(log.serverName!)}
+                    title={t('logs.filterByServer', { server: log.serverName })}
+                    aria-label={t('logs.filterByServer', { server: log.serverName })}
+                    className="mr-2 align-middle"
+                  >
+                    <Badge variant="outline" className="cursor-pointer">
+                      {log.serverName}
+                    </Badge>
+                  </button>
+                ) : (
+                  <Badge variant="outline" className="mr-2">
+                    {log.serverName}
+                  </Badge>
+                ))}
               <span className="whitespace-pre-wrap">{log.message}</span>
             </div>
           ))
