@@ -45,6 +45,17 @@ test.each(Object.entries(catalog))(
   },
 );
 
+test('stripe connects to the hosted MCP endpoint instead of the deprecated npm proxy', () => {
+  const stripe = catalog.stripe;
+  const config = getMarketInstallConfig(stripe.installations);
+
+  expect(config).toMatchObject({
+    type: 'streamable-http',
+    url: 'https://mcp.stripe.com',
+  });
+  expect(Object.values(stripe.installations).every((method) => method.type === 'http')).toBe(true);
+});
+
 test('prefers npm, uvx and default over the first listed method', () => {
   const remote = { type: 'http', url: 'https://example.com/mcp' } as const;
   const local: MarketServerInstallation = { type: 'stdio', command: 'npx', args: ['example'] };
