@@ -264,6 +264,36 @@ describe('servers command', () => {
     });
   });
 
+  it.each([
+    ['disables an enabled server', { enabled: true }, false],
+    ['disables a server without an enabled field', {}, false],
+    ['enables a disabled server', { enabled: false }, true],
+  ])('toggle without a flag %s', async (_name, config, expected) => {
+    const { client, calls } = makeClient((req) =>
+      req.method === 'GET' ? { success: true, data: { name: 'a/b', config } } : { success: true },
+    );
+    await servers.run(['toggle', 'a/b'], {}, { client });
+    expect(calls).toEqual([
+      { method: 'GET', url: 'http://hub.test/api/servers/a%2Fb', body: undefined },
+      {
+        method: 'POST',
+        url: 'http://hub.test/api/servers/a%2Fb/toggle',
+        body: { enabled: expected },
+      },
+    ]);
+  });
+
+  it.each([
+    ['--off', false],
+    ['--on=false', false],
+    ['--off=false', true],
+  ])('toggle %s sends the state without looking it up', async (flag, expected) => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await servers.run(['toggle', 'foo', flag], {}, { client });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toEqual({ enabled: expected });
+  });
+
   it('toggle rejects --on and --off together instead of disabling the server', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await expect(servers.run(['toggle', 'foo', '--on', '--off'], {}, { client })).rejects.toThrow(
