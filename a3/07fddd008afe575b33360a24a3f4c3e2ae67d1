@@ -1,0 +1,56 @@
+frontend/src/components/settings/RoutingNetworkSection.tsx
+  h_18676a549cd52a 37,43-47,74-86,141-156,165,179
+frontend/src/contexts/SettingsContext.tsx
+  h_18676a549cd52a 218,377
+frontend/src/contexts/settingsTypes.ts
+  h_18676a549cd52a 39
+frontend/src/services/configService.ts
+  h_18676a549cd52a 45
+locales/ar.json
+  h_18676a549cd52a 1336-1338
+locales/en.json
+  h_18676a549cd52a 1314-1316
+locales/es.json
+  h_18676a549cd52a 1317-1319
+locales/fr.json
+  h_18676a549cd52a 1318-1320
+locales/ko.json
+  h_18676a549cd52a 1310-1312
+locales/pt-BR.json
+  h_18676a549cd52a 1262-1264
+locales/ru.json
+  h_18676a549cd52a 809-811
+locales/tr.json
+  h_18676a549cd52a 1312-1314
+locales/uk.json
+  h_18676a549cd52a 1280-1282
+locales/vi.json
+  h_18676a549cd52a 1311-1313
+locales/zh.json
+  h_18676a549cd52a 1313-1315
+src/controllers/serverController.ts
+  h_18676a549cd52a 3058-3067,3180,3502-3505
+src/services/adminMcp/projections.ts
+  h_18676a549cd52a 211-213
+src/services/mcpService.ts
+  h_18676a549cd52a 688-690,692-700,712
+src/types/index.ts
+  h_18676a549cd52a 354
+tests/controllers/serverController-globalRouteInstructions.test.ts
+  h_18676a549cd52a 1-86
+tests/services/adminMcp/projections.test.ts
+  h_18676a549cd52a 163-176
+tests/services/mcpService-server-metadata.test.ts
+  h_18676a549cd52a 89,110,152,614-705
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a307fddd008afe575b33360a24a3f4c3e2ae67d1",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
