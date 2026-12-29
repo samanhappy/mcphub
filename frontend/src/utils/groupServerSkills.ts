@@ -36,6 +36,38 @@ export const serverSkillItems = (
   return [...items.values()];
 };
 
+/**
+ * Selects a Skill and lets it through the resource selection. MCPHub reads the URI of
+ * a SKILL.md there as access to the files in its manifest as well.
+ */
+export const allowSkill = (config: IGroupServerConfig, uri: string): IGroupServerConfig => {
+  const add = (selection: string[] | 'all' | undefined) =>
+    Array.isArray(selection) && !selection.includes(uri) ? [...selection, uri] : selection;
+  return {
+    ...config,
+    ...(config.resources ? { resources: add(config.resources) } : {}),
+    ...(config.skills ? { skills: add(config.skills) } : {}),
+  };
+};
+
+/** Selected resource URIs that the server does not list, such as allowed Skills. */
+export const unlistedResources = (
+  server: Server,
+  ...selections: (string[] | 'all' | undefined)[]
+): string[] => {
+  const listed = new Set(server.resources?.map(({ uri }) => uri));
+  const uris = selections.flatMap((selection) => (Array.isArray(selection) ? selection : []));
+  return [...new Set(uris)].filter((uri) => !listed.has(uri));
+};
+
+/**
+ * What a resource selection must include before it may be stored as "all". That would
+ * also allow every Skill of the server, so the Skills count even if they are not listed.
+ */
+export const requiredForAllResources = (server: Server, shown: string[]): string[] => [
+  ...new Set([...shown, ...(server.upstreamSkills ?? []).map(({ uri }) => uri)]),
+];
+
 /** All Skills is the default, so it is stored as no selection at all. */
 export const withSkillSelection = (
   { skills: _previous, ...config }: IGroupServerConfig,

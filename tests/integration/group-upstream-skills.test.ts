@@ -435,6 +435,38 @@ it('serves a Skill only if both the Skill and the resource selection allow it', 
   expect(await listedUris()).toEqual([deploy]);
 });
 
+it.each([
+  ['the server lists no resources', [], [`${alphaRoot}/SKILL.md`]],
+  [
+    'only some resources are selected',
+    [{ uri: 'docs://alpha/notes', name: 'notes' }],
+    ['docs://alpha/notes', `${alphaRoot}/SKILL.md`],
+  ],
+  ['all resources are selected', [{ uri: 'docs://alpha/notes', name: 'notes' }], 'all'],
+] as const)(
+  'serves an allowed Skill that is not a listed resource: %s',
+  async (_n, listing, resources) => {
+    alpha.files.set('docs://alpha/notes', 'alpha notes');
+    alpha.ordinary = [...listing];
+    const skill = `${alphaRoot}/SKILL.md`;
+    const selection = typeof resources === 'string' ? resources : [...resources];
+    await publish([
+      {
+        name: 'alpha',
+        tools: [],
+        prompts: [],
+        resources: Array.isArray(selection) ? selection.filter((uri) => uri !== skill) : [],
+      },
+    ]);
+    expect(await listedUris()).toEqual([]);
+    await publish([{ name: 'alpha', tools: [], prompts: [], resources: selection }]);
+    expect(await listedUris()).toEqual([skill]);
+    expect(await readText(skill)).toBe('# Deploy');
+    expect(await readText(`${alphaRoot}/steps.txt`)).toBe('alpha steps');
+    if (listing.length) expect(await readText('docs://alpha/notes')).toBe('alpha notes');
+  },
+);
+
 it('serves a shared Skill URI from the first server that has it selected', async () => {
   const root = 'skill://shared/release';
   alpha.addSkill(root, 'From alpha');

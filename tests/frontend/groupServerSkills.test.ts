@@ -12,8 +12,11 @@ import GroupServerSkills from '../../frontend/src/components/GroupServerSkills';
 import type { IGroupServerConfig, Server } from '../../frontend/src/types';
 import {
   activeSkillServer,
+  allowSkill,
+  requiredForAllResources,
   servesSkill,
   serverSkillItems,
+  unlistedResources,
   withSkillSelection,
 } from '../../frontend/src/utils/groupServerSkills';
 
@@ -64,6 +67,54 @@ describe('Skill selection of a group server', () => {
     });
   });
 
+  it('allows a blocked Skill by adding its SKILL.md to the resource selection', () => {
+    const notes = 'docs://alpha/notes';
+    expect(allowSkill({ name: 'alpha', resources: [notes], skills: [release] }, deploy)).toEqual({
+      name: 'alpha',
+      resources: [notes, deploy],
+      skills: [release, deploy],
+    });
+    // Skills selected by default stay selected by default.
+    expect(allowSkill({ name: 'alpha', resources: [] }, deploy)).toStrictEqual({
+      name: 'alpha',
+      resources: [deploy],
+    });
+    const allowed: IGroupServerConfig = { name: 'alpha', resources: [deploy], skills: [deploy] };
+    expect(allowSkill(allowed, deploy)).toEqual(allowed);
+    expect(allowSkill({ name: 'alpha', resources: 'all' }, deploy)).toEqual({
+      name: 'alpha',
+      resources: 'all',
+    });
+  });
+
+  it('finds allowed resources that the server does not list', () => {
+    const notes = 'docs://alpha/notes';
+    const off = 'docs://alpha/off';
+    const server = {
+      ...alpha,
+      resources: [
+        { uri: notes, name: 'notes' },
+        { uri: off, name: 'off', enabled: false },
+      ],
+    } as Server;
+    expect(unlistedResources(server, [notes, off, deploy], [deploy, release])).toEqual([
+      deploy,
+      release,
+    ]);
+    expect(unlistedResources(server, 'all', undefined)).toEqual([]);
+    expect(unlistedResources({ ...alpha, resources: undefined }, [deploy])).toEqual([deploy]);
+  });
+
+  it('does not count resources as complete while a Skill is blocked', () => {
+    // Storing "all" would allow the blocked Skill without a confirmation.
+    expect(requiredForAllResources(alpha, ['docs://alpha/notes', deploy])).toEqual([
+      'docs://alpha/notes',
+      deploy,
+      release,
+    ]);
+    expect(requiredForAllResources({ ...alpha, upstreamSkills: undefined }, ['a'])).toEqual(['a']);
+  });
+
   it('names the serving server of a Skill that several servers publish', () => {
     const active = (configs: IGroupServerConfig[], uri = release) =>
       activeSkillServer(uri, [alpha, beta], configs);
@@ -93,6 +144,7 @@ describe('Skills tab of a group server', () => {
         items: serverSkillItems(alpha, config.skills ?? 'all'),
         served: true,
         onChange: () => undefined,
+        onAllow: () => undefined,
         ...props,
       }),
     ).replace(/&quot;/g, '"');
@@ -117,6 +169,15 @@ describe('Skills tab of a group server', () => {
       'groups.skillNotListed<',
     );
     expect(render({}).match(/groups\.skillActiveSource</g)).toHaveLength(1);
+  });
+
+  it('offers to allow a selected Skill that is blocked', () => {
+    expect(render({})).not.toContain('groups.skillAllowButton');
+    expect(render({ resources: [] }).match(/groups\.skillAllowButton</g)).toHaveLength(2);
+    // An unselected one asks when it is selected.
+    expect(
+      render({ resources: [], skills: [deploy] }).match(/groups\.skillAllowButton</g),
+    ).toHaveLength(1);
   });
 
   it('says when the delivery mode of the group serves no upstream Skills', () => {

@@ -17,7 +17,15 @@ import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
 import { Switch } from '@/components/ui/ToggleGroup';
-import { servesSkill, serverSkillItems, withSkillSelection } from '@/utils/groupServerSkills';
+import { selectsAll, toggleSelection } from '@/utils/capabilitySelection';
+import {
+  allowSkill,
+  requiredForAllResources,
+  servesSkill,
+  serverSkillItems,
+  unlistedResources,
+  withSkillSelection,
+} from '@/utils/groupServerSkills';
 
 type CapabilityKey = 'tools' | 'prompts' | 'resources';
 type ServerTab = CapabilityKey | 'skills';
@@ -57,6 +65,7 @@ interface CapabilityItem {
   description?: string;
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
+  unlisted?: boolean;
 }
 
 export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
@@ -73,14 +82,12 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
   const { nameSeparator, smartRoutingConfig } = useRuntimeSettings();
   const [expandedServers, setExpandedServers] = useState<Set<string>>(new Set());
   const [activeTabs, setActiveTabs] = useState<Record<string, ServerTab>>({});
-  // The selections before editing, so that a Skill the server does not list at the
-  // moment can still be selected again after deselecting it.
-  const [initialSkills] = useState(
+  // The selections before editing and the Skills allowed since, so that an entry the
+  // server does not list can still be selected again after deselecting it.
+  const [knownSelections, setKnownSelections] = useState(
     () =>
-      new Map(
-        value.flatMap((item) =>
-          typeof item === 'string' ? [] : [[item.name, item.skills] as const],
-        ),
+      new Map<string, Pick<IGroupServerConfig, 'skills' | 'resources'>>(
+        value.flatMap((item) => (typeof item === 'string' ? [] : [[item.name, item] as const])),
       ),
   );
 
@@ -255,13 +262,26 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
         }));
     }
 
-    return (server.resources || [])
-      .filter((resource) => resource.enabled !== false)
-      .map((resource: Resource) => ({
-        key: resource.uri,
-        value: resource.uri,
-        description: resource.description,
-      }));
+    const config = normalizedValue.find(({ name }) => name === server.name);
+    const unlisted = config
+      ? unlistedResources(server, config.resources, knownSelections.get(server.name)?.resources)
+      : [];
+    return [
+      ...(server.resources || [])
+        .filter((resource) => resource.enabled !== false)
+        .map((resource: Resource) => ({
+          key: resource.uri,
+          value: resource.uri,
+          description: resource.description,
+        })),
+      ...unlisted.map((uri) => ({ key: uri, value: uri, unlisted: true })),
+    ];
+  };
+
+  // The values a selection must include before it counts as everything.
+  const getRequiredValues = (server: Server, capability: CapabilityKey) => {
+    const values = getCapabilityItems(server, capability).map((item) => item.value);
+    return capability === 'resources' ? requiredForAllResources(server, values) : values;
   };
 
   // Build one nested map (server -> item name -> cost) once per serverCosts change,
@@ -308,33 +328,16 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
       return;
     }
 
-    const currentSelection = serverConfig[capability];
-    if (currentSelection === 'all') {
-      const nextSelection = allItems.filter((value) => value !== itemValue);
-      updateServerCapability(serverName, capability, nextSelection);
-      return;
-    }
-
-    if (Array.isArray(currentSelection)) {
-      if (currentSelection.includes(itemValue)) {
-        updateServerCapability(
-          serverName,
-          capability,
-          currentSelection.filter((value) => value !== itemValue),
-        );
-        return;
-      }
-
-      const nextSelection = [...currentSelection, itemValue];
-      updateServerCapability(
-        serverName,
-        capability,
-        nextSelection.length === allItems.length ? 'all' : nextSelection,
-      );
-      return;
-    }
-
-    updateServerCapability(serverName, capability, [itemValue]);
+    updateServerCapability(
+      serverName,
+      capability,
+      toggleSelection(
+        serverConfig[capability],
+        allItems,
+        itemValue,
+        getRequiredValues(server, capability),
+      ),
+    );
   };
 
   const isServerSelected = (serverName: string) => {
@@ -407,7 +410,9 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
 
   const getSkillItems = (server: Server) => {
     const config = normalizedValue.find(({ name }) => name === server.name);
-    return config ? serverSkillItems(server, config.skills, initialSkills.get(server.name)) : [];
+    return config
+      ? serverSkillItems(server, config.skills, knownSelections.get(server.name)?.skills)
+      : [];
   };
 
   const updateServerSkills = (serverName: string, selection: string[] | 'all') =>
@@ -416,6 +421,19 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
         config.name === serverName ? withSkillSelection(config, selection) : config,
       ),
     );
+
+  const allowServerSkill = (serverName: string, uri: string) => {
+    setKnownSelections((current) => {
+      const known = current.get(serverName);
+      const resources = Array.isArray(known?.resources) ? known.resources : [];
+      return new Map(current).set(serverName, { ...known, resources: [...resources, uri] });
+    });
+    onChange(
+      normalizedValue.map((config) =>
+        config.name === serverName ? allowSkill(config, uri) : config,
+      ),
+    );
+  };
 
   const getServerSummaryBadges = (server: Server) => {
     const config = normalizedValue.find(({ name }) => name === server.name);
@@ -627,14 +645,17 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                           items={skillItems}
                           served={skillsDelivery === 'native' || skillsDelivery === 'both'}
                           onChange={(selection) => updateServerSkills(server.name, selection)}
+                          onAllow={(uri) => allowServerSkill(server.name, uri)}
                         />
                       </div>
                     )}
                     {activeCapabilities.map(({ key, titleKey, countKey, allKey }) => {
                       const items = getCapabilityItems(server, key);
                       const selectedCount = getSelectedCapabilityCount(server, key);
-                      const allSelected =
-                        serverConfig?.[key] === 'all' || selectedCount === items.length;
+                      const allSelected = selectsAll(
+                        serverConfig?.[key],
+                        getRequiredValues(server, key),
+                      );
 
                       return (
                         <div key={key} {...panelProps}>
@@ -719,9 +740,22 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                                       }
                                       className="w-3 h-3 text-blue-600 accent-[var(--hub-accent)] rounded focus:ring-blue-500"
                                     />
-                                    <span className="text-[var(--hub-ink-2)] break-all whitespace-nowrap flex-shrink-0">
+                                    <span
+                                      className={cn(
+                                        'text-[var(--hub-ink-2)] break-all',
+                                        !item.unlisted && 'whitespace-nowrap flex-shrink-0',
+                                      )}
+                                    >
                                       {item.value}
                                     </span>
+                                    {item.unlisted && (
+                                      <span
+                                        className="hub-status muted ml-auto flex-shrink-0"
+                                        title={t('groups.resourceNotListedHint')}
+                                      >
+                                        {t('groups.resourceNotListed')}
+                                      </span>
+                                    )}
                                     {(item.description ||
                                       descriptionInfo?.hasDescriptionOverride) && (
                                       <span className="min-w-0 flex items-center gap-1 text-[var(--hub-ink-3)] text-xs truncate">
