@@ -1,0 +1,72 @@
+{
+  "name": "socialscrape",
+  "display_name": "SocialScrape",
+  "description": "Hosted MCP server for reading social media: profiles, posts, comments, keyword search, ad libraries and video transcripts from 29 platforms, including TikTok, Instagram, YouTube, Facebook, X, LinkedIn and Reddit, all in one JSON format. Click Install and set the x-api-key header to a key from https://socialscrape.dev/app, or remove the header and sign in with OAuth. Successful calls use credits on the connected SocialScrape account (100 free credits at sign-up); failed calls are free. Add ?platforms=tiktok,reddit to the URL to load fewer tools.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/SocialScraper/socialscrape-mcp"
+  },
+  "homepage": "https://socialscrape.dev",
+  "author": {
+    "name": "SocialScrape",
+    "url": "https://socialscrape.dev"
+  },
+  "license": "MIT",
+  "categories": [
+    "Web Services",
+    "Marketing"
+  ],
+  "tags": [
+    "social-media",
+    "tiktok",
+    "instagram",
+    "reddit",
+    "transcripts",
+    "ad-library",
+    "comments"
+  ],
+  "arguments": {
+    "SOCIALSCRAPE_API_KEY": {
+      "description": "API key from https://socialscrape.dev/app",
+      "required": true,
+      "example": "ss_live_your_key"
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://api.socialscrape.dev/mcp",
+      "headers": {
+        "x-api-key": "${SOCIALSCRAPE_API_KEY}"
+      },
+      "description": "Hosted Streamable HTTP server.",
+      "recommended": true
+    },
+    "uvx": {
+      "type": "uvx",
+      "command": "uvx",
+      "args": [
+        "socialscrape-mcp"
+      ],
+      "env": {
+        "SOCIALSCRAPE_API_KEY": "${SOCIALSCRAPE_API_KEY}"
+      },
+      "description": "Local stdio server with the same tools."
+    }
+  },
+  "examples": [
+    {
+      "title": "Read the comments",
+      "description": "Collect comments under a post and group them.",
+      "prompt": "Get the comments on <post URL> and group them into praise, questions and complaints."
+    },
+    {
+      "title": "See a brand's ads",
+      "description": "Search an ad library.",
+      "prompt": "Which ads is <brand> running in the Meta ad library right now? List the main messages."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
