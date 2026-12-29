@@ -23,6 +23,8 @@ import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
 import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
+import { evaluateManagementPermission } from '../middlewares/managementPermission.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 import {
   ApiResponse,
   BatchToggleToolsRequest,
@@ -380,7 +382,16 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
     // Get current user for filtering
     const currentUser = UserContextService.getInstance().getCurrentUser();
     const isAdmin = !currentUser || currentUser.isAdmin;
-    const listOptions = { preferIdleCatalog: true };
+    const canListResources = await evaluateManagementPermission(req, 'resource.list');
+    const listServers = (page?: number, limit?: number) =>
+      canListResources
+        ? withDashboardContentContext(req, () =>
+            getServersInfo(page, limit, currentUser, undefined, {
+              preferIdleCatalog: true,
+              includeResourceTemplateCount: true,
+            }),
+          )
+        : getServersInfo(page, limit, currentUser, undefined, { preferIdleCatalog: true });
 
     // Get servers info with pagination if limit is specified
     let serversInfo: Omit<ServerInfo, 'client' | 'transport'>[];
@@ -395,8 +406,8 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
         : await serverDao.findVisibleToUserPaginated(currentUser!.username, page, limit);
 
       // Get runtime info for paginated servers
-      serversInfo = await getServersInfo(page, limit, currentUser, undefined, listOptions);
-      allServers = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers(page, limit);
+      allServers = await listServers();
 
       pagination = {
         page: paginatedResult.page,
@@ -408,7 +419,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       };
     } else {
       // No pagination, get all servers (will be filtered by mcpService)
-      serversInfo = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers();
     }
 
     // #1036 Phase 1: withhold OAuth session-recovery fields from principals

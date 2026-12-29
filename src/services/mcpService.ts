@@ -4377,7 +4377,7 @@ export const getServersInfo = async (
   limit?: number,
   user?: any,
   serverNames?: ReadonlySet<string>,
-  options?: { preferIdleCatalog: boolean },
+  options?: { preferIdleCatalog: boolean; includeResourceTemplateCount?: boolean },
 ): Promise<Omit<ServerInfo, 'client' | 'transport'>[]> => {
   const dataService = getDataService();
   const isNonAdminUser = Boolean(user && !user.isAdmin);
@@ -4507,6 +4507,38 @@ export const getServersInfo = async (
         : presentOnce(info),
     ),
   );
+  // Project only the viewer's global-route count. Listing cards must never wake
+  // upstreams or expose the unfiltered template cache (including in allServers).
+  const templateCounts = new Map<string, number>();
+  if (options?.includeResourceTemplateCount) {
+    const policy = await getContentPolicy('');
+    const { filteredServerInfos } = await getFilteredServerInfosForGroup(undefined);
+    const visible = new Set(filteredServerInfos.map((info) => info.name));
+    const configs = new Map(allServers.map((server) => [server.name, server]));
+    await Promise.all(
+      presentedInfos.map(async ({ name, status, resourceTemplates, client }) => {
+        const config = configs.get(name);
+        if (
+          !config ||
+          config.enabled === false ||
+          status !== 'connected' ||
+          !resourceTemplates ||
+          !visible.has(name) ||
+          (client && isHubSelfConnection(client)) ||
+          !(await policy.authorize('resource.discover', { serverName: name }, true))
+        ) {
+          return;
+        }
+        const templates = await filterVisibleResourceTemplates(
+          name,
+          resourceTemplates,
+          config.resources,
+          policy,
+        );
+        templateCounts.set(name, templates.length);
+      }),
+    );
+  }
   const infos = presentedInfos
     .filter((info) => requestedServerNames.has(info.name)) // Only include requested servers
     .map(
@@ -4611,6 +4643,7 @@ export const getServersInfo = async (
             : {}),
           prompts: promptsWithEnabled,
           resources: resourcesWithEnabled,
+          ...(templateCounts.has(name) ? { resourceTemplateCount: templateCounts.get(name) } : {}),
           createTime,
           enabled,
           ...(isRequestScopedTarget(runtimeConfig) || isRequestScopedTarget(serverConfig)
@@ -5759,6 +5792,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
 });
 
 const {
+  filterVisibleResourceTemplates,
   handleListResourcesRequestImpl,
   handleListResourceTemplatesRequestImpl,
   handleReadResourceRequestImpl,

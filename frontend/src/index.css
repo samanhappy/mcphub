@@ -656,7 +656,7 @@ input[role='switch']:disabled + .hub-switch {
     minmax(126px, 0.54fr)
     minmax(max-content, 0.45fr)
     minmax(100px, 0.5fr)
-    repeat(3, minmax(76px, 0.36fr))
+    repeat(var(--capability-count), minmax(76px, 0.36fr))
     minmax(112px, 0.5fr)
     44px
     28px;
@@ -852,7 +852,7 @@ summary.hub-personal-oauth-trigger::-webkit-details-marker {
       minmax(122px, 0.52fr)
       minmax(max-content, 0.42fr)
       minmax(88px, 0.5fr)
-      repeat(3, minmax(66px, 0.34fr))
+      repeat(var(--capability-count), minmax(66px, 0.34fr))
       minmax(100px, 0.46fr)
       44px
       28px;
@@ -1578,7 +1578,7 @@ button.hub-btn.primary.is-loading::after {
       minmax(116px, 0.5fr)
       minmax(max-content, 0.4fr)
       minmax(80px, 0.45fr)
-      repeat(3, minmax(58px, 0.3fr))
+      repeat(var(--capability-count), minmax(58px, 0.3fr))
       minmax(92px, 0.42fr)
       40px
       24px;

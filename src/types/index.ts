@@ -1021,6 +1021,7 @@ export interface ServerInfo {
   prompts: Prompt[]; // List of prompts available on the server
   resources: Resource[]; // List of resources available on the server
   resourceTemplates?: UpstreamResourceTemplate[]; // Last listed resource templates; undefined until a listing succeeds
+  resourceTemplateCount?: number; // Dashboard projection after discovery permissions and resource settings
   supportsResourceSubscribe?: boolean; // Runtime-only cached upstream resources.subscribe capability
   capabilitySummary?: UpstreamCapabilitySummary; // Runtime-only upstream extension capabilities declared at connect
   upstreamSkills?: UpstreamSkillSummary[]; // Last listed upstream skill catalog; display only

@@ -3,6 +3,7 @@ import type { Client } from '../clients/mcpSdkClient.js';
 import type {
   IGroupServerConfig,
   Resource,
+  ServerConfig,
   ServerInfo,
   UpstreamResourceTemplate,
 } from '../types/index.js';
@@ -175,6 +176,26 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
     };
   };
 
+  const filterVisibleResourceTemplates = async (
+    serverName: string,
+    templates: UpstreamResourceTemplate[],
+    resources: ServerConfig['resources'],
+    policy: Awaited<ReturnType<typeof getContentPolicy>>,
+    lookupGroup?: string,
+    groupConfig?: IGroupServerConfig,
+  ) => {
+    const selected = await filterResourceTemplatesByGroup(
+      lookupGroup,
+      serverName,
+      templates.filter((template) => resources?.[template.uriTemplate]?.enabled !== false),
+      groupConfig,
+    );
+    return policy.filter('resource.discover', selected, (template) => ({
+      serverName,
+      name: template.uriTemplate,
+    }));
+  };
+
   const handleListResourceTemplatesRequestImpl = async (_: any, extra: any) => {
     const sessionId = extra.sessionId || '';
     const group = getMcpRequestGroup(extra);
@@ -217,22 +238,13 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
           templateListFailedAt.delete(client);
         }
         const serverConfig = await getServerDao().findById(serverInfo.name);
-        const enabledTemplates = (templates.resourceTemplates || []).filter(
-          (template) => serverConfig?.resources?.[template.uriTemplate]?.enabled !== false,
-        );
-        let filteredTemplates = await filterResourceTemplatesByGroup(
-          lookupGroup,
+        const filteredTemplates = await filterVisibleResourceTemplates(
           serverInfo.name,
-          enabledTemplates,
+          templates.resourceTemplates || [],
+          serverConfig?.resources,
+          policy,
+          lookupGroup,
           serverConfigsByName.get(serverInfo.name),
-        );
-        filteredTemplates = await policy.filter(
-          'resource.discover',
-          filteredTemplates,
-          (template) => ({
-            serverName: serverInfo.name,
-            name: template.uriTemplate,
-          }),
         );
         const visible = appsRouteContext.enabled
           ? filteredTemplates
@@ -569,6 +581,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
   };
 
   return {
+    filterVisibleResourceTemplates,
     handleListResourcesRequestImpl,
     handleListResourceTemplatesRequestImpl,
     handleReadResourceRequestImpl,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useGroupData } from '../hooks/useGroupData';
@@ -151,20 +151,31 @@ function TemplateForm({
   );
 }
 
-function TemplateList({ serverName, group }: { serverName?: string; group?: string }) {
+type ResourceTemplatesProps = {
+  serverName: string;
+  onCountChange: (count: number | null, group?: string) => void;
+};
+
+function TemplateList({
+  serverName,
+  group,
+  onCountChange,
+}: ResourceTemplatesProps & { group?: string }) {
   const { t } = useTranslation();
   const [templates, setTemplates] = useState<DashboardResourceTemplate[] | null>();
   const [selected, setSelected] = useState<number>();
+  const reportCount = useEffectEvent(onCountChange);
   useEffect(() => {
     const controller = new AbortController();
-    const query = new URLSearchParams();
-    if (serverName) query.set('serverName', serverName);
+    const query = new URLSearchParams({ serverName });
     if (group) query.set('group', group);
     void apiGet<ApiResponse<DashboardResourceTemplate[]>>('/resource-templates?' + query, {
       signal: controller.signal,
     }).then((response) => {
-      if (!controller.signal.aborted)
-        setTemplates(response.success && response.data ? response.data : null);
+      if (controller.signal.aborted) return;
+      const items = response.success && response.data ? response.data : null;
+      setTemplates(items);
+      reportCount(items?.length ?? null, group);
     });
     return () => controller.abort();
   }, [serverName, group]);
@@ -182,17 +193,8 @@ function TemplateList({ serverName, group }: { serverName?: string; group?: stri
   return (
     <div className="divide-y divide-[var(--hub-line-2)]">
       {templates.map((template, index) => {
-        const {
-          name,
-          title,
-          description,
-          mimeType,
-          uriTemplate,
-          serverName,
-          annotations,
-          _meta,
-          icons,
-        } = template;
+        const { name, title, description, mimeType, uriTemplate, annotations, _meta, icons } =
+          template;
         const open = selected === index;
         return (
           <div key={index}>
@@ -207,7 +209,6 @@ function TemplateList({ serverName, group }: { serverName?: string; group?: stri
                 <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <strong className="font-medium">{title || name}</strong>
                   {title && title !== name && <span className="hub-mono text-xs">{name}</span>}
-                  <span className="text-[var(--hub-ink-2)]">{serverName}</span>
                   {mimeType && (
                     <span className="ms-auto text-xs text-[var(--hub-ink-2)]">{mimeType}</span>
                   )}
@@ -242,7 +243,7 @@ function TemplateList({ serverName, group }: { serverName?: string; group?: stri
   );
 }
 
-export default function ResourceTemplates({ serverName }: { serverName?: string }) {
+export default function ResourceTemplates({ serverName, onCountChange }: ResourceTemplatesProps) {
   const { t } = useTranslation();
   const { groups } = useGroupData();
   const [group, setGroup] = useState('');
@@ -255,7 +256,10 @@ export default function ResourceTemplates({ serverName }: { serverName?: string 
             size="sm"
             aria-label={t('nav.groups')}
             value={group}
-            onChange={setGroup}
+            onChange={(value) => {
+              setGroup(value);
+              onCountChange(null, value);
+            }}
             className="max-w-full"
             options={[
               { value: '', label: t('resourceTemplates.global') },
@@ -268,13 +272,12 @@ export default function ResourceTemplates({ serverName }: { serverName?: string 
           {t('common.refresh')}
         </button>
       </div>
-      <div className={serverName ? '' : 'hub-card overflow-hidden'}>
-        <TemplateList
-          key={JSON.stringify([serverName, group, revision])}
-          serverName={serverName}
-          group={group || undefined}
-        />
-      </div>
+      <TemplateList
+        key={JSON.stringify([serverName, group, revision])}
+        serverName={serverName}
+        group={group || undefined}
+        onCountChange={onCountChange}
+      />
     </div>
   );
 }

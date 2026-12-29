@@ -71,15 +71,18 @@ interface ServerCardProps {
   onOAuthDisconnect?: (server: Server) => Promise<boolean>;
 }
 
-type CapabilityTabKey = 'tools' | 'prompts' | 'resources';
+type CapabilityTabKey = 'tools' | 'prompts' | 'resources' | 'templates';
 
 type CapabilitySummary = {
   key: CapabilityTabKey;
   icon: LucideIcon;
   label: string;
-  total: number;
-  enabled: number;
+  total: number | undefined;
+  enabled: number | undefined;
 };
+
+const capabilityCount = ({ total, enabled }: CapabilitySummary) =>
+  total === undefined ? '—' : `${enabled}/${total}`;
 
 interface LoadingControlProps {
   isLoading: boolean;
@@ -190,8 +193,16 @@ const ServerCard = ({
 
   const [expanded, setExpanded] = useState(false);
   const [expandedTab, setExpandedTab] = useState<
-    'route' | 'tools' | 'prompts' | 'resources' | 'templates' | 'skills' | 'events' | 'cost' | null
+    'route' | CapabilityTabKey | 'skills' | 'events' | 'cost' | null
   >(server.routeStatus ? 'route' : null);
+  const browsingTemplates = expanded && expandedTab === 'templates' && canBrowseTemplates;
+  // undefined uses the server snapshot. A failed or changing selection has no known count.
+  const [listedCount, setListedCount] = useState<number | null>();
+  const templateCount =
+    !browsingTemplates || listedCount === undefined ? server.resourceTemplateCount : listedCount ?? undefined;
+  useEffect(() => {
+    if (!browsingTemplates) setListedCount(undefined);
+  }, [browsingTemplates]);
   const [isRecheckingRoute, setIsRecheckingRoute] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showReinstallDialog, setShowReinstallDialog] = useState(false);
@@ -615,6 +626,15 @@ const ServerCard = ({
       label: t('nav.resources'),
     },
   ];
+  if (canBrowseTemplates) {
+    capabilitySummaries.push({
+      key: 'templates',
+      icon: Code2,
+      total: templateCount,
+      enabled: templateCount,
+      label: t('resourceTemplates.title'),
+    });
+  }
 
   return (
     <>
@@ -625,6 +645,7 @@ const ServerCard = ({
         {/* Main row */}
         <div
           className="hub-server-card-row cursor-pointer px-4 py-3 transition-colors hover:bg-[var(--hub-surface-hover)]"
+          style={{ '--capability-count': capabilitySummaries.length } as CSSProperties}
           onClick={() => setExpanded(!expanded)}
         >
           {/* Name + description */}
@@ -908,8 +929,9 @@ const ServerCard = ({
             )}
           </div>
 
-          {/* Tools / Prompts / Resources counts */}
-          {capabilitySummaries.map(({ key, icon: Icon, total, enabled: enabledCount, label }) => {
+          {/* Capability counts */}
+          {capabilitySummaries.map((tab) => {
+            const { key, icon: Icon, total, label } = tab;
             const isEmpty = total === 0;
             const hasNew = key === 'tools' && newTools.length > 0;
             return (
@@ -918,15 +940,15 @@ const ServerCard = ({
                 className={`hub-server-capability-stat hub-mono hub-num ${isEmpty ? 'is-empty' : ''} ${hasNew ? 'has-new' : ''}`}
                 title={
                   hasNew
-                    ? `${label}: ${enabledCount}/${total} · ${t('server.newToolsCount', { count: newTools.length })}`
-                    : `${label}: ${enabledCount}/${total}`
+                    ? `${label}: ${capabilityCount(tab)} · ${t('server.newToolsCount', { count: newTools.length })}`
+                    : `${label}: ${capabilityCount(tab)}`
                 }
               >
                 <span className="text-[var(--hub-ink-3)]">
                   <CapabilityIcon icon={Icon} />
                 </span>
                 <span className="hub-server-capability-value">
-                  {isEmpty ? '0' : `${enabledCount}/${total}`}
+                  {isEmpty ? '0' : capabilityCount(tab)}
                 </span>
               </span>
             );
@@ -1154,6 +1176,7 @@ const ServerCard = ({
                 return (
                   <button
                     key={tab.key}
+                    aria-pressed={active}
                     onClick={() => setExpandedTab(active ? null : tab.key)}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
                     style={{
@@ -1165,7 +1188,7 @@ const ServerCard = ({
                     <CapabilityIcon icon={Icon} />
                     <span>{tab.label}</span>
                     <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
-                      {tab.total === 0 ? '0' : `${tab.enabled}/${tab.total}`}
+                      {tab.total === 0 ? '0' : capabilityCount(tab)}
                     </span>
                     {tab.key === 'tools' && newTools.length > 0 && (
                       <span className="hub-tag accent" title={t('server.newToolsCount', { count: newTools.length })}>
@@ -1175,23 +1198,6 @@ const ServerCard = ({
                   </button>
                 );
               })}
-
-              {canBrowseTemplates && (
-                <button
-                  type="button"
-                  aria-pressed={expandedTab === 'templates'}
-                  onClick={() => setExpandedTab(expandedTab === 'templates' ? null : 'templates')}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
-                  style={{
-                    background: expandedTab === 'templates' ? 'var(--hub-surface)' : 'transparent',
-                    border: '1px solid ' + (expandedTab === 'templates' ? 'var(--hub-line)' : 'transparent'),
-                    color: expandedTab === 'templates' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
-                  }}
-                >
-                  <CapabilityIcon icon={Code2} />
-                  <span>{t('resourceTemplates.title')}</span>
-                </button>
-              )}
 
               {/* Upstream skills / events tabs (read-only previews) */}
               {server.upstreamSkills?.length ? (
@@ -1521,8 +1527,17 @@ const ServerCard = ({
                 )}
               </div>
             )}
-            {expandedTab === 'templates' && canBrowseTemplates && (
-              <ResourceTemplates serverName={server.name} />
+            {browsingTemplates && (
+              <ResourceTemplates
+                serverName={server.name}
+                onCountChange={(count, group) => {
+                  setListedCount(count);
+                  // Refresh the collapsed card only when its global count has changed.
+                  if (!group && count !== null && count !== server.resourceTemplateCount) {
+                    onRefresh?.();
+                  }
+                }}
+              />
             )}
             {expandedTab === 'skills' && server.upstreamSkills && (
               <div className="mt-2 space-y-2">

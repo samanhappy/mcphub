@@ -38,6 +38,8 @@ jest.mock('../../src/services/mcpOAuthProvider.js', () => ({
   createOAuthProvider: jest.fn(async () => undefined),
 }));
 
+jest.mock('../../src/services/upstreamOAuthDisconnectService.js', () => ({}));
+
 jest.mock('../../src/services/groupService.js', () => ({
   getServersInGroup: jest.fn(),
   getServerConfigInGroup: jest.fn(),
@@ -130,6 +132,7 @@ jest.mock('../../src/config/index.js', () => ({
 
 import express from 'express';
 import request from 'supertest';
+import { getAllServers } from '../../src/controllers/serverController.js';
 import {
   listResourceTemplates,
   readResourceTemplate,
@@ -635,6 +638,7 @@ describe('resources/read through upstream resource templates', () => {
         next();
       });
       app.get('/resource-templates', listResourceTemplates);
+      app.get('/servers', getAllServers);
       app.post('/resource-templates/read', readResourceTemplate);
 
       it('lists a template-only server with its source and reads it even when resources/list is unsupported', async () => {
@@ -658,6 +662,9 @@ describe('resources/read through upstream resource templates', () => {
         });
         await start('alpha');
         expect(getServerByName('alpha')?.status).toBe('connected');
+        const servers = await request(app).get('/servers').expect(200);
+        expect(servers.body.data).toMatchObject([{ resources: [], resourceTemplateCount: 1 }]);
+        expect(servers.body.data[0]).not.toHaveProperty('resourceTemplates');
         const list = await request(app).get('/resource-templates').expect(200);
         expect(list.body.data).toEqual([
           { serverName: 'alpha', uriTemplate: template, ...metadata },
@@ -667,6 +674,61 @@ describe('resources/read through upstream resource templates', () => {
             .contents[0].text,
         ).toBe('alpha:' + uri);
         expect(alpha.readResource).toHaveBeenCalledWith({ uri });
+      });
+
+      it('counts only discoverable, enabled templates without querying upstream again', async () => {
+        const hidden = 'x://hidden/{id}';
+        const disabled = 'x://disabled/{id}';
+        const alpha = addUpstream('alpha', [template, hidden, disabled]);
+        await start('alpha');
+        const config = makeServerConfig('alpha', { resources: { [disabled]: { enabled: false } } });
+        mockFindAll.mockResolvedValue([config]);
+        mockFindById.mockResolvedValue(config);
+        alpha.listResourceTemplates.mockClear();
+        const calls = registerResourcePolicy(({ resource }) => resource.name !== hidden);
+
+        const servers = await request(app).get('/servers').expect(200);
+        expect(servers.body.data[0].resourceTemplateCount).toBe(1);
+        expect(servers.body.data[0]).not.toHaveProperty('resourceTemplates');
+        expect(alpha.listResourceTemplates).not.toHaveBeenCalled();
+        expect(calls).toContainEqual(
+          expect.objectContaining({
+            action: 'resource.discover',
+            context: expect.objectContaining({ routeKind: 'dashboard_api' }),
+            resource: expect.objectContaining({ name: hidden }),
+          }),
+        );
+        const list = await request(app).get('/resource-templates?serverName=alpha').expect(200);
+        expect(list.body.data.map((item: { uriTemplate: string }) => item.uriTemplate)).toEqual([
+          template,
+        ]);
+      });
+
+      it.each(['resource.list', 'resource.discover'])(
+        'withholds counts without %s',
+        async (denied) => {
+          addUpstream('alpha', [template]);
+          await start('alpha');
+          registerResourcePolicy(({ action }) => action !== denied);
+          const servers = await request(app).get('/servers').expect(200);
+          expect(servers.body.data[0]).not.toHaveProperty('resourceTemplateCount');
+        },
+      );
+
+      it('updates the card snapshot only after a successful server refresh', async () => {
+        const alpha = addUpstream('alpha', [template]);
+        await start('alpha');
+        const path = '/resource-templates?serverName=alpha';
+        alpha.listResourceTemplates.mockRejectedValueOnce(new Error('timeout'));
+        await request(app).get(path).expect(502);
+        expect(
+          (await request(app).get('/servers').expect(200)).body.data[0].resourceTemplateCount,
+        ).toBe(1);
+        alpha.listResourceTemplates.mockResolvedValueOnce({ resourceTemplates: [] });
+        await request(app).get(path).expect(200);
+        expect(
+          (await request(app).get('/servers').expect(200)).body.data[0].resourceTemplateCount,
+        ).toBe(0);
       });
 
       it('returns 502 when the selected server times out and allows a retry', async () => {
