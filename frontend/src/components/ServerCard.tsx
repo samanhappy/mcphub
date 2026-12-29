@@ -852,6 +852,7 @@ const ServerCard = ({
                 requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
                 authorizationState={server.oauth?.authorizationState}
+                hasStoredCredentials={server.oauth?.connected === true}
                 className="hub-server-card-status"
               />
             )}

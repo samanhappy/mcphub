@@ -2646,6 +2646,15 @@ export type ToolCallAuthorizationOutcome = 'unauthorized' | 'insufficient_scope'
 const hasExplicitInsufficientScopeSignal = (message: string): boolean =>
   /insufficient[_ -]?scope/i.test(message);
 
+const isHttpUnauthorizedError = (error: unknown): boolean => {
+  if (getHttpErrorStatusCode(error) === 401) return true;
+  const message =
+    typeof (error as { message?: unknown })?.message === 'string'
+      ? (error as { message: string }).message
+      : '';
+  return /Error POSTing to endpoint \(HTTP 401/.test(message);
+};
+
 export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthorizationOutcome => {
   // An expired access token with no refresh token (or a rejected refresh
   // grant) means the stored credentials are no longer accepted. These errors
@@ -2655,7 +2664,7 @@ export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthoriza
   if (isOAuthReauthorizationError(error)) return 'unauthorized';
 
   const statusCode = getHttpErrorStatusCode(error);
-  if (statusCode === 401) return 'unauthorized';
+  if (isHttpUnauthorizedError(error)) return 'unauthorized';
 
   const message =
     typeof (error as { message?: unknown })?.message === 'string'
@@ -2666,7 +2675,6 @@ export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthoriza
     // requesting more scopes would not help; require the RFC 6750 signal.
     return hasExplicitInsufficientScopeSignal(message) ? 'insufficient_scope' : 'unknown';
   }
-  if (/Error POSTing to endpoint \(HTTP 401/.test(message)) return 'unauthorized';
   return 'unknown';
 };
 
@@ -2724,6 +2732,18 @@ export const applyToolCallAuthorizationEvidence = (
 
   if (serverInfo.oauth?.authorizationState === nextState) return;
   serverInfo.oauth = { ...serverInfo.oauth, authorizationState: nextState };
+};
+
+// A later success is protected evidence only for the exact tool that returned 401.
+const unauthorizedToolNames = new WeakMap<ServerInfo, Set<string>>();
+
+const hadPriorUnauthorized = (serverInfo: ServerInfo, toolName: string): boolean =>
+  unauthorizedToolNames.get(serverInfo)?.has(toolName) === true;
+
+const rememberUnauthorizedTool = (serverInfo: ServerInfo, toolName: string): void => {
+  const toolNames = unauthorizedToolNames.get(serverInfo) ?? new Set<string>();
+  toolNames.add(toolName);
+  unauthorizedToolNames.set(serverInfo, toolNames);
 };
 
 export const collectPassthroughHeaders = (
@@ -3279,6 +3299,10 @@ const callToolWithReconnectInner = async (
     }
   }
 
+  // Capture this before the call so a retry within the same request does not
+  // become "later success" evidence unless it used a reconnected client.
+  const protectedByPriorUnauthorized = hadPriorUnauthorized(serverInfo, toolParams.name);
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const currentClient = client;
@@ -3310,14 +3334,9 @@ const callToolWithReconnectInner = async (
       );
       if (result.isError) {
         await refreshCapabilitiesAfterFailedCall(serverInfo);
-      } else if (reconnectedAfterUnauthorized) {
-        // The same call was rejected with 401 and now succeeded on the
-        // reconnected transport: the retry itself is evidence that the
-        // operation requires the current credentials, so the badge may return
-        // to authorized through this real caller (#1801). A success that did
-        // not follow a completed reconnect (the original client handled the
-        // retry after a failed reconnect) proves nothing about the fresh
-        // credentials, so the badge stays unchanged (#1812).
+      } else if (reconnectedAfterUnauthorized || protectedByPriorUnauthorized) {
+        // A successful retry on a fresh client, or a later call to the exact
+        // tool that previously returned 401, proves protected access (#2081).
         applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
       }
       return result;
@@ -3325,6 +3344,9 @@ const callToolWithReconnectInner = async (
       await refreshCapabilitiesAfterFailedCall(serverInfo);
       if (classifyToolCallAuthorization(error) === 'unauthorized') {
         sawUnauthorizedAttempt = true;
+        if (isHttpUnauthorizedError(error)) {
+          rememberUnauthorizedTool(serverInfo, toolParams.name);
+        }
       }
       if (isElicitationClientClosed(client)) {
         closeIsolatedClient(serverInfo.name, client, transport);

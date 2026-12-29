@@ -713,6 +713,25 @@ input[role='switch']:disabled + .hub-switch {
   min-width: 0;
 }
 
+.hub-status.hub-authorization-action {
+  min-height: 20px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.hub-status.hub-authorization-action:hover {
+  background: var(--hub-bg-2);
+}
+
+.hub-status.hub-authorization-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .hub-personal-oauth-trigger {
   padding: 0;
   margin: 0;
