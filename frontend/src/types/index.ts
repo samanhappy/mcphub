@@ -725,6 +725,8 @@ export interface IUser {
   isAdmin?: boolean;
   allowStdioInstall?: boolean;
   permissions?: string[];
+  /** How the current session authenticated, e.g. 'sso' or 'password'. */
+  authVia?: string;
 }
 
 // User management types

@@ -10,6 +10,7 @@ import { reconcileManualUserGroupsByNames } from './userGroupService.js';
 import type { RequestPrincipal } from './authorizationService.js';
 import { logger } from '../utils/logger.js';
 import { userAccessEvents } from './userAccessEvents.js';
+import { LAST_SSO_ADMIN_MESSAGE, wouldRemoveLastUsableSsoAdmin } from './ssoAdminGuard.js';
 
 // Get all users
 export const getAllUsers = async (): Promise<IUser[]> => {
@@ -82,7 +83,7 @@ export class UserAdminConflict extends Error {}
 
 let pendingFileMutation: Promise<unknown> = Promise.resolve();
 
-const withUserAdminLock = async <T>(
+export const withUserAdminLock = async <T>(
   run: (afterCommit: (action: () => void | Promise<void>) => void) => Promise<T>,
 ): Promise<T> => {
   if (!(getUserDao() instanceof UserDaoDbImpl)) {
@@ -182,7 +183,12 @@ export const updateUser = async (
     if (data.disabled && actor?.username === username) {
       throw new UserAdminConflict('Cannot suspend your own account');
     }
-    if (data.disabled || data.isAdmin === false) await requireOtherEnabledAdmin(user);
+    if (data.disabled || data.isAdmin === false) {
+      await requireOtherEnabledAdmin(user);
+      if (await wouldRemoveLastUsableSsoAdmin(user)) {
+        throw new UserAdminConflict(LAST_SSO_ADMIN_MESSAGE);
+      }
+    }
 
     if (data.userGroups !== undefined) {
       await reconcileManualUserGroupsByNames(username, data.userGroups, actor?.username);
@@ -286,7 +292,12 @@ export const deleteUser = async (
       if (!currentActor?.isAdmin || currentActor.disabled) return false;
     }
     const userToDelete = (await userDao.findAll()).find((user) => user.username === username);
-    if (userToDelete) await requireOtherEnabledAdmin(userToDelete);
+    if (userToDelete) {
+      await requireOtherEnabledAdmin(userToDelete);
+      if (await wouldRemoveLastUsableSsoAdmin(userToDelete)) {
+        throw new UserAdminConflict(LAST_SSO_ADMIN_MESSAGE);
+      }
+    }
 
     const visibilityUpdates: Array<{
       name: string;
@@ -359,6 +370,8 @@ export const deleteUser = async (
     }
     return deleted;
   }).catch((error) => {
+    // Admin-protection refusals carry a message the caller shows as a conflict
+    if (error instanceof UserAdminConflict) throw error;
     logger.error('Failed to delete user:', error);
     return false;
   });

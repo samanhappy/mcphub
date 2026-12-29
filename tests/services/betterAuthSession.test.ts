@@ -45,6 +45,64 @@ describe('resolveBetterAuthUser', () => {
     });
   });
 
+  // ── Email-domain allowlist ───────────────────────────────────
+
+  describe('email-domain allowlist', () => {
+    beforeEach(() => {
+      mockGetBetterAuthRuntimeConfig.mockResolvedValue({
+        enabled: true,
+        disableAutoCreate: false,
+        allowedEmailDomains: ['example.com'],
+      });
+    });
+
+    it('refuses an identity outside the allowed domains before any lookup', async () => {
+      mockSessionGet.mockResolvedValue({
+        user: { id: 'ba-out', email: 'x@gmail.com', emailVerified: true },
+      });
+
+      expect(await resolveBetterAuthUser(makeReq())).toBeNull();
+      expect(mockFindBySsoUserId).not.toHaveBeenCalled();
+      expect(mockCreateWithHashedPassword).not.toHaveBeenCalled();
+    });
+
+    it('refuses an unverified email in an allowed domain', async () => {
+      mockSessionGet.mockResolvedValue({
+        user: { id: 'ba-unv', email: 'x@example.com', emailVerified: false },
+      });
+
+      expect(await resolveBetterAuthUser(makeReq())).toBeNull();
+      expect(mockFindBySsoUserId).not.toHaveBeenCalled();
+    });
+
+    it('returns the bound user for a verified email in an allowed domain', async () => {
+      mockSessionGet.mockResolvedValue({
+        user: { id: 'ba-in', email: 'x@example.com', emailVerified: true },
+      });
+      mockFindBySsoUserId.mockResolvedValue({
+        username: 'x@example.com',
+        email: 'x@example.com',
+        ssoUserId: 'ba-in',
+        isAdmin: false,
+      });
+
+      expect((await resolveBetterAuthUser(makeReq()))?.username).toBe('x@example.com');
+    });
+
+    it('keeps current behavior when the runtime config has no allowlist field', async () => {
+      mockGetBetterAuthRuntimeConfig.mockResolvedValue({ enabled: true, disableAutoCreate: false });
+      mockSessionGet.mockResolvedValue({ user: { id: 'ba-any', email: 'x@gmail.com' } });
+      mockFindBySsoUserId.mockResolvedValue({
+        username: 'x@gmail.com',
+        email: 'x@gmail.com',
+        ssoUserId: 'ba-any',
+        isAdmin: false,
+      });
+
+      expect((await resolveBetterAuthUser(makeReq()))?.username).toBe('x@gmail.com');
+    });
+  });
+
   // ── Strict ssoUserId match ───────────────────────────────────
 
   describe('strict ssoUserId match', () => {

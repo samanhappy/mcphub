@@ -16,6 +16,7 @@ const BETTER_AUTH_ENV_KEYS = [
   'BETTER_AUTH_OIDC_PROMPT',
   'BETTER_AUTH_OIDC_TRUST_EMAIL',
   'BETTER_AUTH_DISABLE_PASSWORD_LOGIN',
+  'BETTER_AUTH_ALLOWED_EMAIL_DOMAINS',
   'INSTALL_BASE_URL',
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
@@ -133,6 +134,36 @@ describe('betterAuthConfig', () => {
       getSystemConfigMock.mockResolvedValue(oidcSettings(false));
       expect(await resolve()).toBe(true);
     });
+
+    describe('passwordLoginLockRequested', () => {
+      const resolveRequested = async (mounted: SsoProviderName[] = ['oidc']) => {
+        const { getBetterAuthRuntimeConfig, setMountedSsoProviders } = await import(
+          '../../src/services/betterAuthConfig.js'
+        );
+        setMountedSsoProviders(mounted);
+        return (await getBetterAuthRuntimeConfig()).passwordLoginLockRequested;
+      };
+
+      it('reports the stored switch even while no mounted provider makes it apply', async () => {
+        getSystemConfigMock.mockResolvedValue(oidcSettings(true));
+        expect(await resolveRequested([])).toBe(true);
+      });
+
+      it('is off by default', async () => {
+        getSystemConfigMock.mockResolvedValue(oidcSettings());
+        expect(await resolveRequested()).toBe(false);
+      });
+
+      it('follows the environment variable over the stored switch both ways', async () => {
+        process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN = 'false';
+        getSystemConfigMock.mockResolvedValue(oidcSettings(true));
+        expect(await resolveRequested()).toBe(false);
+
+        process.env.BETTER_AUTH_DISABLE_PASSWORD_LOGIN = 'true';
+        getSystemConfigMock.mockResolvedValue(oidcSettings(false));
+        expect(await resolveRequested([])).toBe(true);
+      });
+    });
   });
 
   it('enables Better Auth when only the OIDC provider is configured', async () => {
@@ -166,6 +197,8 @@ describe('betterAuthConfig', () => {
       trustedOrigins: ['https://mcp.imdevinc.home'],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
+      allowedEmailDomains: [],
       providers: {
         google: {
           enabled: false,
@@ -212,6 +245,8 @@ describe('betterAuthConfig', () => {
       trustedOrigins: [],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
+      allowedEmailDomains: [],
       providers: {
         google: {
           enabled: false,
@@ -261,6 +296,8 @@ describe('betterAuthConfig', () => {
       trustedOrigins: ['https://mcp.imdevinc.home'],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
+      allowedEmailDomains: [],
       providers: {
         google: {
           enabled: false,
@@ -422,6 +459,8 @@ describe('betterAuthConfig', () => {
       ],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
+      allowedEmailDomains: [],
       providers: {
         google: {
           enabled: false,
@@ -471,6 +510,8 @@ describe('betterAuthConfig', () => {
       trustedOrigins: [],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
+      allowedEmailDomains: [],
       providers: {
         google: {
           enabled: false,
@@ -533,6 +574,8 @@ describe('betterAuthConfig', () => {
       trustedOrigins: ['https://dao-backed.example.com'],
       disableAutoCreate: false,
       disablePasswordLogin: false,
+      passwordLoginLockRequested: false,
+      allowedEmailDomains: [],
       providers: {
         google: {
           enabled: false,
@@ -553,6 +596,53 @@ describe('betterAuthConfig', () => {
     });
 
     expect(getSystemConfigMock).not.toHaveBeenCalled();
+  });
+
+  describe('allowedEmailDomains', () => {
+    const resolveDomains = async () => {
+      const { getBetterAuthRuntimeConfig } = await import('../../src/services/betterAuthConfig.js');
+      return (await getBetterAuthRuntimeConfig()).allowedEmailDomains;
+    };
+
+    it('is empty by default', async () => {
+      expect(await resolveDomains()).toEqual([]);
+    });
+
+    it('normalizes the stored setting', async () => {
+      getSystemConfigMock.mockResolvedValue({
+        auth: { betterAuth: { allowedEmailDomains: ['@Example.com', 'example.com'] } },
+      });
+      expect(await resolveDomains()).toEqual(['example.com']);
+    });
+
+    it('lets the environment variable override the stored setting', async () => {
+      process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS = 'a.com, B.com';
+      getSystemConfigMock.mockResolvedValue({
+        auth: { betterAuth: { allowedEmailDomains: ['example.com'] } },
+      });
+      expect(await resolveDomains()).toEqual(['a.com', 'b.com']);
+    });
+
+    it('fails closed when the only configured entry is @', async () => {
+      process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS = '@';
+      const { isSsoEmailAllowed } = await import('../../src/services/ssoEmailDomain.js');
+      const domains = await resolveDomains();
+
+      expect(domains.length).toBeGreaterThan(0);
+      expect(isSsoEmailAllowed({ email: 'a@gmail.com', emailVerified: true }, domains)).toBe(false);
+    });
+
+    it('fails closed when every configured entry is invalid', async () => {
+      process.env.BETTER_AUTH_ALLOWED_EMAIL_DOMAINS = 'User@Corp.com';
+      const { isSsoEmailAllowed } = await import('../../src/services/ssoEmailDomain.js');
+      const domains = await resolveDomains();
+
+      expect(domains.length).toBeGreaterThan(0);
+      expect(isSsoEmailAllowed({ email: 'a@gmail.com', emailVerified: true }, domains)).toBe(false);
+      expect(isSsoEmailAllowed({ email: 'user@corp.com', emailVerified: true }, domains)).toBe(
+        false,
+      );
+    });
   });
 
   describe('isApiAuthExemptPath', () => {
