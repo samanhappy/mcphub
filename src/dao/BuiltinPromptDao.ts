@@ -80,7 +80,10 @@ export class BuiltinPromptDaoImpl extends JsonFileBaseDao implements BuiltinProm
       }
     }
 
-    prompts[index] = { ...prompts[index], ...data };
+    // The id comes from the route, not the body. A body `id` would rename the
+    // prompt and can collide with another prompt's id.
+    const { id: _ignoredId, ...updates } = data as Partial<BuiltinPrompt>;
+    prompts[index] = { ...prompts[index], ...updates };
     this.saveSettingsSync({ ...settings, prompts });
     return prompts[index];
   }

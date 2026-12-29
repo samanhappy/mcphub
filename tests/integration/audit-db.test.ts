@@ -64,6 +64,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
     return { success: Boolean(server) };
   }),
   addOrUpdateServer: jest.fn(),
+  startImportedServers: jest.fn(async () => undefined),
   removeServer: jest.fn(),
   closeServer: jest.fn(),
   notifyToolChanged: jest.fn(async () => undefined),

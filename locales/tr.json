@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — bu sunucu yeniden kullanılabilir beceriler sunar",
     "eventsCapability": "Olaylar",
     "eventsCapabilityHint": "MCP Events — bu sunucu kaynak olaylarını iletebilir",
+    "tasksCapability": "Görevler",
+    "tasksCapabilityHint": "MCP Tasks — Bu sunucu eşzamansız görevleri destekler",
     "upstreamSkillsHint": "Kaynak sunucunun bildirdiği becerilerin salt okunur önizlemesi.",
     "upstreamEventsHint": "Kaynak sunucunun bildirdiği olay türleri.",
     "visibility": "Görünürlük",
@@ -610,6 +612,10 @@
     "connecting": "Bağlanıyor",
     "oauthRequired": "OAuth Gerekli",
     "clickToAuthorize": "OAuth ile yetkilendirmek için tıklayın",
+    "authVerified": "Yetkilendirildi",
+    "authUnauthorized": "Yetkisiz",
+    "authUnverified": "Yetkilendirme doğrulanmadı",
+    "authStateHint": "Yetkilendirme durumu, bağlantıdan ayrı izlenir",
     "oauthWindowOpened": "OAuth yetkilendirme penceresi açıldı. Lütfen yetkilendirmeyi tamamlayın.",
     "oauthClientIdHint": "Bu sunucuda önceden yapılandırılmış bir OAuth istemci kimliği var. Yetkilendirme \"invalid redirect_uri\" hatasıyla başarısız olursa, MCPHub'ın kendi OAuth istemcisini otomatik olarak kaydedebilmesi için clientId'yi kaldırın.",
     "oauthAuthorizeError": "OAuth yetkilendirme bağlantısı alınamadı. Tekrar deneyin veya sunucuyu yeniden yükleyin.",
@@ -1219,6 +1225,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "resource.updated olayını sun",
+      "resourceUpdatesHelp": "Aşağıdaki her sunucu için akış veya Webhook teslimatını seçin. Abonelere yalnızca kaynağın URI’si gönderilir.",
       "preserveEventNames": "Çok sunuculu gruplarda özgün olay adlarını koru",
       "relayUrl": "Webhook aktarma URL’si",
       "modeOff": "Kapalı",
@@ -1304,6 +1312,8 @@
     "enableGlobalRoute": "Global Yönlendirmeyi Etkinleştir",
     "enableGlobalRouteDescription": "Grup ID'si belirtmeden /sse uç noktasına bağlantıya izin ver",
     "enableGroupNameRoute": "Grup Adı Yönlendirmeyi Etkinleştir",
+    "preferGroupRoute": "Adlar aynıysa gruba öncelik ver",
+    "preferGroupRouteDescription": "Bir grup ve sunucu aynı adı taşıyorsa istekleri gruba yönlendir. Varsayılan olarak ortak yol engellenir ve grup kimliği kullanılabilir.",
     "enableGroupNameRouteDescription": "Sadece grup ID'leri yerine grup adları kullanarak /sse uç noktasına bağlantıya izin ver",
     "enableBearerAuth": "Bearer Kimlik Doğrulamasını Etkinleştir",
     "enableBearerAuthDescription": "MCP uç noktaları için bearer token kimlik doğrulaması gerektirir (varsayılan açık)",
@@ -2196,6 +2206,8 @@
     "groups": "Gruplar",
     "serversInGroup": "sunucu",
     "envVarsNeeded": "Gerekli Ortam Değişkenleri — içe aktarılan sunucuları kullanmadan önce bunları ayarlayın:",
+    "serversWaiting": "Bu sunucularda eksik değerler olduğu için henüz bağlanılmadı. Değerleri girmek için her sunucuyu düzenleyin. Bir yöneticiye ait sunucular için değişkenleri MCPHub ana makinesinde ayarlayıp yeniden başlatabilirsiniz.",
+    "itemsFailed": "İçe aktarılamadı:",
     "importResult": "Sunucular: {{serversCreated}} oluşturuldu, {{serversSkipped}} atlandı. Gruplar: {{groupsCreated}} oluşturuldu, {{groupsSkipped}} atlandı."
   },
   "cost": {

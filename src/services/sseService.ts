@@ -1,4 +1,4 @@
-import { findRouteGroup, isGroupRouteId } from '../utils/routeGroup.js';
+import { findRouteGroup, isGroupRouteId, isGroupRouteEnabled } from '../utils/routeGroup.js';
 import { Request, Response } from 'express';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, createHmac, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
@@ -1371,12 +1371,7 @@ const authorizeGroupRoute = async (
   const key = normalizeBearerScopeParam(req.params.group);
   if (!key) return true;
   const group = await findBearerScopeGroup(key);
-  // Legacy imports can contain both a group and a server at one path. Do not
-  // silently redirect either caller. The group remains addressable by its ID.
-  if (
-    group &&
-    (!canAccessGroupRoute(group) || (group.name === key && (await getServerDao().findById(key))))
-  ) {
+  if (group && (!canAccessGroupRoute(group) || !(await isGroupRouteEnabled(group, key)))) {
     res.status(403).json({ error: 'forbidden', error_description: 'Group access denied' });
     return false;
   }
@@ -1564,10 +1559,15 @@ function createEventsAuthorization(
       const current = await getSystemConfigDao().get();
       if (!current.routing?.events?.enabled || current.routing.enableBearerAuth === false)
         return undefined;
-      const group = authorizationRequest.params.group;
-      if (current.routing.enableGroupNameRoute === false && group !== groupId) return undefined;
-      const resolvedGroup = await findBearerScopeGroup(group);
+      const group = normalizeBearerScopeParam(authorizationRequest.params.group);
+      const resolvedGroup = group ? await findBearerScopeGroup(group) : undefined;
       if (resolvedGroup?.id !== groupId) return undefined;
+      if (
+        group &&
+        resolvedGroup &&
+        !(await isGroupRouteEnabled(resolvedGroup, group, current.routing))
+      )
+        return undefined;
       const result = await validateBearerAuth(authorizationRequest, resolvedGroup, {
         stateless: true,
       });

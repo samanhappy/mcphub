@@ -29,6 +29,7 @@ const mockUserDao = {
 };
 
 const mockGroupDao = {
+  findByName: jest.fn(),
   findAll: jest.fn(),
   updateServerName: jest.fn(),
 };
@@ -1077,6 +1078,22 @@ describe('serverController - updateSystemConfig', () => {
       },
     });
     mockSystemConfigDao.update.mockResolvedValue(true);
+  });
+
+  it('validates and persists a standalone group/server conflict policy', async () => {
+    mockRequest.body = { routing: { groupServerNameConflict: 'prefer-server' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    for (const groupServerNameConflict of ['prefer-group', 'deny']) {
+      mockRequest.body = { routing: { groupServerNameConflict } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockSystemConfigDao.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          routing: expect.objectContaining({ groupServerNameConflict, enableGroupNameRoute: true }),
+        }),
+      );
+    }
   });
 
   it('merges adminMcp settings', async () => {

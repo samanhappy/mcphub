@@ -1,0 +1,64 @@
+{
+  "name": "studiorouter",
+  "display_name": "Studio Router",
+  "description": "Official hosted MCP server from Studio Router. Generate and edit videos, images and audio with models such as Seedance, Muse, Wan, GPT Image and Nano Banana across multiple providers, compare their prices, and keep the results in projects. No subscription and no markup on generations: you pay the provider's price from prepaid credit, plus a fee when you top up. To connect, click Install and set the Authorization header to the word Bearer, a space and your key from https://studiorouter.com/dashboard#keys. If your MCPHub Base URL uses HTTPS, you can remove that header and sign in with OAuth instead. Before sharing it with a group: generate and upgrade_draft spend the connected account's credit, delete_media moves its results to the trash, and create_top_up_link creates a payment page and charges nothing by itself.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/studiorouter/skills"
+  },
+  "homepage": "https://studiorouter.com",
+  "author": {
+    "name": "Studio Router",
+    "url": "https://studiorouter.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation",
+    "AI Systems"
+  ],
+  "tags": [
+    "video-generation",
+    "image-generation",
+    "audio-generation",
+    "image-to-video",
+    "media"
+  ],
+  "arguments": {
+    "STUDIOROUTER_API_KEY": {
+      "description": "API key from https://studiorouter.com/dashboard#keys",
+      "required": true,
+      "example": "sr_live_..."
+    }
+  },
+  "installations": {
+    "http-api-key": {
+      "type": "http",
+      "url": "https://api.studiorouter.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${STUDIOROUTER_API_KEY}"
+      },
+      "description": "Hosted Streamable HTTP with your Studio Router API key. Works on any MCPHub, including localhost.",
+      "recommended": true
+    },
+    "http": {
+      "type": "http",
+      "url": "https://api.studiorouter.com/mcp",
+      "description": "The same server with OAuth sign-in instead of a key. Needs an HTTPS Base URL in MCPHub."
+    }
+  },
+  "examples": [
+    {
+      "title": "Compare prices",
+      "description": "See what a video would cost without generating anything.",
+      "prompt": "Use Studio Router to compare what a 5-second 1080p Seedance 2.6 video costs at each provider."
+    },
+    {
+      "title": "Turn a photo into a video",
+      "description": "Get the price first, then generate after you approve it. Add a link to your photo.",
+      "prompt": "Use Studio Router to turn this photo into a 5-second vertical video. Show me the price first."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

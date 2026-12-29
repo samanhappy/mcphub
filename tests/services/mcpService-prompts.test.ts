@@ -99,6 +99,7 @@ import {
   filterPromptsByGroup,
   filterResourceTemplatesByGroup,
   filterResourcesByGroup,
+  getServersInfo,
   handleReadResourceRequest,
   handleGetPromptRequest,
   handleListPromptsRequest,
@@ -218,6 +219,117 @@ describe('mcpService handleListPromptsRequest', () => {
     ] as any);
 
     expect(result).toEqual([]);
+  });
+
+  it('applies custom prompt descriptions stored under the bare upstream name', async () => {
+    mockGetBuiltinPromptDao.findEnabled.mockResolvedValue([]);
+    mockGetServerDao.findById.mockResolvedValue({
+      name: 'docs',
+      enabled: true,
+      prompts: {
+        review: { enabled: true, description: 'Custom review description' },
+        draft: { enabled: false, description: 'Hidden draft description' },
+      },
+    });
+    setServerInfosForTest([
+      {
+        name: 'docs',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        tools: [],
+        resources: [],
+        prompts: [
+          { name: 'docs::review', description: 'Upstream review' },
+          { name: 'docs::draft', description: 'Upstream draft' },
+        ],
+        createTime: 0,
+      },
+    ]);
+
+    try {
+      const result = await handleListPromptsRequest({}, { sessionId: 's1' });
+      expect(result.prompts).toEqual([
+        expect.objectContaining({
+          name: 'docs::review',
+          description: 'Custom review description',
+        }),
+      ]);
+    } finally {
+      setServerInfosForTest([]);
+    }
+  });
+
+  it('keeps an empty bare-name description in both the prompt list and server info', async () => {
+    const config = {
+      name: 'docs',
+      enabled: true,
+      prompts: { review: { enabled: true, description: '' } },
+    };
+    mockGetBuiltinPromptDao.findEnabled.mockResolvedValue([]);
+    mockGetServerDao.findById.mockResolvedValue(config);
+    mockGetServerDao.findAll.mockResolvedValue([config]);
+    setServerInfosForTest([
+      {
+        name: 'docs',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        tools: [],
+        resources: [],
+        prompts: [{ name: 'docs::review', description: 'Upstream review' }],
+        createTime: 0,
+      },
+    ]);
+
+    try {
+      const result = await handleListPromptsRequest({}, { sessionId: 's1' });
+      const servers = await getServersInfo();
+      expect({
+        list: result.prompts[0].description,
+        info: servers[0].prompts[0].description,
+      }).toEqual({ list: '', info: '' });
+    } finally {
+      setServerInfosForTest([]);
+    }
+  });
+
+  it('reflects bare-name prompt enabled and description overrides in getServersInfo', async () => {
+    mockGetServerDao.findAll.mockResolvedValue([
+      {
+        name: 'docs',
+        enabled: true,
+        prompts: {
+          review: { enabled: false, description: 'Custom review description' },
+        },
+      },
+    ]);
+    setServerInfosForTest([
+      {
+        name: 'docs',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        tools: [],
+        resources: [],
+        prompts: [{ name: 'docs::review', description: 'Upstream review' }],
+        createTime: 0,
+      },
+    ]);
+
+    try {
+      const servers = await getServersInfo();
+      expect(servers).toHaveLength(1);
+      expect(servers[0].prompts).toEqual([
+        expect.objectContaining({
+          name: 'docs::review',
+          description: 'Custom review description',
+          enabled: false,
+        }),
+      ]);
+    } finally {
+      setServerInfosForTest([]);
+    }
   });
 });
 

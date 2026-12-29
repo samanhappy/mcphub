@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — ce serveur expose des compétences réutilisables",
     "eventsCapability": "Événements",
     "eventsCapabilityHint": "MCP Events — ce serveur peut diffuser des événements amont",
+    "tasksCapability": "Tâches",
+    "tasksCapabilityHint": "MCP Tasks — Ce serveur prend en charge les tâches asynchrones",
     "upstreamSkillsHint": "Aperçu en lecture seule des compétences annoncées par le serveur amont.",
     "upstreamEventsHint": "Types d’événements annoncés par le serveur amont.",
     "visibility": "Visibilité",
@@ -610,6 +612,10 @@
     "connecting": "Connexion en cours",
     "oauthRequired": "OAuth requis",
     "clickToAuthorize": "Cliquez pour autoriser avec OAuth",
+    "authVerified": "Autorisé",
+    "authUnauthorized": "Non autorisé",
+    "authUnverified": "Autorisation non vérifiée",
+    "authStateHint": "Statut d'autorisation amont, suivi séparément de la connexion",
     "oauthWindowOpened": "Fenêtre d'autorisation OAuth ouverte. Veuillez compléter l'autorisation.",
     "oauthClientIdHint": "Ce serveur possède un ID client OAuth préconfiguré. Si l'autorisation échoue avec « invalid redirect_uri », supprimez le clientId pour que MCPHub puisse enregistrer automatiquement son propre client OAuth.",
     "oauthAuthorizeError": "Impossible d'obtenir un lien d'autorisation OAuth. Réessayez ou rechargez le serveur.",
@@ -1225,6 +1231,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "Proposer resource.updated",
+      "resourceUpdatesHelp": "Choisissez le flux ou le Webhook pour chaque serveur ci-dessous. Les abonnés reçoivent uniquement l’URI de la ressource.",
       "preserveEventNames": "Conserver les noms d’événements d’origine dans les groupes multiserveurs",
       "relayUrl": "URL de relais des webhooks",
       "modeOff": "Désactivé",
@@ -1310,6 +1318,8 @@
     "enableGlobalRoute": "Activer la route globale",
     "enableGlobalRouteDescription": "Autoriser les connexions au point de terminaison /sse sans spécifier d'ID de groupe",
     "enableGroupNameRoute": "Activer la route par nom de groupe",
+    "preferGroupRoute": "Privilégier le groupe en cas de nom identique",
+    "preferGroupRouteDescription": "Si un groupe et un serveur portent le même nom, diriger les requêtes vers le groupe. Par défaut, le chemin commun est bloqué et l’ID du groupe reste utilisable.",
     "enableGroupNameRouteDescription": "Autoriser les connexions au point de terminaison /sse en utilisant les noms de groupe au lieu des ID de groupe",
     "enableBearerAuth": "Activer l'authentification Bearer",
     "enableBearerAuthDescription": "Exiger une authentification par jeton Bearer pour les points de terminaison MCP (activé par défaut)",
@@ -2202,6 +2212,8 @@
     "groups": "Groupes",
     "serversInGroup": "serveur(s)",
     "envVarsNeeded": "Variables d'environnement requises — définissez-les avant d'utiliser les serveurs importés :",
+    "serversWaiting": "Pas encore connectés, car il manque des valeurs à ces serveurs. Modifiez chaque serveur pour les renseigner. Pour les serveurs appartenant à un administrateur, vous pouvez aussi définir les variables sur l'hôte MCPHub et le redémarrer.",
+    "itemsFailed": "Échec de l'importation :",
     "importResult": "Serveurs : {{serversCreated}} créés, {{serversSkipped}} ignorés. Groupes : {{groupsCreated}} créés, {{groupsSkipped}} ignorés."
   },
   "cost": {

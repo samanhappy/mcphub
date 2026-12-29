@@ -46,6 +46,7 @@ export interface ResourceSubscriptionHandle {
   upstreamUri: string;
   serverName: string;
   unsubscribe: () => Promise<void>;
+  isAuthorized: () => Promise<boolean>;
 }
 
 export class ResourceSubscriptionUnsupportedError extends Error {
@@ -351,6 +352,7 @@ export class ResourceSubscriptionManager {
       upstreamUri: sub.upstreamUri,
       serverName: sub.serverName,
       unsubscribe: () => this.unsubscribeInternal(sub, { notifyRevoked: false }),
+      isAuthorized: async () => sub.active && (await sub.authorizeDelivery()) && sub.active,
     };
   }
 

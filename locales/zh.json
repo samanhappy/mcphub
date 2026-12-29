@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — 该服务器提供可复用技能",
     "eventsCapability": "事件",
     "eventsCapabilityHint": "MCP Events — 该服务器可投递上游事件",
+    "tasksCapability": "任务",
+    "tasksCapabilityHint": "MCP Tasks — 该服务器支持异步任务",
     "upstreamSkillsHint": "上游服务器所声明技能的只读预览。",
     "upstreamEventsHint": "上游服务器所声明的事件类型。",
     "visibility": "可见性",
@@ -610,6 +612,10 @@
     "connecting": "连接中",
     "oauthRequired": "需要OAuth授权",
     "clickToAuthorize": "点击进行OAuth授权",
+    "authVerified": "已授权",
+    "authUnauthorized": "授权无效",
+    "authUnverified": "授权未验证",
+    "authStateHint": "上游授权状态，与连接状态分开跟踪",
     "oauthWindowOpened": "OAuth授权窗口已打开，请完成授权。",
     "oauthClientIdHint": "该服务器配置了预设的 OAuth 客户端 ID。如果授权因“invalid redirect_uri”失败，请删除 clientId，让 MCPHub 自动注册自己的 OAuth 客户端。",
     "oauthAuthorizeError": "无法获取 OAuth 授权链接，请重试或重新加载服务器。",
@@ -1220,6 +1226,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "提供 resource.updated 事件",
+      "resourceUpdatesHelp": "在下方为各上游选择流式或 Webhook 投递。订阅者只会收到资源 URI。",
       "preserveEventNames": "多服务器组保留上游事件原名",
       "relayUrl": "Webhook 转发地址",
       "modeOff": "关闭",
@@ -1305,6 +1313,8 @@
     "enableGlobalRoute": "启用全局路由",
     "enableGlobalRouteDescription": "允许不指定组 ID 就连接到 /sse 端点",
     "enableGroupNameRoute": "启用组名路由",
+    "preferGroupRoute": "同名时优先使用分组",
+    "preferGroupRouteDescription": "已有分组与服务器同名时，将请求路由到分组。默认拒绝访问同名路径，仍可通过分组 ID 访问。",
     "enableGroupNameRouteDescription": "允许使用组名而不仅仅是组 ID 连接到 /sse 端点",
     "enableBearerAuth": "启用 Bearer 认证",
     "enableBearerAuthDescription": "对 MCP 端点启用 Bearer 令牌认证（默认开启）",
@@ -2198,6 +2208,8 @@
     "groups": "分组",
     "serversInGroup": "个服务器",
     "envVarsNeeded": "所需环境变量 — 请在使用导入的服务器前设置这些变量：",
+    "serversWaiting": "以下服务器还缺少必要的值，因此尚未连接。请编辑服务器补全；如果服务器归管理员所有，也可以在 MCPHub 主机上设置这些变量后重启。",
+    "itemsFailed": "以下项目导入失败：",
     "importResult": "服务器：创建 {{serversCreated}} 个，跳过 {{serversSkipped}} 个。分组：创建 {{groupsCreated}} 个，跳过 {{groupsSkipped}} 个。"
   },
   "cost": {

@@ -391,6 +391,15 @@ describe('OpenAPI Generator Service', () => {
           kind: { const: 'search' },
           mixed: { type: ['string', 'integer', 'null'] },
           tree: { $ref: '#/$defs/Node' },
+          maxLength: { type: 'integer', exclusiveMinimum: 0, exclusiveMaximum: 1000000 },
+          env: {
+            type: 'object',
+            propertyNames: { type: 'string' },
+            additionalProperties: { type: 'string' },
+          },
+          range: { type: 'array', prefixItems: [{ type: 'number' }, { type: 'number' }] },
+          query: { type: 'string', examples: ['mcp'] },
+          otherQuery: { $ref: '#/properties/query' },
         },
         {
           $defs: {
@@ -404,7 +413,10 @@ describe('OpenAPI Generator Service', () => {
       await expect(SwaggerParser.validate(JSON.parse(JSON.stringify(spec)))).resolves.toBeDefined();
     });
 
-    it('advertises the resolved group ID when enableGroupNameRoute is false', async () => {
+    it.each([
+      { enableGroupNameRoute: false },
+      { enableGroupNameRoute: true, groupServerNameConflict: 'deny' as const },
+    ])('advertises the resolved group ID when a shared name is blocked by %j', async (routing) => {
       const groupId = '11111111-1111-4111-8111-111111111111';
       const groupService = await import('../../src/services/groupService.js');
       const daoModule = await import('../../src/dao/index.js');
@@ -414,8 +426,9 @@ describe('OpenAPI Generator Service', () => {
         servers: ['alpha'],
       });
       const sysDao = daoModule.getSystemConfigDao();
-      const configSpy = jest.spyOn(sysDao, 'get').mockResolvedValue({
-        routing: { enableGroupNameRoute: false },
+      const configSpy = jest.spyOn(sysDao, 'get').mockResolvedValue({ routing });
+      const serverSpy = jest.spyOn(daoModule.getServerDao(), 'findById').mockResolvedValue({
+        name: 'team-a',
       });
       mockGetServersInfo.mockResolvedValue([
         {
@@ -432,6 +445,7 @@ describe('OpenAPI Generator Service', () => {
         });
         expect(spec.servers?.[0]?.url).toBe(`https://hub.example/api/${groupId}`);
       } finally {
+        serverSpy.mockRestore();
         groupSpy.mockRestore();
         configSpy.mockRestore();
       }

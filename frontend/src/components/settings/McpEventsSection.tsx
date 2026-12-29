@@ -251,6 +251,13 @@ export default function McpEventsSection({ servers, highlighted, onDirtyChange }
             disabled={busy}
             onCheckedChange={(preserveEventNames) => setDraft({ ...draft, preserveEventNames })}
           />
+          <SettingsToggleRow
+            label={t('settings.mcpEvents.resourceUpdates')}
+            description={t('settings.mcpEvents.resourceUpdatesHelp')}
+            checked={draft.resourceUpdates ?? false}
+            disabled={busy}
+            onCheckedChange={(resourceUpdates) => setDraft({ ...draft, resourceUpdates })}
+          />
           {draft.serverIds.length > 0 && (
             <SettingsRow
               label={t('settings.mcpEvents.authorizationUrl')}

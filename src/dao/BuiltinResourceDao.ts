@@ -80,7 +80,10 @@ export class BuiltinResourceDaoImpl extends JsonFileBaseDao implements BuiltinRe
       }
     }
 
-    resources[index] = { ...resources[index], ...data };
+    // The id comes from the route, not the body. A body `id` would rename the
+    // resource and can collide with another resource's id.
+    const { id: _ignoredId, ...updates } = data as Partial<BuiltinResource>;
+    resources[index] = { ...resources[index], ...updates };
     this.saveSettingsSync({ ...settings, resources });
     return resources[index];
   }

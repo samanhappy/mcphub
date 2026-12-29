@@ -1046,6 +1046,15 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
 
         serverInfo.status = 'connected';
         serverInfo.error = null;
+        // A successful reconnect after the OAuth callback supersedes any recovery
+        // attempt scheduled while the old transport was down: clear the stale
+        // recovery state and cancel the pending retry timer, matching the other
+        // successful connect/reconnect paths (#1812).
+        serverInfo.recovery = undefined;
+        if (serverInfo.keepAliveIntervalId) {
+          clearInterval(serverInfo.keepAliveIntervalId);
+          serverInfo.keepAliveIntervalId = undefined;
+        }
         logger.log('Client connected successfully after OAuth callback', {
           serverName: serverInfo.name,
         });

@@ -1646,7 +1646,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
             targetServerInfo.requestScoped || isRequestScopedTarget(targetServerInfo.config),
           ),
           // A nested call forwards its inner arguments, which may carry a ref.
-          suppressPayload: containsStagingRef(finalArgs),
+          suppressPayload: result.resultType === 'task' || containsStagingRef(finalArgs),
           errorMessage: result.isError ? 'Tool returned error response' : undefined,
         });
 
@@ -2017,7 +2017,7 @@ export const createToolHandlers = (dependencies: ToolRoutingDependencies) => {
         ),
         // A staged call carries refs and staging paths; the ref is a download
         // capability, so it never enters the activity record.
-        suppressPayload: containsStagingRef(request.params.arguments),
+        suppressPayload: result.resultType === 'task' || containsStagingRef(request.params.arguments),
         errorMessage: result.isError ? 'Tool returned error response' : undefined,
       });
 

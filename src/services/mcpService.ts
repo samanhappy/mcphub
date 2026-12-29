@@ -33,6 +33,7 @@ export {
   summarizeToolResultForLogging,
 } from '../utils/mcpRequestLogging.js';
 import { compatibleToolNames } from '../utils/compatibleToolNames.js';
+import { callWithTasks, registerTaskHandlers } from './mcpTasks.js';
 import { getToolPolicy } from './toolPolicyService.js';
 import { getContentPolicy, type ContentAction } from './mcpContentPolicy.js';
 import type { AuthorizationAction } from './authorization/types.js';
@@ -219,6 +220,7 @@ import {
   IGroup,
   IGroupServerConfig,
   IUser,
+  UpstreamAuthorizationState,
   UpstreamResourceTemplate,
   ToolFileStagingConfig,
   SkillsDeliveryMode,
@@ -663,6 +665,7 @@ type McpServerDescriptor = {
   skillsDelivery?: SkillsDeliveryMode;
   upstreamSkills?: UpstreamSkills;
   resourcesSubscribe?: boolean;
+  routeServers: FilteredGroupServersResult;
 };
 
 const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
@@ -708,18 +711,20 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     // Built-in smart routing hints first, then the group's own text and the skills hint
     const smartRoutingInstructions =
       group && isSmartRoutingGroup(group) ? await getSmartRoutingInstructions() : undefined;
-    const { filteredServerInfos } = await getFilteredServerInfosForGroup(getGroupLookupName(group));
+    const routeServers = await getFilteredServerInfosForGroup(getGroupLookupName(group));
     return {
+      routeServers,
       name: config.mcpHubName,
       version: config.mcpHubVersion,
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
-      resourcesSubscribe: hasResourceSubscriptionSupport(filteredServerInfos),
+      resourcesSubscribe: hasResourceSubscriptionSupport(routeServers.filteredServerInfos),
     };
   }
 
-  const { filteredServerInfos } = await getFilteredServerInfosForGroup(group);
+  const routeServers = await getFilteredServerInfosForGroup(group);
+  const { filteredServerInfos } = routeServers;
   const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
@@ -732,6 +737,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       clientAdvertisesSkills() &&
       !(await findRouteGroup(group));
     return {
+      routeServers,
       upstreamSkills: proxy
         ? await withReplicaServerScope(async () => {
             const visible = getVisibleServerByName(group);
@@ -759,6 +765,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     name: config.mcpHubName,
     version: config.mcpHubVersion,
     group,
+    routeServers,
     instructions: joinInstructions(groupInstructions, unknownTarget),
     appendGroupSuffix: true,
     skillsDelivery,
@@ -773,15 +780,55 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
 
   if (!sessionId) {
     const server = createMcpServer(descriptor.name, descriptor.version, descriptor);
+    if (RequestContextService.getInstance().getRequestContext()?.stateless) {
+      const lookup = getGroupLookupName(group);
+      const { filteredServerInfos, serverConfigsByName } = descriptor.routeServers;
+      registerTaskHandlers(server, filteredServerInfos, async (info, name) =>
+        withReplicaServerScope(async () => {
+          if (getVisibleServerByName(info.name)?.client !== info.client) return false;
+          const tool = info.tools.find(
+            (t) => normalizeToolNameForServer(info.name, t.name) === name,
+          );
+          if (!tool) return false;
+          const live = await getServerDao().findById(info.name);
+          if (
+            !live ||
+            live.enabled === false ||
+            live.id !== info.config?.id ||
+            live.owner !== info.config?.owner ||
+            !getDataService().filterData([live]).length
+          ) return false;
+          const enabled = await filterToolsByConfig(info.name, [tool], live);
+          const visible = await filterToolsByGroup(
+            lookup,
+            info.name,
+            enabled,
+            serverConfigsByName.get(info.name),
+          );
+          if (!visible.length) return false;
+          const policy = await getToolPolicy(group);
+          const decision = policy.authorizeAsync
+            ? await policy.authorizeAsync(info.name, name, false, 'tool.invoke')
+            : policy.authorize(info.name, name);
+          return decision.decision !== 'deny';
+        }),
+      );
+    }
     const authorization =
       RequestContextService.getInstance().getRequestContext()?.eventsAuthorization;
-    if (group && authorization && !isSmartRoutingGroup(group)) {
-      const route = await findRouteGroup(group);
-      if (route) {
-        const { filteredServerInfos } = await getFilteredServerInfosForGroup(group, {
-          requireClient: true,
-        });
-        await registerMcpEventHandlers(server, route, authorization, filteredServerInfos);
+    if (group && authorization) {
+      const lookup = getGroupLookupName(group);
+      const route = lookup ? await findRouteGroup(lookup) : null;
+      if (route || group === '$smart') {
+        const { filteredServerInfos } = await getFilteredServerInfosForGroup(lookup);
+        await registerMcpEventHandlers(
+          server,
+          route,
+          authorization,
+          filteredServerInfos,
+          subscribeResourceForClient,
+          isSmartRoutingGroup(group),
+        );
       }
     }
     return server;
@@ -1848,6 +1895,7 @@ type StdioGrantConnection = {
   release?: () => void;
 };
 
+const stdioLaunchChecks = new WeakMap<Transport, () => void | Promise<void>>();
 const stdioGrantForTransport = new WeakMap<Transport, StdioGrantConnection>();
 // A process can be running before a regular, personal, or session runtime is published.
 const stdioConnections = new Map<string, Map<StdioGrantConnection, () => void>>();
@@ -1873,7 +1921,17 @@ export const connectClientWithDiagnostics = async (
     };
   }
   try {
-    await client.connect(transport, options);
+    // The SDK spawns a disposable STDIO probe before calling the session transport's start().
+    // Check the owner before both launches. The SDK handles STDIO fallback on the session
+    // transport, keeping it under the same grant even when the probe process exits.
+    const checkLaunch = stdioLaunchChecks.get(transport);
+    if (checkLaunch) await checkLaunch();
+    await client.connect(
+      transport,
+      transport instanceof StdioClientTransport && options?.legacyFallbackTransport
+        ? { ...options, legacyFallbackTransport: undefined }
+        : options,
+    );
     if (grant?.revoked) throw new Error(STDIO_PERMISSION_REVOKED);
   } catch (error) {
     if (grant?.started) closeIsolatedClient(grant.name, client, transport);
@@ -2484,6 +2542,9 @@ const getHttpErrorStatusCode = (error: unknown): number | undefined => {
   return undefined;
 };
 
+/** The tool ran and reported a 401 in its own result, so the call must not be sent again. */
+class ToolResultAuthError extends Error {}
+
 const isRecoverableHttp4xxError = (error: unknown): boolean => {
   const statusCode = getHttpErrorStatusCode(error);
   if (statusCode !== undefined) {
@@ -2496,6 +2557,100 @@ const isRecoverableHttp4xxError = (error: unknown): boolean => {
       : '';
 
   return /Error POSTing to endpoint \(HTTP 40[14]/.test(message);
+};
+
+/**
+ * Map a failed protected tool call to what it proves about upstream
+ * authorization (#1801). Only a 401 (or its MCP error-payload form) proves the
+ * stored credentials are not accepted; a bare 403 (e.g. a policy denial such
+ * as an IP block) is inconclusive — only an explicit `insufficient_scope`
+ * signal (RFC 6750) proves the grant lacks a scope; timeouts and 5xx are
+ * inconclusive. Per #1801 discussion, unknown must never be rendered as a
+ * re-auth prompt, so callers keep the stored credentials and may retry.
+ */
+export type ToolCallAuthorizationOutcome = 'unauthorized' | 'insufficient_scope' | 'unknown';
+
+const hasExplicitInsufficientScopeSignal = (message: string): boolean =>
+  /insufficient[_ -]?scope/i.test(message);
+
+export const classifyToolCallAuthorization = (error: unknown): ToolCallAuthorizationOutcome => {
+  // An expired access token with no refresh token (or a rejected refresh
+  // grant) means the stored credentials are no longer accepted. These errors
+  // carry no status code, so without this check they would classify as
+  // `unknown` and a stale `authorized` state would survive every failing call
+  // (#1801). isOAuthReauthorizationError (#1997) recognizes them.
+  if (isOAuthReauthorizationError(error)) return 'unauthorized';
+
+  const statusCode = getHttpErrorStatusCode(error);
+  if (statusCode === 401) return 'unauthorized';
+
+  const message =
+    typeof (error as { message?: unknown })?.message === 'string'
+      ? (error as { message: string }).message
+      : '';
+  if (statusCode === 403 || /Error POSTing to endpoint \(HTTP 403/.test(message)) {
+    // A bare 403 can be a policy denial (IP allowlist, rate limit) where
+    // requesting more scopes would not help; require the RFC 6750 signal.
+    return hasExplicitInsufficientScopeSignal(message) ? 'insufficient_scope' : 'unknown';
+  }
+  if (/Error POSTing to endpoint \(HTTP 401/.test(message)) return 'unauthorized';
+  return 'unknown';
+};
+
+/**
+ * What a finished tool call proves about upstream authorization (#1801).
+ * `success` means the upstream accepted the request with the stored
+ * credentials; the other variants come from `classifyToolCallAuthorization`.
+ * A success may carry `protected: true` when the caller has evidence that the
+ * operation actually required authorization — a completed OAuth token grant
+ * (the authorization server just issued tokens for the stored grant, wired in
+ * by the OAuth provider's `saveTokens`) or the explicit authorization flow; a
+ * plain success can come from an anonymous public tool.
+ */
+export type ToolCallAuthorizationEvidence =
+  | { outcome: 'success'; protected?: boolean }
+  | { outcome: Exclude<ToolCallAuthorizationOutcome, 'unknown'> }
+  | { outcome: 'unknown' };
+
+/**
+ * Update the runtime authorization state from real tool-call evidence (#1801).
+ * Only servers with an OAuth configuration carry a state. A successful call
+ * proves the stored credentials are accepted only when credentials exist — an
+ * anonymous public tool succeeding says nothing about authorization. A 401
+ * proves the credentials were rejected. Everything else (bare 403, timeout,
+ * 5xx, aborted call) is inconclusive: the previous state is kept, credentials
+ * are preserved, and no reauthorization is triggered.
+ */
+export const applyToolCallAuthorizationEvidence = (
+  serverInfo: ServerInfo,
+  evidence: ToolCallAuthorizationEvidence,
+): void => {
+  const oauthConfig = serverInfo.config?.oauth;
+  if (!oauthConfig) return;
+
+  const hasStoredCredentials = Boolean(oauthConfig.accessToken || oauthConfig.refreshToken);
+  let nextState: UpstreamAuthorizationState;
+  if (evidence.outcome === 'success') {
+    // A plain success cannot establish that the operation was protected: an
+    // anonymous public tool on the same server succeeds with or without the
+    // stored credentials, so it proves nothing about them. Keep the existing
+    // state — including 'unknown' and 'unauthorized' — unless the caller has
+    // evidence that a protected operation accepted the current credentials
+    // (#1801).
+    if (!evidence.protected || !hasStoredCredentials) return;
+    nextState = 'authorized';
+  } else if (evidence.outcome === 'unauthorized') {
+    nextState = 'unauthorized';
+  } else {
+    // `unknown` and `insufficient_scope` are inconclusive about whether the
+    // stored credentials are accepted: keep the previous state and the stored
+    // credentials. Scope-driven reauthorization belongs to the explicit
+    // authorization flow (#1801), not to a failed call.
+    return;
+  }
+
+  if (serverInfo.oauth?.authorizationState === nextState) return;
+  serverInfo.oauth = { ...serverInfo.oauth, authorizationState: nextState };
 };
 
 export const collectPassthroughHeaders = (
@@ -2868,12 +3023,16 @@ export const createTransportFromConfig = async (
           grant.release?.();
           await close.call(stdio);
         };
-        stdio.start = async () => {
+        const checkLaunch = async () => {
           const owner = await getUserDao().findByUsername(grant.owner);
           if (canStartStdio && !canStartStdio()) throw new QueuedConnectCancelledError();
           if (grant.revoked || !hasStdioOwnerPermission(owner)) {
             throw new Error(STDIO_PERMISSION_REVOKED);
           }
+        };
+        stdioLaunchChecks.set(stdio, checkLaunch);
+        stdio.start = async () => {
+          await checkLaunch();
           const onclose = stdio.onclose;
           stdio.onclose = () => {
             grant.release?.();
@@ -2884,8 +3043,12 @@ export const createTransportFromConfig = async (
         };
       } else if (canStartStdio) {
         const start = stdio.start.bind(stdio);
-        stdio.start = async () => {
+        const checkLaunch = () => {
           if (!canStartStdio()) throw new QueuedConnectCancelledError();
+        };
+        stdioLaunchChecks.set(stdio, checkLaunch);
+        stdio.start = async () => {
+          checkLaunch();
           await start();
         };
       }
@@ -2999,6 +3162,17 @@ const callToolWithReconnectInner = async (
   // client/transport; otherwise they mirror the shared serverInfo connection.
   let client = isolated ? isolated.client : serverInfo.client;
   let transport = isolated ? isolated.transport : serverInfo.transport;
+  // Set when an attempt fails with 401-classified evidence. A later successful
+  // retry on the reconnected transport then proves the operation requires the
+  // current credentials, which is what lets the badge return to authorized
+  // through this real caller (#1801).
+  let sawUnauthorizedAttempt = false;
+  // Set only when the 401 was followed by a successful switch to a fresh
+  // client. A retry that succeeds without that switch (e.g. the reconnect
+  // itself failed and the original client handled the retry) does not prove
+  // the new credentials were exercised, so the badge must stay unchanged
+  // (#1812).
+  let reconnectedAfterUnauthorized = false;
   if (!client) {
     throw new Error(`Client not found for server: ${serverInfo.name}`);
   }
@@ -3046,21 +3220,37 @@ const callToolWithReconnectInner = async (
                     normalizeToolNameForServer(serverInfo.name, tool.name) === toolParams.name,
                 )
               : undefined;
-          const result = await currentClient.callTool(
-            toolParams,
-            toolDefinition
-              ? { ...callOptions, toolDefinition: toolDefinition as McpTool }
-              : callOptions,
+          const result = await callWithTasks(currentClient, serverInfo.name, toolParams.name, () =>
+            currentClient.callTool(
+              toolParams,
+              toolDefinition
+                ? { ...callOptions, toolDefinition: toolDefinition as McpTool }
+                : callOptions,
+            ),
           );
           checkAuthError(result);
           return result;
         },
         downstream,
       );
-      if (result.isError) await refreshCapabilitiesAfterFailedCall(serverInfo);
+      if (result.isError) {
+        await refreshCapabilitiesAfterFailedCall(serverInfo);
+      } else if (reconnectedAfterUnauthorized) {
+        // The same call was rejected with 401 and now succeeded on the
+        // reconnected transport: the retry itself is evidence that the
+        // operation requires the current credentials, so the badge may return
+        // to authorized through this real caller (#1801). A success that did
+        // not follow a completed reconnect (the original client handled the
+        // retry after a failed reconnect) proves nothing about the fresh
+        // credentials, so the badge stays unchanged (#1812).
+        applyToolCallAuthorizationEvidence(serverInfo, { outcome: 'success', protected: true });
+      }
       return result;
     } catch (error: any) {
       await refreshCapabilitiesAfterFailedCall(serverInfo);
+      if (classifyToolCallAuthorization(error) === 'unauthorized') {
+        sawUnauthorizedAttempt = true;
+      }
       if (isElicitationClientClosed(client)) {
         closeIsolatedClient(serverInfo.name, client, transport);
         throw error;
@@ -3171,6 +3361,12 @@ const callToolWithReconnectInner = async (
           // Point the local refs at the new connection for the next attempt.
           client = newClient;
           transport = newTransport;
+          // The switch to the fresh client completed after the 401: a retry
+          // that now succeeds exercises the new credentials, which is what
+          // lets the badge return to authorized (#1812).
+          if (sawUnauthorizedAttempt) {
+            reconnectedAfterUnauthorized = true;
+          }
 
           // Reload tools list after reconnection
           try {
@@ -3186,8 +3382,8 @@ const callToolWithReconnectInner = async (
 
           logger.log(`Successfully reconnected to server: ${serverInfo.name}`);
 
-          // Continue to next attempt
-          continue;
+          // Continue to next attempt, unless the tool already ran
+          if (!(error instanceof ToolResultAuthError)) continue;
         } catch (reconnectError) {
           logger.error('Failed to reconnect to server', {
             serverName: serverInfo.name,
@@ -3205,6 +3401,8 @@ const callToolWithReconnectInner = async (
             throw error;
           }
         }
+        // The connection is ready for the next call; repeating this one could duplicate its effects.
+        if (error instanceof ToolResultAuthError) throw error;
       } else {
         const status = error?.status ?? error?.response?.status ?? error?.code;
         const connectionFailed =
@@ -3246,7 +3444,7 @@ const callToolWithReconnect = async (
       const connection = isolated?.transport ?? serverInfo.transport;
       const endTool = connection && trackRunningTool(connection, toolParams.name);
       try {
-        return await dispatchStagingCall(
+        const result = await dispatchStagingCall(
           serverInfo,
           toolParams,
           (params) =>
@@ -3261,6 +3459,16 @@ const callToolWithReconnect = async (
             ),
           stagingAskUsername(extra),
         );
+        // A completed call carries no authorization evidence by itself: a
+        // plain success cannot establish that the operation was protected, so
+        // the existing state is kept (#1801). Failures below do carry
+        // evidence.
+        return result;
+      } catch (error) {
+        applyToolCallAuthorizationEvidence(serverInfo, {
+          outcome: classifyToolCallAuthorization(error),
+        });
+        throw error;
       } finally {
         endTool?.();
       }
@@ -3458,7 +3666,11 @@ const initializeClientsForPass = async (
       // OpenAPI servers have no deferred child process, so they connect normally.
       // Preserve existing runtime state (tools/prompts populated from a previous
       // connection) so the tool list stays visible to agents even while sleeping.
-      if (expandedConf.startOnDemand === true && isStdioServer(expandedConf)) {
+      const awaitsValues =
+        Boolean(serverName) &&
+        serverName !== name &&
+        existingServerInfos.some((info) => info.name === name && info.awaitingValues);
+      if (expandedConf.startOnDemand === true && isStdioServer(expandedConf) && !awaitsValues) {
         const existingOnDemand = existingServerInfos.find((s) => s.name === name);
         const configChanged =
           JSON.stringify(withoutReadOnlyMetadata(existingOnDemand?.config)) !==
@@ -3481,6 +3693,10 @@ const initializeClientsForPass = async (
         // closed client is never "ready".
         const needsRespawn =
           configChanged || (onDemandInfo.status === 'connected' && !onDemandInfo.client);
+        // A targeted reconnect (e.g. the user edited in the missing values) ends
+        // the waiting state. Keeping the flag would permanently bypass the
+        // hidden-values error masking in getServersInfo.
+        const endsWaiting = serverName === name && onDemandInfo.awaitingValues === true;
         Object.assign(onDemandInfo, {
           owner: expandedConf.owner,
           visibility: expandedConf.visibility,
@@ -3488,6 +3704,7 @@ const initializeClientsForPass = async (
           sharedWithUsers: expandedConf.sharedWithUsers,
           enabled: true,
           config: expandedConf,
+          ...(endsWaiting ? { awaitingValues: undefined, error: null } : {}),
           ...(needsRespawn
             ? {
                 status: 'disconnected' as const,
@@ -4560,6 +4777,7 @@ export const getServersInfo = async (
         resources,
         createTime,
         capabilityCache,
+        awaitingValues,
         capabilitySummary,
         upstreamSkills: upstreamSkillCatalog,
         upstreamEvents: upstreamEventCatalog,
@@ -4575,6 +4793,23 @@ export const getServersInfo = async (
         const oauthConnected = Boolean(
           serverConfig?.oauth?.accessToken || serverConfig?.oauth?.refreshToken,
         );
+        // Authorization knowledge for the dashboard (#1801): runtime evidence
+        // from tool calls wins; a shared-OAuth server without runtime evidence
+        // yet reports 'unknown' so the UI can say "authorization not verified"
+        // instead of implying safety. This matters most for a server connected
+        // anonymously with no stored credentials — the exact case where a
+        // protected tool call will need authorization (#1801). Servers with no
+        // sign of OAuth still report nothing, and so do servers with shared
+        // OAuth disabled: the authorization endpoint answers 409 for them, so
+        // exposing a badge that invites a click would desync the card from
+        // the endpoint (#1801).
+        const sharedOAuthConfigured =
+          Boolean(serverConfig?.oauth) &&
+          serverConfig?.oauth?.enabled !== false &&
+          serverConfig?.oauth?.identityMode !== 'personal';
+        const authorizationState = sharedOAuthConfigured
+          ? (oauth?.authorizationState ?? 'unknown')
+          : undefined;
 
         // Add enabled status and custom description to each tool.
         // toggleTool stores under whatever key the caller passed (prefixed,
@@ -4589,8 +4824,14 @@ export const getServersInfo = async (
           ),
         );
 
+        const promptRuntimeNames = prompts.map((prompt) => prompt.name);
         const promptsWithEnabled = prompts.map((prompt) => {
-          const promptConfig = serverConfig?.prompts?.[prompt.name];
+          const promptConfig = findToolConfig(
+            serverConfig?.prompts,
+            name,
+            prompt.name,
+            promptRuntimeNames,
+          );
           return {
             ...prompt,
             description: resolveDescriptionOverride(prompt.description, promptConfig),
@@ -4631,7 +4872,9 @@ export const getServersInfo = async (
           owner,
           visibility,
           status,
-          error: error && hasHiddenValues ? 'Server connection failed' : error,
+          // The note about missing values names variables but contains no values.
+          error:
+            error && hasHiddenValues && !awaitingValues ? 'Server connection failed' : error,
           tools: toolsWithEnabled,
           ...(capabilityCache ? { capabilityCache } : {}),
           ...(enabled && status === 'connected' && capabilitySummary ? { capabilitySummary } : {}),
@@ -4656,7 +4899,7 @@ export const getServersInfo = async (
           ...(latestVersion ? { latestVersion } : {}),
           ...(updateAvailable !== undefined ? { updateAvailable } : {}),
           oauth:
-            oauth || oauthConnected
+            oauth || oauthConnected || authorizationState
               ? {
                   ...(oauth
                     ? {
@@ -4669,6 +4912,7 @@ export const getServersInfo = async (
                       }
                     : {}),
                   ...(oauthConnected ? { connected: true } : {}),
+                  ...(authorizationState ? { authorizationState } : {}),
                 }
               : undefined,
           config:
@@ -5012,13 +5256,58 @@ export const addServer = async (
 ): Promise<{ success: boolean; message?: string }> => {
   validateMaxBufferSize(config.options?.maxBufferSize);
   validateCredentialTemplate(config);
-  const server: ServerConfigWithName = { name, ...config };
+  if (await findRouteGroup(name)) {
+    return { success: false, message: 'Server name conflicts with a group route' };
+  }
+  const server: ServerConfigWithName = { ...config, name };
   const result = await getServerDao().create(server);
   if (result) {
     return { success: true, message: 'Server added successfully' };
   } else {
     return { success: false, message: 'Failed to add server' };
   }
+};
+
+/**
+ * Connect servers that were just imported. Those that still need values stay
+ * disconnected instead of being started with empty credentials; editing them,
+ * or a restart, connects them.
+ */
+export const startImportedServers = async (
+  imported: ReadonlyArray<{ name: string; missingEnvVars?: string[] }>,
+): Promise<void> => {
+  const configs = new Map((await getServerDao().findAll()).map((conf) => [conf.name, conf]));
+  const ready: string[] = [];
+  for (const { name, missingEnvVars } of imported) {
+    const conf = configs.get(name);
+    if (!conf) continue;
+    // Servers with request credentials are never connected here anyway.
+    if (!missingEnvVars?.length || requiresRequestCredentials(conf)) {
+      ready.push(name);
+    } else if (!serverInfos.some((info) => info.name === name)) {
+      serverInfos = [
+        ...serverInfos,
+        {
+          name,
+          owner: conf.owner,
+          visibility: conf.visibility,
+          sharedWithUserGroups: conf.sharedWithUserGroups,
+          sharedWithUsers: conf.sharedWithUsers,
+          status: 'disconnected',
+          error: `Not connected: no value for ${missingEnvVars.join(', ')}`,
+          tools: [],
+          prompts: [],
+          resources: [],
+          createTime: Date.now(),
+          enabled: true,
+          awaitingValues: true,
+        },
+      ];
+    }
+  }
+  // One pass connects every server that has no runtime entry yet, so it covers all
+  // of `ready`, and leaves alone the entries added above.
+  if (ready.length > 0) await notifyToolChanged(ready[0]);
 };
 
 // Remove server
@@ -5070,7 +5359,8 @@ export const addOrUpdateServer = async (
         return { success: false, message: 'Server no longer exists' };
       }
     } else {
-      await getServerDao().create({ name, ...config });
+      const result = await addServer(name, config);
+      if (!result.success) return result;
     }
 
     // Defer closing old connections and pruning serverInfos until DB commit
@@ -5106,7 +5396,7 @@ function checkAuthError(result: any) {
       // "true") — only an object payload can carry an auth error code, so guard
       // the property access to avoid crashing on non-object results.
       if (errorContent && typeof errorContent === 'object' && errorContent.code === 401) {
-        throw new Error('Error POSTing to endpoint (HTTP 401 Unauthorized)');
+        throw new ToolResultAuthError('Error POSTing to endpoint (HTTP 401 Unauthorized)');
       }
     }
   }
@@ -5789,6 +6079,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
   filterPromptsByGroup: (...args) => filterPromptsByGroup(...args),
   classifyUnavailableReason,
   beginOnDemandToolCall,
+  ensureServerReady,
 });
 
 const {
@@ -7190,6 +7481,8 @@ export interface SubscribeResourceOptions {
   extra?: any;
   sessionId?: string;
   protocol: SubscriptionProtocol;
+  /** Pin a derived event to the same server as the authorized resource read. */
+  eventTarget?: { name: string; id: string; authorized: () => Promise<boolean> };
   downstreamSubscriptionId?: string | number;
   signal?: AbortSignal;
   deliver: (event: ResourceUpdateDelivery) => Promise<void> | void;
@@ -7380,6 +7673,10 @@ export const subscribeResourceForClient = async (
 
         const targetDefinition = await getServerDao().findById(targetName);
         const targetServerId = targetDefinition?.id;
+        const eventTarget = options.eventTarget;
+        if (eventTarget && (eventTarget.name !== targetName || eventTarget.id !== targetServerId)) {
+          throw new ProtocolError(-32002, 'Resource not found');
+        }
         let activeInfo = canonicalInfo;
         let isPersonalRuntime = false;
 
@@ -7465,6 +7762,12 @@ export const subscribeResourceForClient = async (
           return allowed === true;
         };
 
+        const authorize = eventTarget
+          ? async () => (await eventTarget.authorized()) && (await authorizeDelivery())
+          : authorizeDelivery;
+        if (eventTarget && (!(await authorize()) || signal?.aborted)) {
+          throw new ProtocolError(-32002, 'Resource not found');
+        }
         const leaseToTransfer = releaseLease;
         releaseLease = undefined;
         return await resourceSubscriptions.subscribe({
@@ -7481,7 +7784,7 @@ export const subscribeResourceForClient = async (
           releaseLease: leaseToTransfer,
           requestOptions: activeInfo.options,
           signal,
-          authorizeDelivery,
+          authorizeDelivery: authorize,
           deliver,
           onRevoked,
         });

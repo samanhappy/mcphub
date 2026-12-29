@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — يوفّر هذا الخادم مهارات قابلة لإعادة الاستخدام",
     "eventsCapability": "الأحداث",
     "eventsCapabilityHint": "MCP Events — يمكن لهذا الخادم تسليم أحداث المصدر",
+    "tasksCapability": "المهام",
+    "tasksCapabilityHint": "MCP Tasks — يدعم هذا الخادم المهام غير المتزامنة",
     "upstreamSkillsHint": "معاينة للقراءة فقط للمهارات التي يعلنها خادم المصدر.",
     "upstreamEventsHint": "أنواع الأحداث التي يعلنها خادم المصدر.",
     "visibility": "مستوى الظهور",
@@ -610,6 +612,10 @@
     "connecting": "جارٍ الاتصال",
     "oauthRequired": "مطلوب OAuth",
     "clickToAuthorize": "انقر للتفويض باستخدام OAuth",
+    "authVerified": "التفويض مُتحقَّق منه",
+    "authUnauthorized": "غير مُفوَّض",
+    "authUnverified": "لم يتم التحقق من التفويض",
+    "authStateHint": "حالة التفويض من الخادم المصدر، يتم تتبعها بشكل منفصل عن حالة الاتصال",
     "oauthWindowOpened": "تم فتح نافذة التفويض OAuth. يرجى إكمال التفويض.",
     "oauthClientIdHint": "يحتوي هذا الخادم على معرّف عميل OAuth مسبق التكوين. إذا فشل التفويض مع \"invalid redirect_uri\"، أزل clientId حتى يتمكن MCPHub من تسجيل عميل OAuth الخاص به تلقائيًا.",
     "oauthAuthorizeError": "تعذّر الحصول على رابط تفويض OAuth. حاول مرة أخرى أو أعد تحميل الخادم.",
@@ -1243,6 +1249,8 @@
   },
   "settings": {
     "mcpEvents": {
+      "resourceUpdates": "إتاحة حدث resource.updated",
+      "resourceUpdatesHelp": "اختر البث أو Webhook لكل خادم أدناه. يتلقى المشتركون معرّف المورد (URI) فقط.",
       "preserveEventNames": "الاحتفاظ بأسماء الأحداث الأصلية في المجموعات متعددة الخوادم",
       "relayUrl": "عنوان URL لإعادة توجيه Webhook",
       "modeOff": "إيقاف",
@@ -1328,6 +1336,8 @@
     "enableGlobalRoute": "تفعيل المسار الشامل",
     "enableGlobalRouteDescription": "السماح بالاتصال بنقطة النهاية /sse دون تحديد معرف مجموعة",
     "enableGroupNameRoute": "تفعيل مسار اسم المجموعة",
+    "preferGroupRoute": "تفضيل المجموعة عند تطابق الأسماء",
+    "preferGroupRouteDescription": "إذا كانت المجموعة والخادم يحملان الاسم نفسه، فوجّه الطلبات إلى المجموعة. يُحظر المسار المشترك افتراضيًا ويظل معرّف المجموعة متاحًا.",
     "enableGroupNameRouteDescription": "السماح بالاتصال بنقطة النهاية /sse باستخدام أسماء المجموعات بدلاً من معرفات المجموعات فقط",
     "enableBearerAuth": "تفعيل مصادقة Bearer",
     "enableBearerAuthDescription": "طلب مصادقة Bearer لنقاط نهاية MCP (مفعَّل افتراضيًا)",
@@ -2221,6 +2231,8 @@
     "groups": "المجموعات",
     "serversInGroup": "خادم/خوادم",
     "envVarsNeeded": "متغيرات البيئة المطلوبة — عيّنها قبل استخدام الخوادم المستوردة:",
+    "serversWaiting": "لم يتم الاتصال بعد لأن هذه الخوادم تنقصها قيم. حرّر كل خادم لإدخالها. بالنسبة إلى الخوادم المملوكة لمسؤول، يمكنك أيضًا تعيين المتغيرات على مضيف MCPHub ثم إعادة تشغيله.",
+    "itemsFailed": "تعذّر الاستيراد:",
     "importResult": "الخوادم: تم إنشاء {{serversCreated}}، وتم تخطي {{serversSkipped}}. المجموعات: تم إنشاء {{groupsCreated}}، وتم تخطي {{groupsSkipped}}."
   },
   "cost": {

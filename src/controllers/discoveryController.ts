@@ -80,9 +80,10 @@ export const listDiscoveryServers = (req: Request, res: Response): void => {
         ? searchMarketServers(search)
         : Object.values(getMarketServers());
 
-    // parseInt would turn "1.5" into 1 and "1abc" into 1. Ignore anything that
-    // is not a positive integer, the same way a non-numeric limit is ignored.
-    const limitNum = typeof limit === 'string' ? Number(limit) : NaN;
+    // parseInt would turn "1.5" into 1 and "1abc" into 1, and Number alone
+    // accepts "0x10" or rounds "1.0000000000000001" to 1. Require decimal
+    // digits before converting and ignore anything that is not a positive integer.
+    const limitNum = typeof limit === 'string' && /^[0-9]+$/.test(limit) ? Number(limit) : NaN;
     const { results, total } = applyFilters(base, {
       category: typeof category === 'string' && category ? category : undefined,
       tag: typeof tag === 'string' && tag ? tag : undefined,
