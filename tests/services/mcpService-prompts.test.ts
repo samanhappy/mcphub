@@ -260,6 +260,40 @@ describe('mcpService handleListPromptsRequest', () => {
     }
   });
 
+  it('keeps an empty bare-name description in both the prompt list and server info', async () => {
+    const config = {
+      name: 'docs',
+      enabled: true,
+      prompts: { review: { enabled: true, description: '' } },
+    };
+    mockGetBuiltinPromptDao.findEnabled.mockResolvedValue([]);
+    mockGetServerDao.findById.mockResolvedValue(config);
+    mockGetServerDao.findAll.mockResolvedValue([config]);
+    setServerInfosForTest([
+      {
+        name: 'docs',
+        status: 'connected',
+        enabled: true,
+        error: null,
+        tools: [],
+        resources: [],
+        prompts: [{ name: 'docs::review', description: 'Upstream review' }],
+        createTime: 0,
+      },
+    ]);
+
+    try {
+      const result = await handleListPromptsRequest({}, { sessionId: 's1' });
+      const servers = await getServersInfo();
+      expect({
+        list: result.prompts[0].description,
+        info: servers[0].prompts[0].description,
+      }).toEqual({ list: '', info: '' });
+    } finally {
+      setServerInfosForTest([]);
+    }
+  });
+
   it('reflects bare-name prompt enabled and description overrides in getServersInfo', async () => {
     mockGetServerDao.findAll.mockResolvedValue([
       {

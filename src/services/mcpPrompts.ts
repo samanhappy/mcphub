@@ -322,7 +322,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
           return normalizePromptForList({
             ...prompt,
             name: projectNameForGroup(prompt.name, serverInfo.name, groupServerConfig),
-            description: promptConfig?.description || prompt.description, // Use custom description if available
+            description: promptConfig?.description ?? prompt.description, // Use custom description if available
           });
         });
 
