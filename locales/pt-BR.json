@@ -1957,6 +1957,10 @@
     "internalError": "Erro interno",
     "internalErrorMessage": "Ocorreu um erro inesperado ao processar o retorno do OAuth.",
     "closeWindow": "Fechar janela",
+    "alreadyProcessed": "Solicitação já processada",
+    "alreadyProcessedMessage": "Esta solicitação de autorização já foi processada. Volte ao painel para verificar o status da conexão.",
+    "linkReplaced": "Link de autorização substituído",
+    "linkReplacedMessage": "Uma nova solicitação de autorização substituiu este link. Use o link mais recente do painel.",
     "linkExpired": "Link de autorização expirado",
     "linkExpiredMessage": "Este link de autorização expirou. Reconecte o servidor e autorize novamente."
   },

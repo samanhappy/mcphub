@@ -48,6 +48,10 @@ import { validateAuthorizationIss } from '../utils/oauthIssuer.js';
 import type { ServerInfo } from '../types/index.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
+import {
+  resetReplacedOAuthStatesForTests,
+  wasOAuthStateReplaced,
+} from '../services/replacedOAuthStates.js';
 import { OAUTH_STATE_TTL_MS } from '../utils/oauthStateTtl.js';
 
 /**
@@ -84,17 +88,17 @@ const OAUTH_CALLBACK_BROADCAST_SCRIPT = `try { const channel = new BroadcastChan
  */
 const generateHtmlResponse = (
   t: (key: string) => string,
-  type: 'error' | 'success',
+  type: 'error' | 'success' | 'info',
   title: string,
   message: string,
   details?: { label: string; value: string }[],
   autoClose: boolean = false,
 ): string => {
-  const isSuccess = type === 'success';
-  const accentColor = isSuccess ? '#16a34a' : '#dc2626';
-  const accentBgLight = isSuccess ? '#dcfce7' : '#fee2e2';
-  const accentBgDark = isSuccess ? '#14532d' : '#7f1d1d';
-  const icon = isSuccess ? '✓' : '⚠';
+  const [icon, accentColor, accentBgLight, accentBgDark] = {
+    success: ['✓', '#16a34a', '#dcfce7', '#14532d'],
+    error: ['⚠', '#dc2626', '#fee2e2', '#7f1d1d'],
+    info: ['i', '#2563eb', '#dbeafe', '#172554'],
+  }[type];
 
   const safeTitle = escapeHtml(title);
   // Render multi-line messages (joined with \n by callers) as line breaks.
@@ -116,7 +120,7 @@ const generateHtmlResponse = (
           body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 560px; margin: 60px auto; padding: 24px; background: #f3f4f6; color: #111827; }
           .container { background-color: #ffffff; border: 1px solid #e5e7eb; padding: 28px; border-radius: 12px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12); }
           h1 { margin-top: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; color: #111827; }
-          h1 .icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; background: ${accentBgLight}; color: ${accentColor}; font-size: 18px; font-weight: 700; }
+          h1 .icon { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 999px; background: ${accentBgLight}; color: ${accentColor}; font-size: 18px; font-weight: 700; }
           p.message { color: #4b5563; font-size: 14px; line-height: 1.6; margin: 12px 0 0; }
           .detail { margin-top: 12px; padding: 12px 14px; background: #f9fafb; border: 1px solid #f3f4f6; border-radius: 8px; font-size: 13px; color: #374151; }
           .detail strong { color: #111827; }
@@ -195,12 +199,13 @@ const pruneConsumedOAuthStates = (): void => {
 };
 
 /**
- * Reset the in-memory OAuth state bookkeeping (the consumed-state set). This is
+ * Reset the in-memory OAuth state bookkeeping. This is
  * a no-op in production use and exists so test suites start from a clean slate
  * between cases.
  */
 export const resetOAuthStateTrackingForTests = (): void => {
   consumedOAuthStates.clear();
+  resetReplacedOAuthStatesForTests();
 };
 
 /**
@@ -243,7 +248,43 @@ const getOAuthStateStatus = (serverInfo: ServerInfo, state: string): OAuthStateS
  * catch a flow that replaced the pending state (or a callback that consumed
  * it) while this callback waited for the lock.
  */
-type PersistedOAuthStateStatus = 'current' | 'expired' | 'superseded';
+type PersistedOAuthStateStatus = OAuthStateStatus | 'superseded' | 'consumed';
+
+const rejectedCallbackPage = (
+  t: (key: string) => string,
+  status: Exclude<PersistedOAuthStateStatus, 'current'>,
+): string => {
+  switch (status) {
+    case 'consumed':
+      return generateHtmlResponse(
+        t,
+        'info',
+        t('oauthCallback.alreadyProcessed'),
+        t('oauthCallback.alreadyProcessedMessage'),
+      );
+    case 'superseded':
+      return generateHtmlResponse(
+        t,
+        'error',
+        t('oauthCallback.linkReplaced'),
+        t('oauthCallback.linkReplacedMessage'),
+      );
+    case 'expired':
+      return generateHtmlResponse(
+        t,
+        'error',
+        t('oauthCallback.linkExpired'),
+        t('oauthCallback.linkExpiredMessage'),
+      );
+    case 'unmatched':
+      return generateHtmlResponse(
+        t,
+        'error',
+        t('oauthCallback.serverNotFound'),
+        `${t('oauthCallback.serverNotFoundMessage')}\n${t('oauthCallback.sessionExpiredMessage')}`,
+      );
+  }
+};
 
 const checkPersistedOAuthState = (
   serverInfo: ServerInfo,
@@ -252,7 +293,7 @@ const checkPersistedOAuthState = (
 ): PersistedOAuthStateStatus => {
   pruneConsumedOAuthStates();
   if (consumedOAuthStates.has(state)) {
-    return 'superseded';
+    return 'consumed';
   }
   const pending = storedConfig?.oauth?.pendingAuthorization;
   if (pending?.state) {
@@ -264,7 +305,7 @@ const checkPersistedOAuthState = (
   } else if (serverInfo.oauth?.state !== state) {
     // Nothing persisted (e.g. persistence failed): only the live in-memory
     // flow's own state is acceptable.
-    return 'superseded';
+    return serverInfo.oauth?.state ? 'superseded' : 'unmatched';
   }
   if (pending?.createdAt !== undefined && Date.now() - pending.createdAt > OAUTH_STATE_TTL_MS) {
     logger.warn('OAuth callback state expired while waiting for lock; rejecting', {
@@ -284,15 +325,6 @@ const checkPersistedOAuthState = (
  * server's authorization to drive (GHSA-vc28-27px-x492).
  */
 const resolveServerByOAuthState = (state: string): ServerInfo | undefined => {
-  pruneConsumedOAuthStates();
-
-  if (consumedOAuthStates.has(state)) {
-    logger.warn('OAuth callback state already consumed; rejecting', {
-      serverName: '<redacted>',
-    });
-    return undefined;
-  }
-
   // In-memory match: serverInfo.oauth.state is set when redirectToAuthorization
   // ran against a live transport in this process.
   const serverInfo = getServerByOAuthState(state);
@@ -316,17 +348,13 @@ const resolveServerByOAuthState = (state: string): ServerInfo | undefined => {
 };
 
 /**
- * The server whose in-flight authorization `state` matches but has expired.
- * Used only to render a precise "link expired" page; the state is never
- * redeemed from here.
- *
- * A newer flow may have replaced the pending authorization since this
- * server's in-memory snapshot was taken, so the persisted record is
- * authoritative: when it names a different state, the callback's state was
- * superseded, not merely expired, and the caller falls through to
- * "Server Not Found".
+ * Classify a rejected callback for display only. A newer persisted state
+ * takes precedence over an expired in-memory snapshot.
  */
-const resolveExpiredOAuthServer = async (state: string): Promise<ServerInfo | undefined> => {
+const rejectedStateStatus = async (
+  state: string,
+): Promise<'expired' | 'superseded' | 'unmatched'> => {
+  if (wasOAuthStateReplaced(state)) return 'superseded';
   const candidates = [getServerByOAuthState(state), getServerByPendingOAuthState(state)].filter(
     (serverInfo): serverInfo is ServerInfo => serverInfo !== undefined,
   );
@@ -337,7 +365,7 @@ const resolveExpiredOAuthServer = async (state: string): Promise<ServerInfo | un
     const storedConfig = await loadServerConfig(serverInfo.name);
     const pending = storedConfig?.oauth?.pendingAuthorization;
     if (pending?.state && pending.state !== state) {
-      continue;
+      return 'superseded';
     }
     if (
       pending?.state === state &&
@@ -346,9 +374,9 @@ const resolveExpiredOAuthServer = async (state: string): Promise<ServerInfo | un
     ) {
       continue;
     }
-    return serverInfo;
+    return 'expired';
   }
-  return undefined;
+  return 'unmatched';
 };
 
 /**
@@ -781,41 +809,17 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
       }
     }
 
-    logger.log('OAuth callback received', { hasCode: true, state: stateParam });
+    pruneConsumedOAuthStates();
+    if (consumedOAuthStates.has(stateParam)) {
+      logger.warn('OAuth callback state already consumed; rejecting');
+      return res.status(400).send(rejectedCallbackPage(t, 'consumed'));
+    }
 
-    // Find the target server by the state parameter. Resolution is exact-match
-    // only against a stored, server-generated state; a forged state cannot name
-    // a server (GHSA-vc28-27px-x492).
     const serverInfo = resolveServerByOAuthState(stateParam);
-
     if (!serverInfo) {
-      const expiredServerInfo = await resolveExpiredOAuthServer(stateParam);
-      if (expiredServerInfo) {
-        logger.warn('OAuth callback state expired; link expired', {
-          serverName: expiredServerInfo.name,
-        });
-        return res
-          .status(400)
-          .send(
-            generateHtmlResponse(
-              t,
-              'error',
-              t('oauthCallback.linkExpired'),
-              t('oauthCallback.linkExpiredMessage'),
-            ),
-          );
-      }
-      logger.error('No server found for OAuth callback', { state: stateParam });
-      return res
-        .status(400)
-        .send(
-          generateHtmlResponse(
-            t,
-            'error',
-            t('oauthCallback.serverNotFound'),
-            `${t('oauthCallback.serverNotFoundMessage')}\n${t('oauthCallback.sessionExpiredMessage')}`,
-          ),
-        );
+      const status = await rejectedStateStatus(stateParam);
+      logger.warn('Rejected OAuth callback', { status });
+      return res.status(400).send(rejectedCallbackPage(t, status));
     }
 
     logger.log('Processing OAuth callback for server', { serverName: serverInfo.name });
@@ -884,44 +888,16 @@ export const handleOAuthCallback = async (req: Request, res: Response) => {
             return status;
           }
           await currentTransport.finishAuth(codeParam, issParam);
+          // Mark single use before releasing the lock, even if reconnect later fails.
+          consumedOAuthStates.set(stateParam, Date.now());
           return 'current' as const;
         });
 
         if (stateStatus !== 'current') {
-          if (stateStatus === 'expired') {
-            logger.warn('OAuth callback state expired while waiting for lock; link expired', {
-              serverName: serverInfo.name,
-            });
-            return res
-              .status(400)
-              .send(
-                generateHtmlResponse(
-                  t,
-                  'error',
-                  t('oauthCallback.linkExpired'),
-                  t('oauthCallback.linkExpiredMessage'),
-                ),
-              );
-          }
-          logger.error('OAuth callback state superseded while waiting for lock; rejecting', {
-            serverName: serverInfo.name,
-          });
-          return res
-            .status(400)
-            .send(
-              generateHtmlResponse(
-                t,
-                'error',
-                t('oauthCallback.serverNotFound'),
-                `${t('oauthCallback.serverNotFoundMessage')}\n${t('oauthCallback.sessionExpiredMessage')}`,
-              ),
-            );
+          logger.warn('Rejected OAuth callback after acquiring lock', { status: stateStatus });
+          return res.status(400).send(rejectedCallbackPage(t, stateStatus));
         }
 
-        // The state has served its purpose: the code was exchanged and the
-        // server now holds the resulting tokens. Mark it consumed so a replayed
-        // callback with the same state is rejected (single-use, GHSA-vc28-27px-x492).
-        consumedOAuthStates.set(stateParam, Date.now());
         stage = 'reconnect';
 
         logger.log('Successfully exchanged authorization code for tokens', {
