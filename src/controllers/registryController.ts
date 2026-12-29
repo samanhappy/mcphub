@@ -19,11 +19,8 @@ export const getAllRegistryServers = async (req: Request, res: Response): Promis
     if (cursor && typeof cursor === 'string') {
       url.searchParams.append('cursor', cursor);
     }
-    if (limit && typeof limit === 'string') {
-      const limitNum = parseInt(limit, 10);
-      if (!isNaN(limitNum) && limitNum > 0) {
-        url.searchParams.append('limit', limit);
-      }
+    if (typeof limit === 'string' && /^0*[1-9]\d*$/.test(limit)) {
+      url.searchParams.append('limit', limit);
     }
     if (search && typeof search === 'string') {
       url.searchParams.append('search', search);

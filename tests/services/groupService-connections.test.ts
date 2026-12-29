@@ -4,6 +4,8 @@ const mockClientConnect = jest.fn().mockResolvedValue(undefined);
 jest.mock('@modelcontextprotocol/client', () => ({
   ...jest.requireActual('@modelcontextprotocol/client'),
   Client: jest.fn().mockImplementation(() => ({
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: mockClientConnect,
     close: jest.fn(),
     getServerCapabilities: jest.fn(() => ({ tools: {} })),
@@ -138,6 +140,13 @@ describe('group mutations preserve upstream connections (#1426)', () => {
   });
 
   afterEach(() => setServerInfosForTest([]));
+
+  it('rejects adding a server whose name is already exposed by an alias', async () => {
+    mockGroup.servers = [{ name: 'beta', alias: 'alpha', tools: 'all' }];
+
+    await expect(addServerToGroup('g1', 'alpha')).resolves.toBeNull();
+    expect(mockGroupDao.update).not.toHaveBeenCalled();
+  });
 
   it.each([
     ['metadata', () => updateGroup('g1', { description: 'updated' })],

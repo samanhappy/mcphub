@@ -4,8 +4,22 @@ import { shippedLocales } from '../utils/shippedLocales';
 
 describe('dashboard locale strings', () => {
   const requiredKeys = {
+    clientConfig: [
+      'gitAdoptExisting',
+      'gitBearerAuthDisabled',
+      'gitBranchExists',
+      'gitBranchLinked',
+      'gitHint',
+      'gitInvalidPath',
+      'gitLimitExceeded',
+      'gitMarketplaceUrl',
+      'gitProxySettings',
+      'gitProxyHelp',
+      'gitTokenSaved',
+      'gitUnavailable',
+    ],
     'pages.dashboard': ['endpoints', 'endpointsHint'],
-    settings: ['bearerKeyScopeFilter'],
+    settings: ['baseUrlInferredHint', 'bearerKeyScopeFilter'],
     skills: [
       'replaceHelp',
       'history',

@@ -1,0 +1,47 @@
+{
+  "name": "testmu-embody",
+  "display_name": "TestMu Embody",
+  "description": "Official hosted MCP server from TestMu AI that leases real machines to AI agents: a macOS VM with Xcode, an iOS Simulator, a Linux (Ubuntu) desktop, an Android emulator, a real Android phone or a real iPhone, plus cloud Chrome over CDP. Agents see the screen, tap, type, run shell commands, install builds and read device logs; each machine is wiped when its lease ends. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://embody-mcp.lambdatest.com/mcp and sign in to TestMu AI via OAuth. Billed per minute in credits; the Free plan includes 500 credits.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LambdaTest/embody"
+  },
+  "homepage": "https://www.testmuai.com/embody/",
+  "author": {
+    "name": "TestMu AI",
+    "url": "https://www.testmuai.com/"
+  },
+  "license": "Apache-2.0",
+  "categories": [
+    "Dev Tools",
+    "System Tools"
+  ],
+  "tags": [
+    "agent-sandbox",
+    "computer-use",
+    "real-devices",
+    "ios-simulator",
+    "android-emulator",
+    "macos",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://embody-mcp.lambdatest.com/mcp",
+      "description": "Select Streamable HTTP and sign in to TestMu AI via OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check an app on an Android emulator",
+      "description": "Lease an Android emulator, install a build and check a screen.",
+      "prompt": "Lease an Android emulator, install my APK, open the login screen, take a screenshot, then release the machine."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

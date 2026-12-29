@@ -1,0 +1,149 @@
+{
+  "name": "sqlite",
+  "display_name": "SQLite",
+  "description": "Database interaction and business intelligence capabilities",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/modelcontextprotocol/servers"
+  },
+  "homepage": "https://github.com/modelcontextprotocol/servers-archived/tree/main/src/sqlite",
+  "author": {
+    "name": "modelcontextprotocol"
+  },
+  "license": "MIT",
+  "categories": [
+    "Databases"
+  ],
+  "tags": [
+    "sqlite",
+    "database",
+    "business insights"
+  ],
+  "installations": {
+    "docker": {
+      "type": "docker",
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "--mount",
+        "type=bind,src=${DB_PATH},dst=/data/database.db",
+        "mcp/sqlite",
+        "--db-path",
+        "/data/database.db"
+      ]
+    }
+  },
+  "arguments": {
+    "DB_PATH": {
+      "description": "The path to the SQLite database file on your local machine.",
+      "required": true,
+      "example": "/path/to/your/database.db"
+    }
+  },
+  "examples": [
+    {
+      "title": "List Tables",
+      "description": "List all tables in the database.",
+      "prompt": "List all the tables in my database"
+    },
+    {
+      "title": "Query Data",
+      "description": "Run a SELECT query to get data from a table.",
+      "prompt": "Show me the first 10 rows from the 'customers' table"
+    }
+  ],
+  "tools": [
+    {
+      "name": "read_query",
+      "description": "Execute a SELECT query on the SQLite database",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "SELECT SQL query to execute"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "write_query",
+      "description": "Execute an INSERT, UPDATE, or DELETE query on the SQLite database",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "SQL query to execute"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "create_table",
+      "description": "Create a new table in the SQLite database",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "CREATE TABLE SQL statement"
+          }
+        },
+        "required": [
+          "query"
+        ]
+      }
+    },
+    {
+      "name": "list_tables",
+      "description": "List all tables in the SQLite database",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "describe_table",
+      "description": "Get the schema information for a specific table",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "table_name": {
+            "type": "string",
+            "description": "Name of the table to describe"
+          }
+        },
+        "required": [
+          "table_name"
+        ]
+      }
+    },
+    {
+      "name": "append_insight",
+      "description": "Add a business insight to the memo",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "insight": {
+            "type": "string",
+            "description": "Business insight discovered from data analysis"
+          }
+        },
+        "required": [
+          "insight"
+        ]
+      }
+    }
+  ],
+  "is_official": true,
+  "is_archived": true
+}

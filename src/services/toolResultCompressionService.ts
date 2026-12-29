@@ -452,8 +452,9 @@ const compressSearch = (text: string): TextCompressionResult => {
 
   const output: string[] = passthrough.slice(0, 10);
   let omitted = 0;
-  const files = Array.from(byFile.entries()).slice(0, 20);
-  omitted += Math.max(0, byFile.size - files.length);
+  const allFiles = Array.from(byFile.entries());
+  const files = allFiles.slice(0, 20);
+  const omittedFiles = allFiles.slice(files.length);
 
   for (const [file, matches] of files) {
     const kept = matches.length <= 6 ? matches : [...matches.slice(0, 4), ...matches.slice(-2)];
@@ -462,6 +463,12 @@ const compressSearch = (text: string): TextCompressionResult => {
       omitted += matches.length - kept.length;
       output.push(`[... ${matches.length - kept.length} more matches in ${file}]`);
     }
+  }
+
+  if (omittedFiles.length > 0) {
+    const count = omittedFiles.reduce((total, [, matches]) => total + matches.length, 0);
+    omitted += count;
+    output.push(`[... ${count} more matches in ${omittedFiles.length} more files]`);
   }
 
   return {
@@ -473,13 +480,19 @@ const compressSearch = (text: string): TextCompressionResult => {
 const compressDiff = (text: string): TextCompressionResult => {
   const lines = text.split(/\r?\n/);
   const keep = new Set<number>();
+  // Columns that hold the +/- markers: one, or one per parent in a combined diff (`@@@ ... @@@`).
+  let markerColumns = 1;
 
   lines.forEach((line, index) => {
+    const hunkHeader = /^(@@+) /.exec(line);
+    if (hunkHeader) markerColumns = hunkHeader[1].length - 1;
+    // Only the marker columns decide: the changed text can itself start with + or -, such as the
+    // added list item `+- name: app` or the removed SQL comment `--- note`.
     if (
       /^(diff --git|diff --combined |diff --cc |index |--- |\+\+\+ |@@|Binary files|new file mode|deleted file mode)/.test(
         line,
       ) ||
-      /^[+-](?![+-])/.test(line)
+      /[+-]/.test(line.slice(0, markerColumns))
     ) {
       for (let i = Math.max(0, index - 2); i <= Math.min(lines.length - 1, index + 2); i += 1) {
         keep.add(i);
@@ -565,10 +578,17 @@ const fitToTokenBudget = async (text: string, maxOutputTokens: number): Promise<
     if (headCount === 5 && tailCount === 5) break;
   }
 
-  const maxChars = maxOutputTokens * 4;
-  const start = sliceAtCodePoint(text, Math.floor(maxChars * 0.65));
-  const end = sliceLastAtCodePoint(text, Math.floor(maxChars * 0.25));
-  return `${start}\n[... content omitted to fit output budget]\n${end}`;
+  // Four characters per token holds for English prose; Chinese, Japanese, digits or minified code
+  // need more tokens for the same length, so shrink the cut until the result really fits.
+  let maxChars = maxOutputTokens * 4;
+  for (;;) {
+    const start = sliceAtCodePoint(text, Math.floor(maxChars * 0.65));
+    const end = sliceLastAtCodePoint(text, Math.floor(maxChars * 0.25));
+    const candidate = `${start}\n[... content omitted to fit output budget]\n${end}`;
+    const tokens = await countTokens(candidate);
+    if (tokens <= maxOutputTokens || maxChars < 1) return candidate;
+    maxChars = Math.floor(maxChars * Math.min(0.9, maxOutputTokens / tokens));
+  }
 };
 
 type BlockOutcome = { text: string; refuse?: boolean };

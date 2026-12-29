@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, Trash2 } from 'lucide-react';
 import type { ServerFormData } from '@/types';
 import UserGroupSelection from '../UserGroupSelection';
+import { Select } from '@/components/ui/Select';
 import type { ServerType } from '../../utils/serverFormUi';
 import {
   FORM_CONTROL_CLASS,
@@ -65,30 +66,34 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
         )}
       >
         <div>
-          <select
+          <Select
             id="visibility"
             name="visibility"
             aria-label={t('server.visibility', 'Visibility')}
+            className="w-full"
             value={formData.visibility || 'private'}
-            onChange={(e) => {
+            onChange={(nextValue) => {
               onFieldMutated();
               setFormData((prev) => ({
                 ...prev,
-                visibility: e.target.value as 'private' | 'group' | 'public',
+                visibility: nextValue as 'private' | 'group' | 'public',
               }));
             }}
-            className={FORM_CONTROL_CLASS}
-          >
-            <option value="private">
-              {t('server.visibilityPrivate', 'Private — only the owner and admins')}
-            </option>
-            <option value="group">
-              {t('server.visibilityGroup', 'Shared — selected users only')}
-            </option>
-            <option value="public">
-              {t('server.visibilityPublic', 'Public — every authenticated user')}
-            </option>
-          </select>
+            options={[
+              {
+                value: 'private',
+                label: t('server.visibilityPrivate', 'Private — only the owner and admins'),
+              },
+              {
+                value: 'group',
+                label: t('server.visibilityGroup', 'Shared — selected users only'),
+              },
+              {
+                value: 'public',
+                label: t('server.visibilityPublic', 'Public — every authenticated user'),
+              },
+            ]}
+          />
         </div>
 
         {formData.visibility === 'group' && (
@@ -272,31 +277,32 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   {serverType === 'stdio' ? (
-                    <select
+                    <Select
                       aria-label={t('credentials.target')}
                       value={slot.target === 'args' ? 'args' : 'env'}
-                      className={`${FORM_CONTROL_CLASS} !w-auto min-w-[120px]`}
-                      onChange={(event) => {
+                      className="min-w-[120px]"
+                      onChange={(nextValue) => {
                         onFieldMutated();
                         setFormData((prev) => ({
                           ...prev,
                           credentialTemplate: prev.credentialTemplate?.map((item, i) =>
                             i === index
-                              ? { ...item, target: event.target.value as 'env' | 'args' }
+                              ? { ...item, target: nextValue as 'env' | 'args' }
                               : item,
                           ),
                         }));
                       }}
-                    >
-                      <option value="env">{t('server.envVars')}</option>
-                      <option value="args">{t('server.arguments')}</option>
-                    </select>
+                      options={[
+                        { value: 'env', label: t('server.envVars') },
+                        { value: 'args', label: t('server.arguments') },
+                      ]}
+                    />
                   ) : (
-                    <select
+                    <Select
                       aria-label={t('credentials.target')}
                       value={slot.target === 'url' ? 'url' : 'headers'}
-                      className={`${FORM_CONTROL_CLASS} !w-auto min-w-[120px]`}
-                      onChange={(event) => {
+                      className="min-w-[120px]"
+                      onChange={(nextValue) => {
                         onFieldMutated();
                         setFormData((prev) => ({
                           ...prev,
@@ -304,20 +310,21 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                             i === index
                               ? {
                                   ...item,
-                                  target: event.target.value as 'headers' | 'url',
-                                  allowed: event.target.value === 'url' ? [] : undefined,
-                                  prefix: event.target.value === 'url' ? undefined : item.prefix,
+                                  target: nextValue as 'headers' | 'url',
+                                  allowed: nextValue === 'url' ? [] : undefined,
+                                  prefix: nextValue === 'url' ? undefined : item.prefix,
                                 }
                               : item,
                           ),
                         }));
                       }}
-                    >
-                      <option value="headers">{t('server.headers')}</option>
-                      {(serverType === 'sse' || serverType === 'streamable-http') && (
-                        <option value="url">URL</option>
-                      )}
-                    </select>
+                      options={[
+                        { value: 'headers', label: t('server.headers') },
+                        ...(serverType === 'sse' || serverType === 'streamable-http'
+                          ? [{ value: 'url', label: 'URL' }]
+                          : []),
+                      ]}
+                    />
                   )}
 
                   <input
@@ -380,7 +387,7 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
                   <button
                     type="button"
                     aria-label={t('credentials.removeSlot')}
-                    className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+                    className="hub-icon-btn sm danger flex-shrink-0"
                     onClick={() => {
                       onFieldMutated();
                       setFormData((prev) => ({

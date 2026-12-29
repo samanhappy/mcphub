@@ -228,13 +228,16 @@ await check(
       client_id: client.client_id,
       redirect_uri: 'http://localhost/callback',
       response_type: 'code',
+      resource: 'http://localhost:3080/mcp',
       scope: 'read',
       token: jwt,
       code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       code_challenge_method: 'S256',
     });
     assert.equal(authorization.status, 302, JSON.stringify(authorization.data));
-    const code = new URL(authorization.headers.get('location')).searchParams.get('code');
+    const redirect = new URL(authorization.headers.get('location'));
+    const code = redirect.searchParams.get('code');
+    assert.ok(code, redirect.searchParams.get('error_description') || 'Missing authorization code');
     const exchange = (node) =>
       fetch(`${node}/oauth/token`, {
         method: 'POST',
@@ -269,10 +272,11 @@ await check('independent processes refresh one rotating credential only once', a
   const created = await call(a, '/api/servers', {
     name: 'refresh-fixture', config: {
       type: 'streamable-http', url: 'http://upstream:4000/unused', enabled: false,
-      oauth: { clientId: 'fixture-client', scopes: [], accessToken: 'old-access', refreshToken: 'refresh-0' },
+      oauth: { clientId: 'fixture-client', scopes: [] },
     },
   }, jwt);
   assert.equal(created.status, 200, JSON.stringify(created.data));
+  await compose('exec', '-T', 'hub-a', 'node', 'tests/docker/replicas/refresh-worker.mjs', 'seed');
   await Promise.all(['hub-a', 'hub-b'].map((node) =>
     compose('exec', '-T', node, 'node', 'tests/docker/replicas/refresh-worker.mjs')));
   const stats = JSON.parse(await compose('exec', '-T', 'upstream', 'node', '-e',

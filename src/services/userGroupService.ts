@@ -534,11 +534,16 @@ export const listUserGroupMembers = async (id: string): Promise<IUserGroupMember
     });
 };
 
-export const setUserGroupManualMembers = async (
+/**
+ * Replaces the members one source grants to a group, keeps memberships from every
+ * other source, and recomputes affected users' `users.userGroups` projection.
+ */
+export const setUserGroupMembersForSource = async (
   id: string,
+  source: string,
   usernames: unknown,
   grantedBy?: string,
-): Promise<IUserGroupMemberSummary[]> => {
+): Promise<void> => {
   if (!Array.isArray(usernames) || !usernames.every((u) => typeof u === 'string' && u.trim())) {
     throw new UserGroupValidationError('usernames must be an array of non-empty strings');
   }
@@ -557,23 +562,22 @@ export const setUserGroupManualMembers = async (
     throw new UserGroupValidationError(`Unknown user(s): ${missingUsernames.join(', ')}`);
   }
 
-  const previousManual = await userGroupDao.listMemberships({
-    groupId: id,
-    source: MANUAL_USER_GROUP_SOURCE,
-  });
+  const previous = await userGroupDao.listMemberships({ groupId: id, source });
   const affectedUsernames = new Set<string>([
-    ...previousManual.map((m) => m.username),
+    ...previous.map((m) => m.username),
     ...normalizedUsernames,
   ]);
 
-  await userGroupDao.setMembershipsForGroupBySource(
-    id,
-    MANUAL_USER_GROUP_SOURCE,
-    normalizedUsernames,
-    grantedBy,
-  );
+  await userGroupDao.setMembershipsForGroupBySource(id, source, normalizedUsernames, grantedBy);
   await syncUserGroupsProjectionForUsers(affectedUsernames);
+};
 
+export const setUserGroupManualMembers = async (
+  id: string,
+  usernames: unknown,
+  grantedBy?: string,
+): Promise<IUserGroupMemberSummary[]> => {
+  await setUserGroupMembersForSource(id, MANUAL_USER_GROUP_SOURCE, usernames, grantedBy);
   return await listUserGroupMembers(id);
 };
 

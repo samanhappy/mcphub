@@ -1,0 +1,56 @@
+{
+  "name": "exhibitview-legaltech-intelligence",
+  "display_name": "ExhibitView Legaltech Intelligence",
+  "description": "Official MCP server from ExhibitView for legaltech market research. Search sourced legaltech funding rounds and acquisitions announced in 2026, follow a company's deal history, count disclosed amounts per currency and find legal and legaltech conferences through 2027. Every record links to its sources. Free and read-only, with no account or API key. In MCPHub, add it as Streamable HTTP with https://mcp.exhibitview.net/public/mcp.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/exhibitview-net/legaltech-intelligence"
+  },
+  "homepage": "https://mcp.exhibitview.net/",
+  "author": {
+    "name": "ExhibitView",
+    "url": "https://exhibitview.net"
+  },
+  "license": "MIT",
+  "categories": [
+    "Knowledge Base",
+    "Professional Apps"
+  ],
+  "tags": [
+    "legaltech",
+    "legal",
+    "funding",
+    "acquisitions",
+    "conferences",
+    "research"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.exhibitview.net/public/mcp",
+      "description": "Hosted server over Streamable HTTP. No sign-in, account or API key.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Recent legaltech funding",
+      "description": "List legaltech funding rounds for one month with their sources.",
+      "prompt": "Which legaltech companies raised money in December 2026? Include source links."
+    },
+    {
+      "title": "Company deal history",
+      "description": "Show one company's funding and acquisitions.",
+      "prompt": "What has Harvey raised in 2026, and what has it acquired?"
+    },
+    {
+      "title": "Conference shortlist",
+      "description": "Find legal tech events by region and date.",
+      "prompt": "Which legal tech conferences are in Europe in the first half of 2027?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

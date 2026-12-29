@@ -7,6 +7,7 @@ import {
   credentialsPath,
   deleteProfile,
   getProfile,
+  loadConfigFile,
   loadCredentials,
   saveCredentials,
   setCurrentProfile,
@@ -115,5 +116,47 @@ describe('profile / credentials', () => {
     const dir = path.dirname(credentialsPath());
     const stragglers = fs.readdirSync(dir).filter((f) => f.startsWith('credentials.json.tmp.'));
     expect(stragglers).toEqual([]);
+  });
+
+  it('returns an isolated profiles object on each empty loadCredentials call', () => {
+    const first = loadCredentials();
+    first.profiles.leaked = { url: 'http://leaked.test' };
+
+    const second = loadCredentials();
+    expect(second.profiles).toEqual({});
+    expect(second.profiles).not.toBe(first.profiles);
+  });
+
+  it('falls back to defaults on non-object or malformed credentials/config JSON', () => {
+    const credFile = credentialsPath();
+    fs.mkdirSync(path.dirname(credFile), { recursive: true });
+    for (const payload of ['null', '[]', '{"profiles":[]}', '{"profiles":"bad"}']) {
+      fs.writeFileSync(credFile, payload);
+      expect(loadCredentials()).toEqual({ current: '', profiles: {} });
+    }
+
+    fs.writeFileSync(credFile, JSON.stringify({ current: 42, profiles: { prod: { url: 'http://p' } } }));
+    expect(loadCredentials()).toEqual({
+      current: '',
+      profiles: { prod: { url: 'http://p' } },
+    });
+
+    const cfgFile = configPath();
+    fs.mkdirSync(path.dirname(cfgFile), { recursive: true });
+    for (const payload of ['null', '[]', '"text"', '123']) {
+      fs.writeFileSync(cfgFile, payload);
+      expect(loadConfigFile()).toEqual({});
+    }
+  });
+
+  it('ignores inherited Object.prototype properties in getProfile, deleteProfile, and setCurrentProfile', () => {
+    const creds = setProfile(loadCredentials(), 'prod', { url: 'http://prod.test' });
+
+    expect(getProfile(creds, 'toString')).toBeUndefined();
+    expect(getProfile(creds, 'constructor')).toBeUndefined();
+    expect(() => setCurrentProfile(creds, 'constructor')).toThrow('Profile not found: constructor');
+    expect(() => setCurrentProfile(creds, 'toString')).toThrow('Profile not found: toString');
+    expect(deleteProfile(creds, 'toString')).toBe(creds);
+    expect(deleteProfile(creds, 'constructor')).toBe(creds);
   });
 });

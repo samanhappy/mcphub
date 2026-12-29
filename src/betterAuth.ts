@@ -12,7 +12,7 @@ import { getCachedSystemConfig, isDatabaseModeEnabled } from './utils/systemConf
 import { logger } from './utils/logger.js';
 import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
 import { createOidcSignInDatabaseHooks } from './services/oidcSignInReconciler.js';
-import { readTimeoutEnv } from './db/connection.js';
+import { readPositiveIntEnv, readTimeoutEnv } from './db/connection.js';
 import { ensureBetterAuthMappedUser } from './services/betterAuthSession.js';
 
 const resolveSystemConfig = () => {
@@ -143,7 +143,7 @@ if (!databaseUrl) {
 // indefinitely (#1205).
 const pool = new Pool({
   connectionString: databaseUrl,
-  max: parseInt(process.env.DB_POOL_SIZE || '10', 10),
+  max: readPositiveIntEnv('DB_POOL_SIZE', 10),
   connectionTimeoutMillis: readTimeoutEnv('DB_CONNECTION_TIMEOUT', 60000),
   idleTimeoutMillis: readTimeoutEnv('DB_POOL_IDLE_TIMEOUT', 30000),
   statement_timeout: readTimeoutEnv('DB_STATEMENT_TIMEOUT', 0),

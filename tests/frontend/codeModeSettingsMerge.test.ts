@@ -3,6 +3,7 @@ import {
   mergeSmartRoutingConfigUpdate,
   type SmartRoutingConfig,
 } from '../../frontend/src/contexts/settingsTypes.js';
+import { DEFAULT_CODE_MODE_CONFIG } from '../../src/services/codeMode/types.js';
 
 const baseConfig: SmartRoutingConfig = {
   enabled: true,
@@ -18,8 +19,15 @@ const baseConfig: SmartRoutingConfig = {
     readOnlyVariantEnabled: true,
     timeoutMs: 45000,
     maxToolCalls: 35,
+    maxSearchCalls: 15,
   },
 };
+
+describe('DEFAULT_SMART_ROUTING_CODE_MODE', () => {
+  it('matches the backend Code Mode defaults', () => {
+    expect(DEFAULT_SMART_ROUTING_CODE_MODE).toEqual(DEFAULT_CODE_MODE_CONFIG);
+  });
+});
 
 describe('mergeSmartRoutingConfigUpdate', () => {
   it('preserves enabled and custom limits when toggling readOnlyVariantEnabled with a partial codeMode object', () => {
@@ -33,6 +41,7 @@ describe('mergeSmartRoutingConfigUpdate', () => {
       readOnlyVariantEnabled: false,
       timeoutMs: 45000,
       maxToolCalls: 35,
+      maxSearchCalls: 15,
     });
   });
 
@@ -47,6 +56,7 @@ describe('mergeSmartRoutingConfigUpdate', () => {
       readOnlyVariantEnabled: true,
       timeoutMs: 45000,
       maxToolCalls: 35,
+      maxSearchCalls: 15,
     });
   });
 

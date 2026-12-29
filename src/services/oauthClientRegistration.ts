@@ -105,24 +105,195 @@ export const removeRegisteredClient = (serverName: string): void => {
   registeredClients.delete(serverName);
 };
 
+const HTTP_TOKEN_CHAR = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]$/;
+const HTTP_TOKEN68_CHAR = /^[A-Za-z0-9\-._~+/]$/;
+
 /**
  * Parse WWW-Authenticate header to extract resource server metadata URL
- * Following RFC9728 Protected Resource Metadata specification
+ * Following RFC9728 Protected Resource Metadata specification (Section 5.1)
  *
- * Example header: WWW-Authenticate: Bearer resource="https://mcp.example.com/.well-known/oauth-protected-resource"
+ * Example header:
+ *   WWW-Authenticate: Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource"
+ * Also accepts the legacy `resource="..."` parameter as a fallback when `resource_metadata` is absent.
  */
 export const parseWWWAuthenticateHeader = (header: string): string | null => {
-  if (!header || !header.toLowerCase().startsWith('bearer ')) {
+  if (typeof header !== 'string' || !header) {
     return null;
   }
 
-  // Extract resource parameter from WWW-Authenticate header
-  const resourceMatch = header.match(/resource="([^"]+)"/i);
-  if (resourceMatch && resourceMatch[1]) {
-    return resourceMatch[1];
+  const len = header.length;
+  const skipWs = (idx: number): number => {
+    while (idx < len && (header[idx] === ' ' || header[idx] === '\t')) {
+      idx += 1;
+    }
+    return idx;
+  };
+  const readToken = (idx: number): [string, number] => {
+    const start = idx;
+    while (idx < len && HTTP_TOKEN_CHAR.test(header[idx])) {
+      idx += 1;
+    }
+    return [header.slice(start, idx), idx];
+  };
+  const readToken68 = (idx: number): [string, number] => {
+    const start = idx;
+    while (idx < len && HTTP_TOKEN68_CHAR.test(header[idx])) {
+      idx += 1;
+    }
+    if (idx === start) {
+      return ['', start];
+    }
+    while (idx < len && header[idx] === '=') {
+      idx += 1;
+    }
+    return [header.slice(start, idx), idx];
+  };
+  const readQuotedString = (idx: number): [string, number] | null => {
+    idx += 1; // skip opening '"'
+    let out = '';
+    while (idx < len) {
+      const ch = header[idx];
+      if (ch === '\\') {
+        idx += 1;
+        if (idx >= len) {
+          return null;
+        }
+        out += header[idx];
+        idx += 1;
+        continue;
+      }
+      if (ch === '"') {
+        return [out, idx + 1];
+      }
+      out += ch;
+      idx += 1;
+    }
+    return null;
+  };
+
+  let resourceMetadata: string | null = null;
+  let legacyResource: string | null = null;
+  let i = 0;
+
+  while (i < len) {
+    while (i < len && (header[i] === ' ' || header[i] === '\t' || header[i] === ',')) {
+      i += 1;
+    }
+    if (i >= len) {
+      break;
+    }
+
+    const iterStart = i;
+    const [scheme, afterScheme] = readToken(i);
+    if (!scheme) {
+      break;
+    }
+    const isBearer = scheme.toLowerCase() === 'bearer';
+    i = skipWs(afterScheme);
+    if (i >= len) {
+      break;
+    }
+    if (header[i] === ',') {
+      i += 1;
+      continue;
+    }
+    // Scheme must be separated from parameters/token68 by whitespace.
+    if (i === afterScheme) {
+      while (i < len && header[i] !== ',') {
+        i += 1;
+      }
+      continue;
+    }
+
+    // RFC 9110 §11.6.1: a challenge starts with either a single token68 or #auth-param.
+    const [token68, afterToken68] = readToken68(i);
+    if (token68) {
+      const afterToken68Ws = skipWs(afterToken68);
+      if (afterToken68Ws >= len) {
+        i = afterToken68Ws;
+        continue;
+      }
+      if (header[afterToken68Ws] === ',') {
+        i = afterToken68Ws + 1;
+        continue;
+      }
+    }
+
+    while (i < len) {
+      i = skipWs(i);
+      if (i >= len) {
+        break;
+      }
+      if (header[i] === ',') {
+        i += 1;
+        continue;
+      }
+
+      const paramStart = i;
+      const [word, afterWord] = readToken(i);
+      if (!word) {
+        break;
+      }
+      const afterWordWs = skipWs(afterWord);
+
+      if (afterWordWs < len && header[afterWordWs] === '=') {
+        i = skipWs(afterWordWs + 1);
+        let value: string;
+        if (i < len && header[i] === '"') {
+          const quoted = readQuotedString(i);
+          if (!quoted) {
+            return resourceMetadata ?? legacyResource;
+          }
+          [value, i] = quoted;
+        } else {
+          const valStart = i;
+          while (i < len && header[i] !== ',' && header[i] !== ' ' && header[i] !== '\t') {
+            i += 1;
+          }
+          value = header.slice(valStart, i);
+        }
+
+        if (isBearer) {
+          const trimmedValue = value.trim();
+          const paramName = word.toLowerCase();
+          if (trimmedValue) {
+            if (paramName === 'resource_metadata' && resourceMetadata === null) {
+              resourceMetadata = trimmedValue;
+            } else if (paramName === 'resource' && legacyResource === null) {
+              legacyResource = trimmedValue;
+            }
+          }
+        }
+
+        i = skipWs(i);
+        if (i < len && header[i] === ',') {
+          i += 1;
+          continue;
+        }
+        break;
+      }
+
+      if (afterWordWs >= len) {
+        i = afterWordWs;
+        break;
+      }
+      if (header[afterWordWs] === ',') {
+        // token68 parameter followed by next challenge
+        i = afterWordWs + 1;
+        break;
+      }
+
+      // Token followed by whitespace and another token/param: start of the next challenge.
+      i = paramStart;
+      break;
+    }
+
+    if (i === iterStart) {
+      break;
+    }
   }
 
-  return null;
+  return resourceMetadata ?? legacyResource;
 };
 
 /**
@@ -550,7 +721,8 @@ export const exchangeCodeForToken = async (
 
     await persistTokens(serverName, {
       accessToken: tokens.access_token,
-      refreshToken: tokens.refresh_token ?? undefined,
+      tokenIssuer: clientInfo.config.serverMetadata().issuer,
+      refreshToken: tokens.refresh_token ?? null,
       accessTokenExpiresAt:
         tokens.expires_in === undefined ? null : Date.now() + tokens.expires_in * 1000,
     });
@@ -577,6 +749,11 @@ const refreshAccessTokenUnlocked = async (
 ): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> => {
   try {
     logger.log('Refreshing OAuth access token', { serverName });
+
+    const issuer = clientInfo.config.serverMetadata().issuer;
+    if (!serverConfig.oauth?.tokenIssuer || serverConfig.oauth.tokenIssuer !== issuer) {
+      throw new Error('OAuth issuer unavailable or changed; reauthorize');
+    }
 
     // Prepare refresh token parameters
     const params: Record<string, string> = {};
@@ -693,7 +870,11 @@ export const initializeOAuthForServer = async (
   autoDetectedScopes?: string[],
 ): Promise<RegisteredClientInfo | null> => {
   // Explicit metadata is consumed by the SDK provider, including registration.
-  if (!serverConfig.oauth || serverConfig.oauth.authorizationServerMetadata) {
+  if (
+    !serverConfig.oauth ||
+    serverConfig.oauth.enabled === false ||
+    serverConfig.oauth.authorizationServerMetadata
+  ) {
     return null;
   }
 

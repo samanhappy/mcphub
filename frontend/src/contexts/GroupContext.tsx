@@ -41,6 +41,7 @@ export interface GroupContextType {
         | 'description'
         | 'instructions'
         | 'skillsDelivery'
+        | 'pluginName'
         | 'servers'
         | 'visibility'
         | 'sharedWithUserGroups'

@@ -515,10 +515,13 @@ Progressive Disclosure là tính năng tối ưu giúp giảm lượng token khi
 
     Dùng `names` (mặc định) để giữ danh sách gọn như trước.
 
-    Danh sách này nêu các máy chủ mà `search_tools` thực sự tìm kiếm: các máy chủ đang bật và
-    đã kết nối hoặc khởi động theo yêu cầu. Máy chủ khởi động theo yêu cầu vẫn được liệt kê khi chưa kết nối,
-    dù đã tắt sau thời gian nhàn rỗi hay khởi động thất bại, vì `call_tool` sẽ khởi động nó; mọi máy chủ
-    khác kết nối thất bại sẽ bị loại khỏi danh sách cho đến khi kết nối lại. Upstream instructions chỉ
+    Danh sách này nêu các máy chủ hoạt động bình thường mà `search_tools` tìm kiếm: các máy chủ đang bật và
+    đã kết nối, hoặc khởi động theo yêu cầu và đang ngủ. Máy chủ khởi động theo yêu cầu đã tắt sau thời gian
+    nhàn rỗi vẫn được liệt kê, vì `call_tool` sẽ khởi động nó. Máy chủ khởi động theo yêu cầu có lần khởi động
+    gần nhất thất bại sẽ bị loại khỏi danh sách cho đến khi một lần khởi động sau thành công; `search_tools`
+    vẫn tìm kiếm nó và `call_tool` vẫn thử khởi động lại. Mọi máy chủ khác kết nối thất bại sẽ không được liệt kê
+    cũng không được tìm kiếm cho đến khi kết nối lại. Khi bật Code Mode, `execute_code` và `execute_code_read`
+    hiển thị cùng danh sách này, và dòng thẻ khả dụng trong các mô tả này chỉ gồm thẻ của các máy chủ được liệt kê. Upstream instructions chỉ
     đến khi kết nối, nên ở chế độ `full`, máy chủ chưa kết nối sẽ hiển thị phần mô tả
     đã cấu hình, hoặc chỉ có tên.
   </Accordion>

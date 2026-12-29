@@ -26,6 +26,7 @@ let allowedScopes = ['read', 'write'];
 let requireState = false;
 let alwaysShowApprovalScreen = false;
 const publicInstallBaseUrl = 'https://hub.example';
+let publicPathPrefix = '';
 
 jest.mock('../../src/dao/index.js', () => ({
   getOAuthApprovalDao: () => ({
@@ -75,7 +76,7 @@ jest.mock('../../src/dao/index.js', () => ({
   }),
   getSystemConfigDao: () => ({
     get: async () => ({
-      install: { baseUrl: publicInstallBaseUrl },
+      install: { baseUrl: `${publicInstallBaseUrl}${publicPathPrefix}` },
       oauthServer: { enabled: true, alwaysShowApprovalScreen, allowedScopes, requireState },
     }),
   }),
@@ -93,7 +94,7 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
   }),
   getSystemConfigDao: () => ({
     get: async () => ({
-      install: { baseUrl: publicInstallBaseUrl },
+      install: { baseUrl: `${publicInstallBaseUrl}${publicPathPrefix}` },
       oauthServer: { enabled: true, alwaysShowApprovalScreen, allowedScopes, requireState },
     }),
   }),
@@ -255,6 +256,7 @@ describe('Personal upstream OAuth continuation during client sign-in (#1475)', (
     allowedScopes = ['read', 'write'];
     requireState = false;
     alwaysShowApprovalScreen = false;
+    publicPathPrefix = '';
     tokenExchangeRequests = [];
     failUpstreamTokenExchange = false;
 
@@ -335,6 +337,17 @@ describe('Personal upstream OAuth continuation during client sign-in (#1475)', (
       location: res.headers.location ? new URL(res.headers.location) : undefined,
     };
   };
+
+  it('recognizes the single server behind a public URL path prefix and in any route case', async () => {
+    publicPathPrefix = '/proxy';
+    for (const resourcePath of ['/proxy/mcp/ms365', '/proxy/MCP/ms365']) {
+      const started = await startClientAuthorize(aliceJwt, {
+        resource: `${publicInstallBaseUrl}${resourcePath}`,
+      });
+      expect(started.res.status).toBe(302);
+      expect(started.location!.origin).toBe(UPSTREAM_ISSUER);
+    }
+  });
 
   it('completes personal upstream OAuth before issuing MCPHub code (explicit consent and silent consent)', async () => {
     // 1. Explicit POST consent redirects to upstream OAuth with HttpOnly nonce cookie.
@@ -420,6 +433,7 @@ describe('Personal upstream OAuth continuation during client sign-in (#1475)', (
   it('reuses expired access tokens when a refresh token exists, and re-authorizes when no refresh token exists', async () => {
     const ctx = await PersonalOAuthContext.load('ms365', 'alice', servers[0]);
     await ctx.persistTokens('ms365', {
+      tokenIssuer: UPSTREAM_ISSUER,
       accessToken: 'expired-but-refreshable',
       accessTokenExpiresAt: Date.now() - 5_000,
       refreshToken: 'refresh-alice',

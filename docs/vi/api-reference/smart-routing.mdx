@@ -47,6 +47,8 @@ Buộc xây dựng lại toàn bộ chỉ mục vector: `vector_embeddings` đư
 
 Các máy chủ khai báo mẫu thông tin xác thực cá nhân sẽ không bao giờ được kết nối toàn cục, nên chúng được truy cập thay mặt những người dùng đã gắn thông tin xác thực (chủ sở hữu máy chủ trước tiên) và hợp của các công cụ mà những người dùng đó nhìn thấy sẽ được lập chỉ mục. Máy chủ mà không ai gắn thông tin xác thực sẽ được báo là bị bỏ qua, kèm lý do trong `results` của response.
 
+Khi bật Smart Routing hoặc thay đổi cấu hình embedding, hệ thống tự động tạo lại embedding cho các công cụ ở chế độ nền mà không xóa chỉ mục trước. Các máy chủ dùng thông tin xác thực cá nhân cũng được xử lý theo cách tương tự, bằng cách kết nối thay mặt từng người dùng đã gắn thông tin xác thực. Nếu không thể kết nối thay mặt một người dùng nào đó, các mục hiện có được giữ nguyên và chỉ những công cụ đọc được mới được thêm hoặc làm mới.
+
 Mỗi lần chỉ chạy một lượt: lệnh gọi được thực hiện khi một lượt khác đang chạy sẽ bị từ chối với `409 A reindex pass is already running`. Payload của `GET /api/smart-routing/performance` hiển thị cùng trạng thái này dưới dạng `reindexing`, nên bảng điều khiển có thể vô hiệu hóa nút bấm khi một lượt đang chạy.
 
 ```bash

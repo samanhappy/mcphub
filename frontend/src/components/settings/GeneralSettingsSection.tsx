@@ -17,8 +17,8 @@ import {
   SettingsSaveBar,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
+import { Select } from '@/components/ui/Select';
 import { BrandingAssetsControl } from './BrandingAssetsControl';
 
 interface GeneralSettingsSectionProps {
@@ -197,18 +197,16 @@ export const GeneralSettingsSection: React.FC<GeneralSettingsSectionProps> = ({
             }
             description={t('settings.languageDescription')}
           >
-            <select
+            <Select
               id="settings-language-select"
-              className={settingsSelectClass}
+              className="w-full"
               value={currentLang}
-              onChange={(e) => void i18n.changeLanguage(e.target.value)}
-            >
-              {languageOptions.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.label}
-                </option>
-              ))}
-            </select>
+              onChange={(nextValue) => void i18n.changeLanguage(nextValue)}
+              options={languageOptions.map((lang) => ({
+                value: lang.code,
+                label: lang.label,
+              }))}
+            />
           </SettingsRow>
         </div>
       </SettingsCard>

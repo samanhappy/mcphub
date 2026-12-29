@@ -5,7 +5,7 @@ import { validateAuthorizationParams } from '../utils/oauthAuthorizationParams.j
 import type { ServerConfig } from '../types/index.js';
 
 /** PATH given to stdio children: the inherited PATH with its references expanded. */
-export const resolveStdioPath = (): string => expandEnvVars(process.env.PATH as string) || '';
+export const resolveStdioPath = (): string => expandEnvVars(process.env.PATH ?? '');
 
 /** Ownerless operator configuration is trusted; missing owners fail closed. */
 export const getServerEnvironment = async (
@@ -58,4 +58,27 @@ export const expandServerConfig = async <T extends ServerConfig>(config: T): Pro
     ...(repositoryUrl !== undefined ? { repositoryUrl } : {}),
     ...(documentationUrl !== undefined ? { documentationUrl } : {}),
   } as T;
+};
+
+/**
+ * Which of `names` the configuration refers to although they have no value for
+ * its owner, so that they would expand to an empty string.
+ */
+export const findMissingVariables = async (
+  config: ServerConfig,
+  names: readonly string[],
+): Promise<string[]> => {
+  if (names.length === 0) return [];
+  const missing = new Set<string>();
+  const environment = await getServerEnvironment(config);
+  replaceEnvVars(
+    config,
+    new Proxy(environment, {
+      get: (values, name: string) => {
+        if (!values[name]) missing.add(name);
+        return values[name];
+      },
+    }),
+  );
+  return names.filter((name) => missing.has(name));
 };

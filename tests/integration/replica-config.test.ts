@@ -24,7 +24,7 @@ import {
 } from '../../src/services/replicaService.js';
 import { ServerDaoDbImpl } from '../../src/dao/ServerDaoDbImpl.js';
 import { withReplicaLock } from '../../src/services/replicaLock.js';
-import { mutateOAuthSettings } from '../../src/services/oauthSettingsStore.js';
+import { clearOAuthData, mutateOAuthSettings } from '../../src/services/oauthSettingsStore.js';
 
 let mockSource: DataSource;
 jest.mock('../../src/db/connection.js', () => ({
@@ -250,18 +250,61 @@ dbSuite('replica configuration revisions', () => {
     await expect(action()).resolves.toBeUndefined();
   });
 
+  test('replica token rotation uses the stored ciphertext for optimistic concurrency', async () => {
+    const previous = process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+    process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64');
+    try {
+      const name = 'replica-test';
+      const repo = source.getRepository(Server);
+      await repo.insert({ name });
+      for (const token of ['first', 'second']) {
+        await mutateOAuthSettings(name, ({ oauth }) => {
+          oauth.accessToken = token;
+        });
+        expect((await repo.findOneByOrFail({ name })).oauth?.accessToken).toMatch(/^enc:v1:/);
+        expect((await new ServerDaoDbImpl().findById(name))?.oauth?.accessToken).toBe(token);
+      }
+    } finally {
+      if (previous === undefined) delete process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY;
+      else process.env.MCPHUB_CREDENTIAL_ENCRYPTION_KEY = previous;
+    }
+  });
+
+  test('clearing discovery without a verifier preserves the original replica snapshot', async () => {
+    const name = 'replica-test';
+    await source.getRepository(Server).insert({
+      name,
+      oauth: { pendingAuthorization: { state: 'pending', issuer: 'https://example.com' } },
+    });
+    await clearOAuthData(name, 'discovery');
+    expect((await new ServerDaoDbImpl().findById(name))?.oauth?.pendingAuthorization).toEqual({
+      state: 'pending',
+    });
+  });
+
   test('a concurrent OAuth write cannot replace a newer credential revision', async () => {
     await source
       .getRepository(Server)
       .insert({ name: 'replica-test', oauth: { accessToken: 'old' } });
-    const results = await Promise.allSettled(
-      ['first', 'second'].map((accessToken) =>
-        mutateOAuthSettings('replica-test', ({ oauth }) => {
-          oauth.accessToken = accessToken;
-        }),
-      ),
-    );
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    // Both writers must observe the same revision, even with a cold connection pool.
+    const dao = new ServerDaoDbImpl();
+    const first = await dao.findWithOAuthSnapshot('replica-test');
+    const second = await dao.findWithOAuthSnapshot('replica-test');
+    const read = jest.spyOn(ServerDaoDbImpl.prototype, 'findWithOAuthSnapshot')
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    try {
+      const results = await Promise.allSettled(
+        ['first', 'second'].map((accessToken) =>
+          mutateOAuthSettings('replica-test', ({ oauth }) => {
+            oauth.accessToken = accessToken;
+          }),
+        ),
+      );
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    } finally {
+      read.mockRestore();
+    }
   });
 });

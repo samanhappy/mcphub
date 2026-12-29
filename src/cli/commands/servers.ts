@@ -33,13 +33,13 @@ export async function run(
     case 'add':
       return add(client, args, globals, deps);
     case 'remove':
-      return remove(client, args);
+      return remove(client, args, globals);
     case 'toggle':
-      return toggle(client, args);
+      return toggle(client, args, globals);
     case 'reload':
-      return reload(client, args);
+      return reload(client, args, globals);
     case 'reinstall':
-      return reinstall(client, args);
+      return reinstall(client, args, globals);
     default:
       throw new CliUsageError(`Unknown servers subcommand: ${sub}`);
   }
@@ -77,6 +77,20 @@ async function get(client: ApiClient, args: string[], globals: GlobalFlags): Pro
   printLine(JSON.stringify(res.data, null, 2));
 }
 
+// --enabled and --disabled are booleans, and --flag=false is stored as false.
+// Inline add used to look only at --disabled, so --enabled=false still created
+// an enabled server. --from-file ignored both flags.
+function enabledFromAddFlags(flags: Record<string, string | boolean>): boolean | undefined {
+  const enabled = flags['--enabled'];
+  const disabled = flags['--disabled'];
+  if (enabled !== undefined && disabled !== undefined) {
+    throw new CliUsageError('--enabled and --disabled cannot be used together');
+  }
+  if (disabled === true || enabled === false) return false;
+  if (disabled === false || enabled === true) return true;
+  return undefined;
+}
+
 async function add(
   client: ApiClient,
   args: string[],
@@ -106,11 +120,17 @@ async function add(
     );
   }
 
+  const enabled = enabledFromAddFlags(flags);
+
   let config: ServerConfig;
   if (flags['--from-file']) {
     const path = flags['--from-file'] as string;
     const raw = (deps.fs ?? fs).readFileSync(path, 'utf8');
     config = JSON.parse(raw) as ServerConfig;
+    // --disabled used to be ignored here, so a file with enabled:true was added enabled.
+    if (enabled !== undefined) {
+      config = { ...config, enabled };
+    }
   } else {
     const argArgs = collectRepeated(args, '--arg', addValuedFlags);
     const envEntries = collectRepeated(args, '--env', addValuedFlags).map((kv) => {
@@ -125,7 +145,7 @@ async function add(
       args: argArgs.length > 0 ? argArgs : undefined,
       env: envEntries.length > 0 ? Object.fromEntries(envEntries) : undefined,
       url: flags['--url'] as string | undefined,
-      enabled: flags['--disabled'] ? false : true,
+      enabled: enabled ?? true,
     };
   }
 
@@ -137,38 +157,45 @@ async function add(
   printLine(green(`Added server "${name}".`));
 }
 
-async function remove(client: ApiClient, args: string[]): Promise<void> {
+async function remove(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const name = args[0];
   if (!name) throw new CliUsageError('Usage: mcphub servers remove <name>');
-  await client.delete(`/api/servers/${encodeURIComponent(name)}`);
+  const res = await client.delete(`/api/servers/${encodeURIComponent(name)}`);
+  if (globals.json) return printJson(res);
   printLine(green(`Removed server "${name}".`));
 }
 
-async function toggle(client: ApiClient, args: string[]): Promise<void> {
+async function toggle(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const { positional, flags } = extractFlags(args, { boolean: ['--on', '--off'] });
   const name = positional[0];
   if (!name) throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
+  if (flags['--on'] && flags['--off']) {
+    throw new CliUsageError('--on and --off cannot be used together');
+  }
   const body: Record<string, unknown> = {};
   if (flags['--on']) body.enabled = true;
   if (flags['--off']) body.enabled = false;
-  await client.post(`/api/servers/${encodeURIComponent(name)}/toggle`, body);
+  const res = await client.post(`/api/servers/${encodeURIComponent(name)}/toggle`, body);
+  if (globals.json) return printJson(res);
   printLine(green(`Toggled server "${name}".`));
 }
 
-async function reload(client: ApiClient, args: string[]): Promise<void> {
+async function reload(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const name = args[0];
   if (!name) throw new CliUsageError('Usage: mcphub servers reload <name>');
-  await client.post(`/api/servers/${encodeURIComponent(name)}/reload`, {});
+  const res = await client.post(`/api/servers/${encodeURIComponent(name)}/reload`, {});
+  if (globals.json) return printJson(res);
   printLine(green(`Reloaded server "${name}".`));
 }
 
-async function reinstall(client: ApiClient, args: string[]): Promise<void> {
+async function reinstall(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const name = args[0];
   if (!name) throw new CliUsageError('Usage: mcphub servers reinstall <name>');
   const res = await client.post<ApiResponse<unknown>>(
     `/api/servers/${encodeURIComponent(name)}/reinstall`,
     {},
   );
+  if (globals.json) return printJson(res);
   if (res.message) {
     printLine(green(res.message));
   } else {
@@ -186,6 +213,9 @@ function collectRepeated(argv: string[], flag: string, allValuedFlags: string[])
   const out: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === '--') {
+      break;
+    }
     if (arg === flag) {
       const v = argv[i + 1];
       if (v !== undefined) {

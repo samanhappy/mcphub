@@ -21,6 +21,8 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 从没有会话版本的旧凭据升级后，需要重新登录并重新连接 OAuth 客户端。数据库模式会通过正常的启动 schema 同步为 `oauth_tokens` 添加可空的 `session_version` 列。升级时应重启所有副本。
 
+内置 OAuth 服务器可以读取以明文或 SHA-256 哈希保存的客户端密钥和令牌。默认写入明文，因此从 v1.4.2 升级或回滚到该版本时都不需要转换数据。如需只保存哈希，请在确定不再需要回滚后[启用哈希](/zh/configuration/replicas#升级后启用-oauth-凭据哈希)。
+
 `POST /api/auth/register` 遵循上文默认关闭的自助注册策略，并始终创建普通用户。角色分配请使用管理员用户管理 API。
 
 ### 单用户 stdio 服务器权限

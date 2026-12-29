@@ -9,9 +9,8 @@ import { withDashboardContentContext } from './dashboardContentContext.js';
  */
 export const getPrompt = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
     // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     const promptName = req.params.promptName;
     if (!serverName || !promptName) {
       res.status(400).json({

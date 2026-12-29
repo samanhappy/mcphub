@@ -6,11 +6,16 @@ import type {
   Transport,
 } from '@modelcontextprotocol/server';
 import type { Client } from '../clients/mcpSdkClient.js';
-import type { ServerConfig, ServerInfo, UpstreamResourceTemplate } from '../types/index.js';
+import type {
+  ServerConfig,
+  ServerInfo,
+  UpstreamCapabilitySummary,
+  UpstreamResourceTemplate,
+} from '../types/index.js';
 import { getServerDao } from '../dao/index.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
-import { bindServerLogContext } from '../utils/serverLogContext.js';
+import { bindServerLogContext, withServerLogContext } from '../utils/serverLogContext.js';
 import { setLongTimeout } from '../utils/longTimeout.js';
 import { formatErrorForLogging, summarizeErrorForLogging } from '../utils/serialization.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
@@ -44,6 +49,9 @@ interface OnDemandLifecycleDependencies {
     options?: RequestOptions,
   ): Promise<UpstreamResourceTemplate[] | undefined>;
   broadcastToolListChanged(): void;
+  summarizeUpstreamCapabilities(capabilities: unknown): UpstreamCapabilitySummary | undefined;
+  refreshUpstreamCapabilityCatalogs(info: ServerInfo): Promise<void>;
+  onServerConnected?(info: ServerInfo): void;
 }
 
 // stdio servers are the only ones that benefit from deferred spawning; HTTP/SSE
@@ -121,6 +129,9 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     updateServerResourcesCache,
     refreshServerResourceTemplatesCache,
     broadcastToolListChanged,
+    summarizeUpstreamCapabilities,
+    refreshUpstreamCapabilityCatalogs,
+    onServerConnected,
   } = dependencies;
 
   // ---------------------------------------------------------------------------
@@ -163,16 +174,19 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     }
 
     const idleMs = serverInfo.config.idleTimeoutMs ?? 300_000; // default 5 minutes
-    setLongTimeout(
-      () => {
-        if (serverInfo.status === 'connected') {
-          shutdownOnDemandServer(serverInfo);
-        }
-      },
-      idleMs,
-      (timer) => {
-        serverInfo.idleTimeoutId = timer;
-      },
+    // Scheduled as a call ends, but fires when that call's tool is long done.
+    withServerLogContext(serverInfo.name, () =>
+      setLongTimeout(
+        () => {
+          if (serverInfo.status === 'connected') {
+            shutdownOnDemandServer(serverInfo);
+          }
+        },
+        idleMs,
+        (timer) => {
+          serverInfo.idleTimeoutId = timer;
+        },
+      ),
     );
   };
 
@@ -203,7 +217,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     client: { close?: () => unknown } | undefined,
     transport: { close?: () => unknown; pid?: unknown } | undefined,
   ): void => {
-    const pid = typeof transport?.pid === 'number' ? transport.pid : null;
+    // Closing a wrapper can orphan its children before tree termination runs.
+    const { pid, captured } = captureStdioTreeSafely(name, () => transport?.pid);
     try {
       client?.close?.();
     } catch {
@@ -214,7 +229,7 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
     } catch {
       logger.warn('Error closing superseded transport');
     }
-    if (pid) killStdioProcessTree(name, pid);
+    if (pid) killStdioProcessTree(name, pid, captured);
   };
 
   /**
@@ -300,7 +315,9 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       serverInfo.client = client;
       serverInfo.transport = transport;
       serverInfo.options = requestOptions;
-      serverInfo.version = client.getServerVersion?.()?.version;
+      const serverVersion = client.getServerVersion?.();
+      serverInfo.version = serverVersion?.version;
+      serverInfo.serverInfoName = serverVersion?.name;
       serverInfo.instructions = client.getInstructions?.();
       serverInfo.config = expandedConf;
       // Record the resolved npx/uvx package version backing this server.
@@ -318,11 +335,17 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
       let promptCount = 0;
       let resourceCount = 0;
       const capabilities = client.getServerCapabilities?.();
+      serverInfo.supportsResourceSubscribe = capabilities?.resources?.subscribe === true;
+      serverInfo.capabilitySummary = summarizeUpstreamCapabilities(capabilities);
       if (isHubSelfConnection(client)) {
         serverInfo.tools = [];
         serverInfo.prompts = [];
         serverInfo.resources = [];
         serverInfo.resourceTemplates = [];
+        serverInfo.supportsResourceSubscribe = false;
+        serverInfo.capabilitySummary = undefined;
+        serverInfo.upstreamSkills = undefined;
+        serverInfo.upstreamEvents = undefined;
         setupServerKeepAlive(serverInfo, expandedConf);
         logger.warn(
           `Ignoring capabilities from self-connection '${name}' to prevent a recursive list loop`,
@@ -374,6 +397,8 @@ export const createOnDemandLifecycle = (dependencies: OnDemandLifecycleDependenc
 
       // No-op for stdio transports; only SSE/streamable-http opt in via enableKeepAlive.
       setupServerKeepAlive(serverInfo, expandedConf);
+      void refreshUpstreamCapabilityCatalogs(serverInfo);
+      onServerConnected?.(serverInfo);
 
       logger.log(
         `[${name}] On-demand server ready in ${Date.now() - spawnStart}ms` +

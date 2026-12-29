@@ -10,6 +10,8 @@ import {
   unpackStartOnDemandOptions,
 } from '../utils/serverConfigPersistence.js';
 import {
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
 } from '../utils/serverSecretEncryption.js';
@@ -188,6 +190,7 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
       servers.push({
         name,
         ...config,
+        ...(config.oauth !== undefined ? { oauth: decryptServerOAuth(config.oauth) } : {}),
         ...(config.env !== undefined ? { env: decryptServerSecretRecord('env', config.env) } : {}),
         ...(config.headers !== undefined
           ? { headers: decryptServerSecretRecord('headers', config.headers) }
@@ -227,6 +230,7 @@ export class ServerDaoImpl extends JsonFileBaseDao implements ServerDao {
       const { name, ...config } = server;
       settings.mcpServers[name] = {
         ...config,
+        ...(config.oauth !== undefined ? { oauth: encryptServerOAuth(config.oauth) } : {}),
         ...(config.env !== undefined ? { env: encryptServerSecretRecord('env', config.env) } : {}),
         ...(config.headers !== undefined
           ? { headers: encryptServerSecretRecord('headers', config.headers) }

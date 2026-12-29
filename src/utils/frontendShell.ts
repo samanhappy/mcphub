@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { ResourceTarget } from './oauthConsentResource.js';
+import { normalizeBasePath } from './basePath.js';
 import { logger } from './logger.js';
 
 /**
@@ -103,7 +104,7 @@ export function injectOAuthConsentShell(context: OAuthConsentContext): string | 
   }
 
   // BASE_PATH mirrors src/config/index.ts (the only source of basePath).
-  const basePath = process.env.BASE_PATH || '';
+  const basePath = normalizeBasePath(process.env.BASE_PATH);
   const baseHref = `${basePath}/`;
   const baseTag = `<base href="${escapeHtmlAttribute(baseHref)}">`;
 

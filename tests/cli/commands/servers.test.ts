@@ -50,6 +50,32 @@ describe('servers command', () => {
     });
   });
 
+  it('add --from-file --disabled creates the server disabled', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    const fakeFs = {
+      readFileSync: () => JSON.stringify({ type: 'stdio', command: 'npx', enabled: true }),
+    } as any;
+    await servers.run(['add', 'foo', '--from-file', '/tmp/foo.json', '--disabled'], {}, {
+      client,
+      fs: fakeFs,
+    });
+    expect(calls[0].body.config).toMatchObject({ command: 'npx', enabled: false });
+  });
+
+  it('add inline treats --enabled=false as disabled', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(['add', 'foo', '--command', 'npx', '--enabled=false'], {}, { client });
+    expect(calls[0].body.config).toMatchObject({ command: 'npx', enabled: false });
+  });
+
+  it('add rejects --enabled and --disabled together', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await expect(
+      servers.run(['add', 'foo', '--command', 'npx', '--enabled', '--disabled'], {}, { client }),
+    ).rejects.toThrow(/--enabled and --disabled cannot be used together/);
+    expect(calls).toEqual([]);
+  });
+
   it('add inline collects repeated --arg and --env entries', async () => {
     const { client, calls } = makeClient(() => ({ success: true, data: {} }));
     await servers.run(
@@ -183,6 +209,42 @@ describe('servers command', () => {
     });
   });
 
+  it('add inline stops collecting --arg and --env after -- while preserving -- as a flag value', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(
+      [
+        'add',
+        'my-srv',
+        '--command',
+        'mycli',
+        '--description',
+        '--',
+        '--arg',
+        '--',
+        '--arg',
+        'keep',
+        '--env',
+        'KEEP=1',
+        '--',
+        '--arg',
+        'ignored',
+        '--env',
+        'IGNORED=2',
+      ],
+      {},
+      { client },
+    );
+    expect(calls[0].body).toMatchObject({
+      name: 'my-srv',
+      config: {
+        command: 'mycli',
+        description: '--',
+        args: ['--', 'keep'],
+      },
+    });
+    expect(calls[0].body.config.env).toEqual({ KEEP: '1' });
+  });
+
   it('remove calls DELETE with URL-encoded name', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await servers.run(['remove', 'my server'], {}, { client });
@@ -200,6 +262,14 @@ describe('servers command', () => {
       url: 'http://hub.test/api/servers/foo/toggle',
       body: { enabled: true },
     });
+  });
+
+  it('toggle rejects --on and --off together instead of disabling the server', async () => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await expect(servers.run(['toggle', 'foo', '--on', '--off'], {}, { client })).rejects.toThrow(
+      /--on and --off cannot be used together/,
+    );
+    expect(calls).toEqual([]);
   });
 
   it('reload POSTs an empty body to /reload', async () => {

@@ -64,6 +64,8 @@ import {
   updateServerToolsInGroup,
 } from '../../src/services/groupService.js';
 
+import { findRouteGroup } from '../../src/utils/routeGroup.js';
+
 describe('groupService authorization', () => {
   const adminOwnedGroup = {
     id: 'group-1',
@@ -72,6 +74,25 @@ describe('groupService authorization', () => {
     owner: 'admin',
     servers: [{ name: 'server-1', tools: 'all', prompts: 'all', resources: 'all' }],
   };
+
+  it.each(['server-1', '12345678-1234-4321-8123-123456789abc'])(
+    'reserves route %s on creation and rename',
+    async (name) => {
+      mockUserContextService.getCurrentUser.mockReturnValue({ username: 'admin', isAdmin: true });
+      expect(await createGroup(name)).toBeNull();
+      expect(await updateGroup(adminOwnedGroup.id, { name })).toBeNull();
+      expect(mockGroupDao.create).not.toHaveBeenCalled();
+      expect(mockGroupDao.updateWithKeyScopes).not.toHaveBeenCalled();
+    },
+  );
+
+  it('resolves a group ID before a conflicting legacy name', async () => {
+    const id = '12345678-1234-4321-8123-123456789abc';
+    mockGroupDao.findById.mockResolvedValue({ ...adminOwnedGroup, id });
+    mockGroupDao.findByName.mockResolvedValue({ ...adminOwnedGroup, name: id });
+    expect(await findRouteGroup(id)).toMatchObject({ id, name: adminOwnedGroup.name });
+    expect(mockGroupDao.findByName).not.toHaveBeenCalled();
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();

@@ -55,7 +55,7 @@ import {
 } from '../../src/services/sseService.js';
 import { MCP_APPS_CAPABILITIES } from '../../src/utils/mcpApps.js';
 import { UserContextService } from '../../src/services/userContextService.js';
-import { getSystemConfigDao, getBearerKeyDao } from '../../src/dao/index.js';
+import { getSystemConfigDao, getBearerKeyDao, getGroupDao } from '../../src/dao/index.js';
 import { bearerKeyMatches } from '../../src/utils/bearerKeyToken.js';
 
 describe('Real Client Transport Integration Tests', () => {
@@ -134,6 +134,59 @@ describe('Real Client Transport Integration Tests', () => {
 
     // Wait a bit to ensure all async operations complete
     await new Promise((resolve) => setTimeout(resolve, 100));
+  });
+
+  it('applies the ambiguous legacy route policy to MCP, SSE, smart routing and OpenAPI', async () => {
+    const dao = getSystemConfigDao();
+    const config = await dao.get();
+    const groups = getGroupDao();
+    const group = await groups.create({
+      name: 'test-server-1',
+      visibility: 'public',
+      owner: 'admin',
+      servers: [{ name: 'test-server-1', tools: [] }],
+    });
+    const headers = { Authorization: 'Bearer state-alice-token' };
+    const spec = (key: string) => fetch(`${baseURL}/openapi/${key}/openapi.json`, { headers });
+    const expectDenied = async () => {
+      for (const route of ['mcp', 'sse', 'mcp/$smart']) {
+        const response = await fetch(`${baseURL}/${route}/${group.name}`, {
+          headers: { ...headers, Accept: 'text/event-stream' },
+        });
+        await response.body?.cancel();
+        expect(response.status).toBe(403);
+      }
+      expect((await spec(group.name)).status).toBe(403);
+      expect((await spec(group.id)).status).toBe(200);
+    };
+    const spy = jest.spyOn(dao, 'get');
+    try {
+      await expectDenied();
+      const routing = { ...config.routing, groupServerNameConflict: 'prefer-group' as const };
+      spy.mockResolvedValue({ ...config, routing });
+      const response = await spec(group.name);
+      expect(response.status).toBe(200);
+      expect((await response.json()).paths).toEqual({});
+      const options = { requestInit: { headers } };
+      for (const transport of [
+        new StreamableHTTPClientTransport(new URL(`${baseURL}/mcp/${group.name}`), options),
+        new SSEClientTransport(new URL(`${baseURL}/sse/${group.name}`), options),
+      ]) {
+        const client = new Client({ name: 'collision', version: '1.0' });
+        try {
+          await client.connect(transport);
+          // The upstream has tools, but this group publishes none.
+          expect((await client.listTools()).tools).toEqual([]);
+        } finally {
+          await client.close();
+        }
+      }
+      spy.mockResolvedValue({ ...config, routing: { ...routing, enableGroupNameRoute: false } });
+      await expectDenied();
+    } finally {
+      spy.mockRestore();
+      await groups.delete(group.id);
+    }
   });
 
   describe('SSE Client Transport Tests', () => {

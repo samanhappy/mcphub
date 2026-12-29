@@ -36,6 +36,11 @@ jest.mock('../../src/services/mcpService.js', () => ({
   getServersInfo: mockGetServersInfo,
 }));
 
+const mockResyncCredentialServers = jest.fn(async () => undefined);
+jest.mock('../../src/services/credentialServerIndexService.js', () => ({
+  resyncCredentialServers: mockResyncCredentialServers,
+}));
+
 jest.mock('axios', () => ({
   post: mockAxiosPost,
 }));
@@ -1031,6 +1036,9 @@ describe('vectorSearchService', () => {
           if (name === 'live-srv') {
             return { name: 'live-srv', description: 'Live server' };
           }
+          if (name === 'personal-srv' || name === 'personal-route') {
+            return { name, description: 'Personal' };
+          }
           return null;
         });
 
@@ -1110,10 +1118,25 @@ describe('vectorSearchService', () => {
         mockGetServersInfo.mockResolvedValue([
           { name: 'live-srv', status: 'connected', tools: [liveTool] },
           { name: 'idle-srv', status: 'disconnected', tools: [] },
+          {
+            // Both shown with one user's tools, so neither may be written from here.
+            name: 'personal-srv',
+            status: 'connected',
+            tools: [liveTool],
+            config: { credentialTemplate: [{ target: 'headers', name: 'X-Key' }] },
+          },
+          {
+            name: 'personal-route',
+            status: 'connected',
+            tools: [liveTool],
+            config: { type: 'route', route: { primary: 'personal-srv', members: {} } },
+          },
         ]);
 
+        mockResyncCredentialServers.mockClear();
         await syncAllServerToolsEmbeddings();
 
+        expect(mockResyncCredentialServers).toHaveBeenCalledTimes(1);
         const sqlCalls = querySpy.mock.calls.map(([sql]) => String(sql));
         expect(sqlCalls.some((sql) => /DELETE FROM vector_embeddings/i.test(sql))).toBe(true);
         expect(
@@ -1248,8 +1271,10 @@ describe('vectorSearchService', () => {
         mockGetServersInfo.mockResolvedValue([
           { name: 'idle-srv', status: 'disconnected', tools: [] },
         ]);
+        mockResyncCredentialServers.mockClear();
         await syncAllServerToolsEmbeddings();
 
+        expect(mockResyncCredentialServers).not.toHaveBeenCalled();
         const noConnectedSql = querySpy.mock.calls.map(([sql]) => String(sql));
         expect(
           noConnectedSql.some((sql) =>

@@ -148,8 +148,7 @@ const LogViewer: React.FC<LogViewerProps> = ({ logs, isLoading = false, error = 
 
       <div
         ref={logContainerRef}
-        className="flex-grow p-2 overflow-auto bg-card rounded-b-md font-mono text-sm"
-        style={{ maxHeight: 'calc(100vh - 300px)' }}
+        className="flex-grow min-h-0 p-2 overflow-auto bg-card rounded-b-md font-mono text-sm"
       >
         {isLoading ? (
           <div className="flex justify-center items-center h-full">

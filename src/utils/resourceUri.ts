@@ -10,7 +10,7 @@ export const normalizeResourceUri = (value: unknown): string | null => {
   if (
     !resource ||
     resource.includes('#') ||
-    resource.includes('\\') ||
+    /[\\{}]/.test(resource) ||
     /%(?![0-9a-fA-F]{2})/.test(resource) ||
     [...resource].some(
       (character) => character.charCodeAt(0) <= 32 || character.charCodeAt(0) === 127,

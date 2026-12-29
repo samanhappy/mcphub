@@ -17,6 +17,8 @@ const mockClientConnect = jest.fn<(transport: any) => Promise<void>>();
 jest.mock('@modelcontextprotocol/client', () => ({
   ...(jest.requireActual('@modelcontextprotocol/client') as object),
   Client: jest.fn().mockImplementation(() => ({
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: mockClientConnect,
     close: jest.fn(),
     getServerCapabilities: jest.fn(() => ({ tools: {} })),
@@ -115,13 +117,14 @@ jest.mock('../../src/services/userContextService.js', () => ({
       isAdmin: jest.fn(() => true),
       setCurrentUser: jest.fn(),
       clearCurrentUser: jest.fn(),
-      runWithContext: jest.fn(),
+      runWithContext: (action: () => unknown) => action(),
     })),
   },
 }));
 jest.mock('../../src/services/requestContextService.js', () => ({
   RequestContextService: {
     getInstance: jest.fn(() => ({
+      runWithoutRequestContext: (action: () => unknown) => action(),
       getHostedAuthContext: jest.fn(() => null),
       getBearerKeyContext: jest.fn(() => ({})),
       getGroupContext: jest.fn(),

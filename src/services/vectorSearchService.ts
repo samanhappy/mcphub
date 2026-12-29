@@ -13,6 +13,10 @@ import {
   persistedEmbeddingModel as resolvePersistedModel,
   type SmartRoutingConfig,
 } from '../utils/smartRouting.js';
+import {
+  hasPersonalAuthentication,
+  isRouteOverPersonalPrimary,
+} from '../utils/credentialTemplate.js';
 import { filterModelVisibleTools } from '../utils/mcpApps.js';
 import { normalizeTagList } from '../utils/serverConfigPersistence.js';
 import { toFloat32Array } from '../utils/base64.js';
@@ -2228,7 +2232,8 @@ export const removeToolEmbeddings = async (
 
 /**
  * Sync all server tools embeddings when smart routing is first enabled
- * This function will scan all currently connected servers and save their tools as vector embeddings
+ * This function will scan all currently connected servers and save their tools as vector embeddings.
+ * Personal-credential servers never connect globally; `resyncCredentialServers` covers them.
  */
 export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
   try {
@@ -2247,6 +2252,10 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
     let serversSynced = 0;
 
     for (const server of servers) {
+      // Tools that depend on who is looking are synced below, from every user's list.
+      if (hasPersonalAuthentication(server.config) || isRouteOverPersonalPrimary(server, servers)) {
+        continue;
+      }
       if (server.status === 'connected' && server.tools && server.tools.length > 0) {
         try {
           logger.log('Syncing tool embeddings for server', {
@@ -2326,6 +2335,18 @@ export const syncAllServerToolsEmbeddings = async (): Promise<void> => {
           { servers: pendingMetadataRetries },
         );
       }
+    }
+
+    if (
+      servers.some((server) => server.enabled !== false && hasPersonalAuthentication(server.config))
+    ) {
+      // Not awaited: it connects as each user, and its writes are queued behind this resync.
+      const { resyncCredentialServers } = await import('./credentialServerIndexService.js');
+      void resyncCredentialServers().catch((error) => {
+        logger.error('[EMBED_SYNC_ERROR] Failed to resync personal-credential servers', {
+          error: summarizeErrorForLogging(error),
+        });
+      });
     }
 
     logger.log('Completed smart routing tool embedding sync', {

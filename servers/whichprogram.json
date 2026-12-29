@@ -1,0 +1,66 @@
+{
+  "name": "whichprogram",
+  "display_name": "whichprogram",
+  "description": "Find affiliate programs by country, category or network and compare two to four offers. Check commissions, payout conditions and cookie windows in English or German. Market coverage does not guarantee publisher eligibility. The hosted server is read-only and requires no account or API key.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blogmojo/whichprogram-connectors"
+  },
+  "homepage": "https://www.whichprogram.com/mcp/help",
+  "author": {
+    "name": "whichprogram",
+    "url": "https://www.whichprogram.com"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Marketing"
+  ],
+  "tags": [
+    "affiliate-marketing",
+    "affiliate-programs",
+    "commissions",
+    "publisher-research"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://www.whichprogram.com/mcp",
+      "description": "Choose Streamable HTTP in MCPHub and leave authentication disabled.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Find recurring commissions",
+      "description": "Filter software offers by market, commission type and cookie window.",
+      "prompt": "Find three software affiliate programs covering Germany with recurring commissions and cookie windows of at least 30 days."
+    },
+    {
+      "title": "Check one network offer",
+      "description": "Look up the conditions for the selected network.",
+      "prompt": "What commission and payout conditions are recorded for Qustodio on Awin in Germany? Flag any missing information."
+    },
+    {
+      "title": "Compare two offers",
+      "description": "Keep the chosen network when comparing programs.",
+      "prompt": "Compare the Qustodio offer on Awin with Billbee Refer-a-Friend in Germany. Include commissions, cookie windows and the links to both offers."
+    }
+  ],
+  "tools": [
+    {
+      "name": "search_affiliate_programs",
+      "description": "Filter programs by market, category, network and terms. Results include the program and offer identifiers used for details and comparisons."
+    },
+    {
+      "name": "get_affiliate_program",
+      "description": "Read the offers for a program. Use the offer identifier to retrieve commission and payout conditions for a specific network."
+    },
+    {
+      "name": "compare_affiliate_programs",
+      "description": "Compare two to four distinct programs by market, network, commission and cookie window. Keep the offer identifier to select a particular network."
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}

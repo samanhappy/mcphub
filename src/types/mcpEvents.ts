@@ -1,6 +1,8 @@
 export interface McpEventsSettings {
   enabled: boolean;
+  disabledEvents?: { serverId: string; name: string }[];
   preserveEventNames?: boolean;
+  resourceUpdates?: boolean;
   authorizationUrl: string;
   serverIds: string[];
   relayUrl: string;

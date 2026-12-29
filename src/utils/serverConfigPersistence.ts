@@ -17,6 +17,13 @@ import { STAGING_TOOL_PREFIX } from '../services/fileStaging/tools.js';
 import { ServerConfig, GraphQLOperationConfig } from '../types/index.js';
 import { logger } from './logger.js';
 
+const DEFAULT_KEEP_ALIVE_INTERVAL_MS = 60000;
+
+const positiveKeepAliveInterval = (value: unknown): number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : DEFAULT_KEEP_ALIVE_INTERVAL_MS;
+
 const trimToUndefined = (value?: string): string | undefined => {
   if (typeof value !== 'string') {
     return undefined;
@@ -391,6 +398,15 @@ export const normalizeOAuth = (
   const authorizationParams = validateAuthorizationParams(oauth.authorizationParams);
   if (authorizationParams) normalized.authorizationParams = authorizationParams;
 
+  if (oauth.enabled !== undefined) {
+    if (typeof oauth.enabled !== 'boolean') {
+      throw new ServerConfigValidationError('oauth.enabled must be a boolean');
+    }
+    if (oauth.enabled === false) {
+      normalized.enabled = false;
+    }
+  }
+
   if (oauth.identityMode !== undefined) {
     if (!['shared', 'personal'].includes(oauth.identityMode))
       throw new ServerConfigValidationError('Invalid OAuth identity mode');
@@ -476,6 +492,9 @@ export const normalizeOAuth = (
   // not appear to change the connection or discard bindings during a rename.
   if (normalized.identityMode === 'shared' && Object.keys(normalized).length === 1) {
     return undefined;
+  }
+  if (normalized.enabled === false && normalized.identityMode === 'shared') {
+    delete normalized.identityMode;
   }
 
   return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -589,9 +608,43 @@ const normalizeGraphQl = (
   return Object.keys(normalized).length > 0 ? normalized : undefined;
 };
 
+const normalizeRoute = (route?: ServerConfig['route']): ServerConfig['route'] | undefined => {
+  if (!route || typeof route !== 'object') {
+    return undefined;
+  }
+
+  const primary = trimToUndefined(route.primary);
+  const defaultRoute = trimToUndefined(route.defaultRoute);
+  const members: Record<string, string> = {};
+  if (route.members && typeof route.members === 'object' && !Array.isArray(route.members)) {
+    for (const [rawKey, rawServer] of Object.entries(route.members)) {
+      const key = trimToUndefined(rawKey);
+      const serverName = trimToUndefined(rawServer);
+      if (key && serverName) {
+        members[key] = serverName;
+      }
+    }
+  }
+
+  if (!primary && Object.keys(members).length === 0 && !defaultRoute) {
+    return undefined;
+  }
+
+  return {
+    primary: primary ?? '',
+    requireIdentical: route.requireIdentical !== false,
+    ...(defaultRoute ? { defaultRoute } : {}),
+    members,
+  };
+};
+
 const inferServerType = (config: ServerConfig): NonNullable<ServerConfig['type']> | undefined => {
   if (config.type) {
     return config.type;
+  }
+
+  if (config.route?.primary || (config.route?.members && Object.keys(config.route.members).length > 0)) {
+    return 'route';
   }
 
   if (config.openapi?.url || config.openapi?.schema) {
@@ -711,6 +764,25 @@ export const applyStoredMetadataDocumentMarker = (
     return config;
   }
 
+  // The form does not own issuer metadata. Only the same stored grant on the
+  // same resource and client may retain its issuer across a dashboard edit.
+  delete config.oauth.tokenIssuer;
+  const previous = stored?.oauth;
+  if (
+    previous?.tokenIssuer &&
+    (previous.accessToken || previous.refreshToken) &&
+    config.oauth.accessToken === previous.accessToken &&
+    config.oauth.refreshToken === previous.refreshToken &&
+    config.oauth.clientId === previous.clientId &&
+    config.oauth.resource === previous.resource &&
+    config.oauth.identityMode !== 'personal' &&
+    previous.identityMode !== 'personal' &&
+    config.url === stored?.url &&
+    config.type === (stored?.type ?? 'sse')
+  ) {
+    config.oauth.tokenIssuer = previous.tokenIssuer;
+  }
+
   delete config.oauth.clientIdIsMetadataDocument;
 
   const storedClientId = stored?.oauth?.clientId;
@@ -769,6 +841,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   }
   const openapi = normalizeOpenApi(config.openapi);
   const graphql = normalizeGraphQl(config.graphql);
+  const route = normalizeRoute(config.route);
   if (normalizedType === 'openapi' && oauth?.identityMode === 'personal') {
     if (
       !oauth.clientId ||
@@ -889,10 +962,12 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.env = undefined;
     normalized.headers = headers;
     normalized.passthroughHeaders = undefined;
-    normalized.oauth = oauth?.identityMode === 'personal' ? oauth : undefined;
+    normalized.oauth =
+      oauth?.enabled !== false && oauth?.identityMode === 'personal' ? oauth : undefined;
     normalized.enableKeepAlive = undefined;
     normalized.keepAliveInterval = undefined;
     normalized.openapi = openapi;
+    normalized.route = undefined;
     return normalized;
   }
 
@@ -908,6 +983,48 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.keepAliveInterval = undefined;
     normalized.openapi = undefined;
     normalized.graphql = graphql;
+    normalized.route = undefined;
+    return normalized;
+  }
+
+  if (normalizedType === 'route') {
+    if (!route?.primary) {
+      throw new ServerConfigValidationError('Route server requires route.primary');
+    }
+    const memberEntries = Object.entries(route.members);
+    if (memberEntries.length === 0) {
+      throw new ServerConfigValidationError('Route server requires at least one member in route.members');
+    }
+    // The key is sent in the X-MCP-Route header, so it has to survive as a header value.
+    const invalidKey = memberEntries.find(([key]) => !/^[\x20-\x7e]+$/.test(key))?.[0];
+    if (invalidKey !== undefined) {
+      throw new ServerConfigValidationError(
+        `Route key '${invalidKey}' must use printable ASCII characters only`,
+      );
+    }
+    const memberServerNames = new Set(memberEntries.map(([, serverName]) => serverName));
+    if (!memberServerNames.has(route.primary)) {
+      throw new ServerConfigValidationError(
+        `Route primary server '${route.primary}' must be listed in route.members`,
+      );
+    }
+    if (route.defaultRoute && !Object.prototype.hasOwnProperty.call(route.members, route.defaultRoute)) {
+      throw new ServerConfigValidationError(
+        `Route defaultRoute '${route.defaultRoute}' must match a key in route.members`,
+      );
+    }
+    normalized.url = undefined;
+    normalized.command = undefined;
+    normalized.args = undefined;
+    normalized.env = undefined;
+    normalized.headers = undefined;
+    normalized.passthroughHeaders = undefined;
+    normalized.oauth = undefined;
+    normalized.enableKeepAlive = undefined;
+    normalized.keepAliveInterval = undefined;
+    normalized.openapi = undefined;
+    normalized.graphql = undefined;
+    normalized.route = route;
     return normalized;
   }
 
@@ -922,8 +1039,11 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     normalized.passthroughHeaders = passthroughHeaders;
     normalized.oauth = oauth;
     normalized.enableKeepAlive = keepAliveEnabled;
-    normalized.keepAliveInterval = keepAliveEnabled ? config.keepAliveInterval || 60000 : undefined;
+    normalized.keepAliveInterval = keepAliveEnabled
+      ? positiveKeepAliveInterval(config.keepAliveInterval)
+      : undefined;
     normalized.openapi = undefined;
+    normalized.route = undefined;
     return normalized;
   }
 
@@ -938,6 +1058,7 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   normalized.keepAliveInterval = undefined;
   normalized.openapi = undefined;
   normalized.graphql = undefined;
+  normalized.route = undefined;
 
   return normalized;
 };

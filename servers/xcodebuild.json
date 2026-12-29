@@ -1,0 +1,85 @@
+{
+  "name": "xcodebuild",
+  "display_name": "Xcode Build",
+  "description": "🍎 Build iOS Xcode workspace/project and feed back errors to llm.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShenghaiWang/xcodebuild"
+  },
+  "homepage": "https://github.com/ShenghaiWang/xcodebuild",
+  "author": {
+    "name": "ShenghaiWang"
+  },
+  "license": "MIT",
+  "categories": [
+    "Dev Tools"
+  ],
+  "tags": [
+    "xcode",
+    "mcpxcodebuild"
+  ],
+  "installations": {
+    "uvx": {
+      "type": "uvx",
+      "command": "uvx",
+      "args": [
+        "mcpxcodebuild"
+      ]
+    },
+    "python": {
+      "type": "python",
+      "command": "python",
+      "args": [
+        "-m",
+        "mcpxcodebuild"
+      ]
+    }
+  },
+  "examples": [
+    {
+      "title": "Build iOS Project",
+      "description": "Builds the iOS Xcode workspace/project located at a specified folder.",
+      "prompt": "build --folder /path/to/your/project"
+    }
+  ],
+  "tools": [
+    {
+      "name": "build",
+      "description": "Build the iOS Xcode workspace/project in the folder",
+      "inputSchema": {
+        "description": "Parameters",
+        "properties": {
+          "folder": {
+            "description": "The full path of the current folder that the iOS Xcode workspace/project sits",
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "Folder",
+        "type": "object"
+      }
+    },
+    {
+      "name": "test",
+      "description": "Run test for the iOS Xcode workspace/project in the folder",
+      "inputSchema": {
+        "description": "Parameters",
+        "properties": {
+          "folder": {
+            "description": "The full path of the current folder that the iOS Xcode workspace/project sits",
+            "title": "Folder",
+            "type": "string"
+          }
+        },
+        "required": [
+          "folder"
+        ],
+        "title": "Folder",
+        "type": "object"
+      }
+    }
+  ]
+}

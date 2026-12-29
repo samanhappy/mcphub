@@ -51,7 +51,7 @@ Cùng một URL `/mcp` phục vụ cả client `2025-11-25` (cũ) và `2026-07-2
 
 Với Streamable HTTP có trạng thái, hãy gửi `DELETE` khi hoàn tất. MCPHub kiểm tra mỗi phút một lần để tìm các phiên không hoạt động ít nhất một giờ. Thời gian không hoạt động bắt đầu tính từ khi response cuối cùng đóng, kể cả mọi GET stream đang mở. Khi hết hạn, các upstream client riêng của phiên được giải phóng. Hãy khởi tạo lại để bắt đầu một phiên mới.
 
-Việc passthrough MCP Apps cũng phụ thuộc vào route và các máy chủ upstream hiển thị; các route `$smart` vẫn là route MCP thông thường. Xem [MCP Apps](/vi/features/mcp-apps). Các kết nối Streamable HTTP upstream mặc định dùng thương lượng giao thức tự động: MCPHub dò `server/discover`, dùng HTTP không trạng thái `2026-07-28` khi được hỗ trợ, và quay về handshake cũ theo quy tắc thương lượng của SDK. Một lần dò thất bại mà không có câu trả lời về giao thức của upstream - phản hồi HTTP 5xx, lỗi mạng hoặc kết nối bị đóng - sẽ được thử lại một lần dưới dạng handshake cũ trên một kết nối mới; còn lần dò bị từ chối với HTTP 401 hoặc 403 sẽ làm kết nối thất bại, vì đó là yêu cầu xác thực chứ không phải câu trả lời. Giao thức downstream độc lập với giao thức upstream. Đặt tùy chọn `protocolNegotiation: "legacy"` cho từng máy chủ để bỏ qua việc dò đối với máy chủ cũ. Các upstream stdio và SSE cũ tiếp tục dùng thương lượng kiểu cũ.
+Việc passthrough MCP Apps cũng phụ thuộc vào route và các máy chủ upstream hiển thị; các route `$smart` vẫn là route MCP thông thường. Xem [MCP Apps](/vi/features/mcp-apps). Các kết nối Streamable HTTP upstream mặc định dùng thương lượng giao thức tự động: MCPHub dò `server/discover`, dùng HTTP không trạng thái `2026-07-28` khi được hỗ trợ, và quay về handshake cũ theo quy tắc thương lượng của SDK. Một lần dò thất bại mà không có câu trả lời về giao thức của upstream - phản hồi HTTP 5xx, lỗi mạng hoặc kết nối bị đóng - sẽ được thử lại một lần dưới dạng handshake cũ trên một kết nối mới; còn lần dò bị từ chối với HTTP 401 hoặc 403 sẽ làm kết nối thất bại, vì đó là yêu cầu xác thực chứ không phải câu trả lời. Giao thức downstream độc lập với giao thức upstream. Đặt tùy chọn `protocolNegotiation: "legacy"` cho từng máy chủ để bỏ qua việc dò đối với máy chủ cũ. STDIO cũng mặc định tự động thương lượng qua một tiến trình tạm và quay về giao thức cũ nếu máy chủ từ chối hoặc thoát khi dò. SSE vẫn dùng giao thức cũ.
 
 | Hành vi upstream                        | Streamable HTTP hiện đại                                                                  | Upstream cũ                                        |
 | --------------------------------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
@@ -59,7 +59,7 @@ Việc passthrough MCP Apps cũng phụ thuộc vào route và các máy chủ u
 | Danh sách                               | Xác thực lại theo yêu cầu khi TTL upstream ban đầu hết hạn; các lần làm mới đồng thời được gộp lại | Thông báo list-changed hiện có            |
 | TTL thiếu/bằng không hoặc danh sách không đầy đủ | Xác thực lại ở request liên quan tiếp theo                                       | Hành vi khám phá hiện có                           |
 | Kiểm tra tình trạng (tùy chọn bật)      | `server/discover` qua mạng, gồm cả máy chủ không có công cụ                               | `ping`, với phương án dự phòng kiểm tra method hiện có |
-| Kết nối cô lập có bật elicitation       | Mặc định dùng kiểu cũ, hoặc dò khi được đặt tường minh là `auto`                          | Hỗ trợ chuyển tiếp hiện có                         |
+| Kết nối cô lập chuyển tiếp elicitation cho client cũ       | Mặc định dùng kiểu cũ, hoặc dò khi được đặt tường minh là `auto`                          | Hỗ trợ chuyển tiếp hiện có                         |
 
 Việc xác thực lại danh sách cũng chạy trước các lệnh gọi công cụ, lấy prompt và đọc tài nguyên để các mục mới thêm hoặc bị xóa ảnh hưởng đến định tuyến. Resource template được lấy theo yêu cầu. Một lần làm mới thất bại chỉ loại upstream đó khỏi request hiện tại; các upstream hoạt động tốt và nội dung tích hợp sẵn vẫn khả dụng. Danh sách không đầy đủ quảng bá TTL bằng không, và các request sau sẽ thử lại upstream bị lỗi. Không có việc thăm dò danh sách nền nào được thêm vào, và danh sách không được cập nhật cho đến khi có một request liên quan. Các danh sách dùng chung có thay đổi sẽ thông báo cho các client downstream cũ đang kết nối sau khi làm mới; các danh sách cá nhân vẫn nằm trong phạm vi runtime của chính chúng. Việc khám phá danh sách upstream vẫn chỉ một trang; response có `nextCursor` không nhận gợi ý độ mới dương.
 
@@ -67,15 +67,51 @@ Khi `passthroughHeaders` được cấu hình, việc khám phá hiện đại d
 
 Thương lượng tự động không coi mọi lỗi kết nối là bằng chứng của máy chủ cũ. Phản hồi dò HTTP 5xx, lỗi mạng và kết nối bị đóng trong lúc dò được thử lại một lần dưới dạng handshake cũ trên một kết nối mới, trong khi timeout của lần dò HTTP và lỗi xác thực 401/403 vẫn làm kết nối thất bại thay vì kích hoạt cơ chế dự phòng. Xem [hướng dẫn cấu hình upstream](/vi/configuration/mcp-settings#thương-lượng-giao-thức-upstream).
 
+## Chuyển tiếp Tasks
+
+Với MCP `2026-07-28`, kiểm tra `capabilities.extensions["io.modelcontextprotocol/tasks"]` trong phản hồi `server/discover`. Khai báo tiện ích này là `{}` trong khả năng của client ở mỗi yêu cầu. Client cần hỗ trợ phản hồi `resultType: "task"` của `tools/call`.
+
+1. Lưu `taskId` và gửi giá trị này trong cả `params.taskId` lẫn header `Mcp-Name` khi thao tác với tác vụ.
+2. Gọi `tasks/get` theo khoảng thời gian `pollIntervalMs`. Khi trạng thái là `input_required`, gửi `tasks/update` với `inputResponses` có khóa là ID trong `inputRequests` và giá trị là đối tượng trả lời trực tiếp.
+3. Đọc `result` khi tác vụ hoàn tất. Để dừng sớm, gọi `tasks/cancel` rồi kiểm tra lại trạng thái.
+
+Dùng cùng thông tin xác thực, route và `X-MCPHub-State-Id` (nếu có). MCPHub kiểm tra lại quyền sử dụng công cụ ở mỗi yêu cầu. ID chỉ hợp lệ trong tiến trình MCPHub hiện tại và trên kết nối STDIO hoặc Streamable HTTP dùng chung ban đầu, tối đa 24 giờ hoặc TTL của upstream nếu ngắn hơn. Khi có nhiều bản sao, hãy định tuyến các yêu cầu về cùng một bản sao. Kết nối cách ly theo phiên, dùng thông tin xác thực cá nhân, theo yêu cầu hoặc chuyển tiếp header chưa được hỗ trợ.
+
+Để chuyển tiếp Tasks qua STDIO, hãy tắt `startOnDemand` để tránh gián đoạn tác vụ khi tiến trình tự dừng do không hoạt động.
+
 ## Chuyển tiếp elicitation
 
-Với client cũ, MCPHub chuyển tiếp các request `elicitation/create` dạng form và URL trong các lệnh gọi công cụ khi máy chủ upstream có `perSessionClient: true`. Kết nối cô lập chỉ quảng bá các chế độ mà client downstream của nó đã khai báo; capability `elicitation: {}` rỗng kiểu cũ chỉ có nghĩa là hỗ trợ form. Các phản hồi chấp nhận, từ chối và hủy được trả về upstream nguyên vẹn. Thông báo hoàn tất URL chỉ được gửi đến phiên downstream sở hữu nó. Điều này hoạt động với các lệnh gọi trực tiếp và `call_tool` của Smart Routing.
+MCPHub chuyển tiếp elicitation trong các lệnh gọi công cụ trực tiếp và `call_tool` của Smart Routing. Client cũ có thể dùng các chế độ trong bảng dưới đây. Client không trạng thái chỉ dùng được biểu mẫu.
 
-Với máy chủ Streamable HTTP cô lập chấp nhận MCP 2026-07-28, hãy đặt tường minh `protocolNegotiation: "auto"`, hoặc chọn **Tự động** trong **Vận hành & Nâng cao** ở trình chỉnh sửa máy chủ. MCPHub chuyển tiếp `input_required` elicitation của upstream thành `elicitation/create` đến client downstream cũ. SDK thử lại lệnh gọi upstream với phản hồi của client và `requestState` ban đầu. Bỏ trống thiết lập hoặc chọn `"legacy"` để giữ thương lượng kiểu cũ cho các kết nối có bật elicitation.
+| Kết nối upstream                                                                | Chế độ được chuyển tiếp | Lệnh gọi đồng thời       |
+| ------------------------------------------------------------------------------- | ----------------------- | ------------------------ |
+| Dùng chung hoặc thông tin xác thực cá nhân/OAuth, đã thương lượng MCP 2026-07-28 | Form                    | Chạy đồng thời           |
+| Cô lập (`perSessionClient: true`)                                               | Form và URL             | Tuần tự trong từng phiên |
+| Dùng chung hoặc thông tin xác thực cá nhân/OAuth, kiểu cũ (gồm cả stdio và SSE)  | Không                   | Chạy đồng thời           |
 
-Các lệnh gọi trên một kết nối upstream có bật elicitation chạy tuần tự trong từng phiên downstream vì các request kiểu cũ không cung cấp định danh lệnh gọi cha có thể mang đi nơi khác. Các phiên khác dùng các kết nối riêng. Việc hủy lệnh gọi, kết thúc phiên hoặc timeout sẽ hủy tương tác đang chờ. Một lỗi request được ném ra sẽ hủy kết nối upstream mà không tự động phát lại lệnh gọi, nên lệnh gọi tiếp theo tạo kết nối mới và mọi trạng thái phiên của upstream phải được dựng lại. Một response công cụ đã hoàn tất có `isError` vẫn được trả về bình thường.
+### Kết nối dùng chung và kết nối cá nhân
 
-Việc chuyển tiếp elicitation chỉ giới hạn ở các lệnh gọi công cụ downstream kiểu cũ trên các kết nối upstream cô lập. Các kết nối upstream dùng chung, runtime thông tin xác thực cá nhân/OAuth, các thao tác prompt và tài nguyên, cùng các lệnh gọi downstream hiện đại nằm ngoài phạm vi này. `X-MCPHub-State-Id` chỉ cung cấp việc đối chiếu trạng thái.
+Không cần thiết lập gì. Upstream 2026-07-28 đặt câu hỏi ngay trong kết quả của chính lệnh gọi công cụ, nên MCPHub gửi từng câu hỏi đến phiên đã thực hiện lệnh gọi đó, kể cả khi nhiều phiên dùng chung một kết nối upstream. Form elicitation được quảng bá theo từng lệnh gọi công cụ và chỉ khi phiên gọi hỗ trợ nó. Việc khám phá, danh sách, prompt, tài nguyên và handshake cũ không bao giờ quảng bá nó, và một phiên không hỗ trợ form nhận cùng lỗi upstream như trước. Hủy một lệnh gọi chỉ hủy câu hỏi đang chờ của chính lệnh gọi đó.
+
+### Kết nối cô lập
+
+Với `perSessionClient: true`, MCPHub chuyển tiếp các request `elicitation/create` dạng form và URL. Kết nối cô lập chỉ quảng bá các chế độ mà client downstream của nó đã khai báo; capability `elicitation: {}` rỗng kiểu cũ chỉ có nghĩa là hỗ trợ form. Các phản hồi chấp nhận, từ chối và hủy được trả về upstream nguyên vẹn. Thông báo hoàn tất URL chỉ được gửi đến phiên downstream sở hữu nó.
+
+Khi client downstream dùng giao thức cũ, với máy chủ STDIO hoặc Streamable HTTP cô lập chấp nhận MCP 2026-07-28, hãy đặt tường minh `protocolNegotiation: "auto"`, hoặc chọn **Tự động** trong **Vận hành & Nâng cao** ở trình chỉnh sửa máy chủ. MCPHub chuyển tiếp `input_required` elicitation của upstream thành `elicitation/create` đến client downstream cũ. SDK thử lại lệnh gọi upstream với phản hồi của client và `requestState` ban đầu. Bỏ trống thiết lập hoặc chọn `"legacy"` để giữ thương lượng kiểu cũ cho các kết nối có bật elicitation.
+
+Các lệnh gọi trên một kết nối cô lập có bật elicitation chạy tuần tự trong từng phiên downstream vì các request kiểu cũ không cung cấp định danh lệnh gọi cha có thể mang đi nơi khác. Các phiên khác dùng các kết nối riêng. Việc hủy lệnh gọi, kết thúc phiên hoặc timeout sẽ hủy tương tác đang chờ. Một lỗi request được ném ra sẽ hủy kết nối upstream mà không tự động phát lại lệnh gọi, nên lệnh gọi tiếp theo tạo kết nối mới và mọi trạng thái phiên của upstream phải được dựng lại. Một response công cụ đã hoàn tất có `isError` vẫn được trả về bình thường.
+
+### Client không trạng thái (2026-07-28)
+
+Xác thực bằng Bearer và khai báo `elicitation.form` trong khả năng của client ở mỗi yêu cầu. Upstream cô lập còn cần `X-MCPHub-State-Id` (UUID v4) hoặc `_meta["openai/session"]` ổn định. Giữ nguyên khả năng và mã trạng thái giữa các lượt. Các client có và không có hỗ trợ biểu mẫu dùng kết nối cô lập riêng.
+
+Khi nhận `input_required`, hãy hiển thị biểu mẫu cho người dùng. Gửi lại `tools/call` với cùng thông tin xác thực, tuyến, công cụ và đối số. Trả lại nguyên vẹn `requestState` và đặt câu trả lời vào khóa tương ứng trong `inputResponses`. MCPHub kiểm tra lại quyền và chỉ chấp nhận mỗi mã một lần. Upstream cũ giữ lệnh gọi ban đầu để chờ câu trả lời. Với upstream mới, SDK của MCPHub tiếp tục bằng trạng thái riêng của upstream.
+
+Chạy một tiến trình MCPHub hoặc định tuyến tất cả các lượt của một lệnh gọi đến cùng tiến trình. Mỗi câu hỏi được lưu trong bộ nhớ tối đa 60 giây, hoặc ngắn hơn nếu upstream hết hạn trước. Mỗi tiến trình cho phép tối đa 256 biểu mẫu đang chờ và mỗi tổ hợp thông tin xác thực, người dùng và tuyến cho phép tối đa 16. Khởi động lại sẽ làm mất các biểu mẫu đang chờ. Nếu phản hồi thất bại hoặc hết hạn, hãy kiểm tra trạng thái thao tác trước khi gọi lại.
+
+### Giới hạn
+
+Các thao tác prompt và tài nguyên, script Code Mode và thông tin xác thực theo từng yêu cầu không hỗ trợ chuyển tiếp elicitation. Client không trạng thái không dùng được chế độ URL.
 
 Form elicitation dùng cho dữ liệu có cấu trúc thông thường. Mật khẩu, API key và access token phải dùng chế độ URL, với dữ liệu nhạy cảm được thu thập trên trang của dịch vụ upstream thay vì trong một form MCP. MCPHub không thêm hộp thoại nhập liệu trên bảng điều khiển; client MCP đã kết nối cung cấp giao diện tương tác.
 

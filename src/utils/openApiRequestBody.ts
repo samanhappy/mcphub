@@ -22,6 +22,10 @@ export type SupportedRequestBodyContentType = (typeof REQUEST_BODY_CONTENT_TYPE_
 
 export interface RequestBodyContentSelection {
   contentType: SupportedRequestBodyContentType;
+  // Set when the spec declares a JSON-based type such as
+  // 'application/vnd.api+json': the body is serialized as JSON, but must be
+  // sent under the declared type.
+  jsonContentType?: string;
   mediaType: OpenAPIV3.MediaTypeObject;
 }
 
@@ -29,6 +33,16 @@ export interface RequestBodyContentSelection {
 // compare on the bare type so those declarations still match.
 function normalizeMediaTypeKey(key: string): string {
   return key.split(';')[0].trim().toLowerCase();
+}
+
+// Picks a declared '+json' type. JSON Patch comes last: its body is a list of
+// operations, while the types usually declared next to it take the resource.
+function findJsonSuffixKey(keys: string[]): string | undefined {
+  const jsonKeys = keys.filter((key) => normalizeMediaTypeKey(key).endsWith('+json'));
+  return (
+    jsonKeys.find((key) => normalizeMediaTypeKey(key) !== 'application/json-patch+json') ??
+    jsonKeys[0]
+  );
 }
 
 export function selectRequestBodyContent(
@@ -49,7 +63,24 @@ export function selectRequestBodyContent(
       return { contentType, mediaType };
     }
   }
+
+  // Last, so operations that also declare a type above keep using it.
+  const jsonKey = findJsonSuffixKey(Object.keys(content));
+  const jsonMediaType = jsonKey ? content[jsonKey] : undefined;
+  if (jsonKey && jsonMediaType) {
+    return {
+      contentType: 'application/json',
+      jsonContentType: jsonKey.trim(),
+      mediaType: jsonMediaType,
+    };
+  }
   return null;
+}
+
+// Matches `type: string` as well as OpenAPI 3.1's nullable `type: [string, 'null']`.
+function hasOnlyType(schema: Record<string, unknown>, type: string): boolean {
+  const types = [schema.type].flat().filter((member) => member !== 'null');
+  return types.length === 1 && types[0] === type;
 }
 
 // Rewrites a multipart/form-data body schema for model consumption. Binary
@@ -76,7 +107,7 @@ export function makeMultipartBodySchemaModelFriendly(schema: unknown): unknown {
     const clone: Record<string, unknown> = { ...source };
     cache.set(node, clone);
 
-    if (source.type === 'string' && source.format === 'binary') {
+    if (hasOnlyType(source, 'string') && source.format === 'binary') {
       delete clone.format;
       const ownDescription =
         typeof source.description === 'string' ? `${source.description.trim()} ` : '';
@@ -121,17 +152,25 @@ export interface MultipartPart {
 const DEFAULT_UPLOAD_FILENAME = 'upload';
 const DEFAULT_UPLOAD_CONTENT_TYPE = 'application/octet-stream';
 const MULTIPART_FILE_DESCRIPTOR_KEYS = new Set(['content', 'filename', 'contentType']);
-// base64 (standard or URL-safe alphabet), whitespace allowed around the value
-const BASE64_PATTERN = /^[A-Za-z0-9+/\-_]+={0,2}$/;
+// base64 (standard or URL-safe alphabet, never mixed), whitespace allowed around the value
+const BASE64_STANDARD_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const BASE64_URL_PATTERN = /^[A-Za-z0-9\-_]+={0,2}$/;
 
 function decodeBase64FileContents(fieldName: string, value: string): Buffer {
   const compact = value.replace(/\s+/g, '');
-  if (!BASE64_PATTERN.test(compact)) {
+  const isStandard = BASE64_STANDARD_PATTERN.test(compact);
+  const isUrlSafe = !isStandard && BASE64_URL_PATTERN.test(compact);
+  if (
+    (!isStandard && !isUrlSafe) ||
+    compact.length % 4 === 1 ||
+    (compact.includes('=') && compact.length % 4 !== 0)
+  ) {
     throw new Error(
       `Multipart field '${fieldName}' must be a base64-encoded string of the file contents`,
     );
   }
-  const buffer = Buffer.from(compact, 'base64');
+  const normalized = isUrlSafe ? compact.replace(/-/g, '+').replace(/_/g, '/') : compact;
+  const buffer = Buffer.from(normalized, 'base64');
   if (buffer.length === 0) {
     throw new Error(
       `Multipart field '${fieldName}' does not contain any decodable base64 file contents`,
@@ -208,6 +247,53 @@ function appendMultipartField(
   parts.push({ name, value: String(value) });
 }
 
+// Finds the declarations of a form field, including those a body composed with
+// `allOf` takes from its parts. `ancestors` stops at circular schemas (#959).
+function findPropertySchemas(
+  schema: unknown,
+  name: string,
+  ancestors: readonly unknown[] = [],
+): unknown[] {
+  if (!schema || typeof schema !== 'object' || ancestors.includes(schema)) {
+    return [];
+  }
+  const { properties, allOf } = schema as OpenAPIV3.SchemaObject;
+  const own =
+    properties && Object.prototype.hasOwnProperty.call(properties, name) ? [properties[name]] : [];
+  const inherited = Array.isArray(allOf)
+    ? allOf.flatMap((part) => findPropertySchemas(part, name, [...ancestors, schema]))
+    : [];
+  return [...own, ...inherited];
+}
+
+// Whether the values of a form field are files, directly, as the items of an array
+// (each becomes a repeated part) or through a union such as FastAPI's
+// `anyOf: [<file>, {type: 'null'}]` for an optional upload. A union that also
+// accepts something other than a file stays text: a plain string is valid there.
+function isFileSchema(schema: unknown, ancestors: readonly unknown[] = []): boolean {
+  if (!schema || typeof schema !== 'object' || ancestors.includes(schema)) {
+    return false;
+  }
+  const source = schema as Record<string, unknown>;
+  const path = [...ancestors, schema];
+  if (hasOnlyType(source, 'string') && source.format === 'binary') {
+    return true;
+  }
+  if (hasOnlyType(source, 'array')) {
+    return isFileSchema(source.items, path);
+  }
+  if (Array.isArray(source.allOf) && source.allOf.some((part) => isFileSchema(part, path))) {
+    return true;
+  }
+  return [source.anyOf, source.oneOf].some((union) => {
+    if (!Array.isArray(union)) {
+      return false;
+    }
+    const members = union.filter((member) => member?.type !== 'null');
+    return members.length > 0 && members.every((member) => isFileSchema(member, path));
+  });
+}
+
 export function buildMultipartParts(
   bodyValue: unknown,
   schema?: OpenAPIV3.SchemaObject,
@@ -216,18 +302,8 @@ export function buildMultipartParts(
     throw new Error('multipart/form-data request body must be provided as an object of form fields');
   }
 
-  const properties = schema?.properties as Record<string, OpenAPIV3.SchemaObject> | undefined;
-  const isBinaryField = (name: string): boolean => {
-    const propertySchema = properties?.[name];
-    // Multipart arrays use the item schema to determine each repeated part's type.
-    const partSchema = propertySchema?.type === 'array' ? propertySchema.items : propertySchema;
-    return (
-      !!partSchema &&
-      'type' in partSchema &&
-      partSchema.type === 'string' &&
-      partSchema.format === 'binary'
-    );
-  };
+  const isBinaryField = (name: string): boolean =>
+    findPropertySchemas(schema, name).some((propertySchema) => isFileSchema(propertySchema));
 
   const parts: MultipartPart[] = [];
   for (const [name, value] of Object.entries(bodyValue as Record<string, unknown>)) {
@@ -236,10 +312,11 @@ export function buildMultipartParts(
   return parts;
 }
 
-// Quotes/newlines in part names or filenames would corrupt the multipart
-// framing; replace them rather than trusting upstream spec names.
+// Quotes, backslashes, and newlines in part names or filenames would corrupt
+// the multipart quoted-string framing; replace them rather than trusting
+// upstream spec names.
 function sanitizeHeaderToken(token: string): string {
-  return token.replace(/[\r\n"]/g, '_');
+  return token.replace(/[\r\n"\\]/g, '_');
 }
 
 function assertValidMultipartContentType(contentType: string): void {

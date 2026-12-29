@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { BuiltinResource } from '@/types';
 import { useBuiltinResourceData } from '@/hooks/useBuiltinResourceData';
 import { useAuth } from '@/contexts/AuthContext';
-import { Edit, Trash, Plus, FileText, X, ChevronDown } from 'lucide-react';
+import { Edit3, Trash2, Plus, FileText, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -392,18 +392,17 @@ const ResourcesPage: React.FC = () => {
                         className="hub-icon-btn sm"
                         title={t('builtinResources.edit')}
                       >
-                        <Edit size={13} />
+                        <Edit3 size={13} />
                       </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           setResourceToDelete(resource);
                         }}
-                        className="hub-icon-btn sm"
+                        className="hub-icon-btn sm danger"
                         title={t('builtinResources.delete')}
-                        style={{ color: 'var(--hub-err)' }}
                       >
-                        <Trash size={13} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                   )}

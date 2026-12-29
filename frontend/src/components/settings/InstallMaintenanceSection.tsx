@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Check, Copy, Download, FileDown, Package, RefreshCw } from 'lucide-react';
 import { PermissionChecker } from '@/components/PermissionChecker';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { Select } from '@/components/ui/Select';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useToast } from '@/contexts/ToastContext';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
@@ -15,7 +16,6 @@ import {
   SettingsSaveBar,
   SettingsToggleRow,
   settingsInputClass,
-  settingsSelectClass,
 } from './SettingsPrimitives';
 
 interface InstallMaintenanceSectionProps {
@@ -32,6 +32,7 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
   const {
     installConfig,
     skillImportProxy,
+    gitMarketplaceProxy,
     allowUserSkillImport,
     initialLoading,
   } = useRuntimeSettings();
@@ -49,15 +50,19 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
 
   const remoteInstall = useMemo(() => {
     const customProxy = skillImportProxy !== 'direct' && skillImportProxy !== 'server';
+    const customGitProxy = gitMarketplaceProxy !== 'direct' && gitMarketplaceProxy !== 'server';
+    const explicitBaseUrl = installConfig.baseUrlConfigured === false ? '' : installConfig.baseUrl || '';
     return {
-      baseUrl: installConfig.baseUrl || '',
+      baseUrl: explicitBaseUrl,
       pythonIndexUrl: installConfig.pythonIndexUrl || '',
       npmRegistry: installConfig.npmRegistry || '',
       skillProxyMode: customProxy ? 'custom' : skillImportProxy || 'server',
       skillProxyAddress: customProxy ? skillImportProxy : '',
+      gitProxyMode: customGitProxy ? 'custom' : gitMarketplaceProxy || 'server',
+      gitProxyAddress: customGitProxy ? gitMarketplaceProxy : '',
       allowUserSkillImport,
     };
-  }, [installConfig, skillImportProxy, allowUserSkillImport]);
+  }, [installConfig, skillImportProxy, gitMarketplaceProxy, allowUserSkillImport]);
 
   const installDraft = useSettingsDraft(remoteInstall);
 
@@ -100,6 +105,7 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
       pythonIndexUrl: string;
       npmRegistry: string;
       skillImportProxy: string;
+      gitMarketplaceProxy: string;
       allowUserSkillImport: boolean;
     }> = {};
 
@@ -120,6 +126,15 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
         installDraft.values.skillProxyMode === 'custom'
           ? installDraft.values.skillProxyAddress.trim()
           : installDraft.values.skillProxyMode;
+    }
+    if (
+      'gitProxyMode' in installDraft.dirtyFields ||
+      'gitProxyAddress' in installDraft.dirtyFields
+    ) {
+      updates.gitMarketplaceProxy =
+        installDraft.values.gitProxyMode === 'custom'
+          ? installDraft.values.gitProxyAddress.trim()
+          : installDraft.values.gitProxyMode;
     }
     if ('allowUserSkillImport' in installDraft.dirtyFields) {
       updates.allowUserSkillImport = installDraft.values.allowUserSkillImport;
@@ -215,14 +230,22 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
           <SettingsRow
             htmlFor="install-base-url"
             label={t('settings.baseUrl')}
-            description={t('settings.baseUrlDescription')}
+            description={
+              installConfig.baseUrlConfigured === false
+                ? t('settings.baseUrlInferredHint')
+                : t('settings.baseUrlDescription')
+            }
           >
             <input
               id="install-base-url"
               type="text"
               value={installDraft.values.baseUrl}
               onChange={(e) => installDraft.setField('baseUrl', e.target.value)}
-              placeholder={t('settings.baseUrlPlaceholder')}
+              placeholder={
+                installConfig.baseUrlConfigured === false && installConfig.baseUrl
+                  ? installConfig.baseUrl
+                  : t('settings.baseUrlPlaceholder')
+              }
               className={`${settingsInputClass} mono`}
               disabled={installBusy}
             />
@@ -268,22 +291,54 @@ export const InstallMaintenanceSection: React.FC<InstallMaintenanceSectionProps>
             description={t('skills.proxyHelp')}
           >
             <div className="grid gap-2.5 sm:grid-cols-2">
-              <select
+              <Select
                 id="install-skill-proxy-mode"
-                className={settingsSelectClass}
+                className="w-full"
                 value={installDraft.values.skillProxyMode}
-                onChange={(e) => installDraft.setField('skillProxyMode', e.target.value)}
+                onChange={(nextValue) => installDraft.setField('skillProxyMode', nextValue)}
                 disabled={installBusy}
-              >
-                <option value="server">{t('skills.proxyServer')}</option>
-                <option value="direct">{t('skills.proxyDirect')}</option>
-                <option value="custom">{t('skills.proxyCustom')}</option>
-              </select>
+                options={[
+                  { value: 'server', label: t('skills.proxyServer') },
+                  { value: 'direct', label: t('skills.proxyDirect') },
+                  { value: 'custom', label: t('skills.proxyCustom') },
+                ]}
+              />
               {installDraft.values.skillProxyMode === 'custom' && (
                 <input
                   type="url"
                   value={installDraft.values.skillProxyAddress}
                   onChange={(e) => installDraft.setField('skillProxyAddress', e.target.value)}
+                  placeholder="http://127.0.0.1:7890"
+                  className={`${settingsInputClass} mono`}
+                  disabled={installBusy}
+                />
+              )}
+            </div>
+          </SettingsRow>
+
+          <SettingsRow
+            htmlFor="install-git-proxy-mode"
+            label={t('clientConfig.gitProxySettings')}
+            description={t('clientConfig.gitProxyHelp')}
+          >
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <Select
+                id="install-git-proxy-mode"
+                className="w-full"
+                value={installDraft.values.gitProxyMode}
+                onChange={(nextValue) => installDraft.setField('gitProxyMode', nextValue)}
+                disabled={installBusy}
+                options={[
+                  { value: 'server', label: t('skills.proxyServer') },
+                  { value: 'direct', label: t('skills.proxyDirect') },
+                  { value: 'custom', label: t('skills.proxyCustom') },
+                ]}
+              />
+              {installDraft.values.gitProxyMode === 'custom' && (
+                <input
+                  type="url"
+                  value={installDraft.values.gitProxyAddress}
+                  onChange={(e) => installDraft.setField('gitProxyAddress', e.target.value)}
                   placeholder="http://127.0.0.1:7890"
                   className={`${settingsInputClass} mono`}
                   disabled={installBusy}

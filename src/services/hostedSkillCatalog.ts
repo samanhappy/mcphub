@@ -233,7 +233,7 @@ export function buildSkillSnapshot(
       owner: owner.trim() || 'admin',
       visibility: 'private',
       source,
-      enabled: false,
+      enabled: true,
       global: false,
       groupIds: [],
       version: sha256(JSON.stringify(metadata.map(({ path, digest }) => [path, digest]))),
@@ -688,6 +688,13 @@ export function saveSkillSnapshot(
   snapshot.revision = revisionInfo(1, snapshot.skill.version, options.actor);
   writeSnapshot(root, snapshot);
   return { skill: snapshot.skill, replaced: false, revisionCreated: true };
+}
+
+/** Read the current files only if they still match the authorized catalog snapshot. */
+export function readPublishedSkillFiles(snapshot: Snapshot): InputFile[] | undefined {
+  const directory = containedPath(storePath(), snapshot.skill.name);
+  if (!fileStat(directory)?.isDirectory()) return;
+  return readSnapshotFiles(directory, snapshot);
 }
 
 /** Reads and verifies every file of a stored snapshot directory. */

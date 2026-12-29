@@ -229,7 +229,8 @@ export const assertStagingConfigConsistent = (config: ServerConfig): void => {
     config.type === 'sse' ||
     config.type === 'streamable-http' ||
     config.type === 'openapi' ||
-    config.type === 'graphql'
+    config.type === 'graphql' ||
+    config.type === 'route'
   ) {
     throw new ServerConfigValidationError('File staging is only available for stdio servers');
   }

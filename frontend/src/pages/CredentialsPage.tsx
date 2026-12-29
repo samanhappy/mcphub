@@ -6,6 +6,7 @@ import { getCredentialCopySources } from '../utils/credentialCopySources';
 import { useAuth } from '../contexts/AuthContext';
 import type { User, MyCredentialBinding } from '../types';
 import { apiDelete, apiGet, apiPost, apiPut, type ApiResponse } from '../utils/fetchInterceptor';
+import { Select } from '../components/ui/Select';
 
 const CredentialForm = ({
   binding,
@@ -170,19 +171,20 @@ const CredentialForm = ({
                     </span>
                   )}
                   {slot.target === 'url' ? (
-                    <select
+                    <Select
                       required
-                      className="hub-input"
+                      className="w-full"
                       value={values[id] || ''}
-                      onChange={(event) => setValues({ ...values, [id]: event.target.value })}
-                    >
-                      <option value="">{t('credentials.enterValue')}</option>
-                      {slot.allowed?.map((value) => (
-                        <option key={value} value={value}>
-                          {value}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(nextValue) => setValues({ ...values, [id]: nextValue })}
+                      mutedWhenEmpty
+                      options={[
+                        { value: '', label: t('credentials.enterValue') },
+                        ...(slot.allowed?.map((allowedValue) => ({
+                          value: allowedValue,
+                          label: allowedValue,
+                        })) ?? []),
+                      ]}
+                    />
                   ) : (
                     <input
                       type="password"
@@ -220,29 +222,27 @@ const CredentialForm = ({
         <div className="space-y-3 border-t border-[var(--hub-line)] pt-4">
           <label className="block space-y-1 text-sm">
             <span className="font-medium">{t('credentials.copyFrom')}</span>
-            <select
-              className="hub-input"
+            <Select
+              className="w-full"
               value={sourceServer}
               disabled={busy || !sources.length}
-              onChange={(event) => {
-                setSourceServer(event.target.value);
+              mutedWhenEmpty
+              onChange={(nextValue) => {
+                setSourceServer(nextValue);
                 setOverwrite(false);
               }}
-            >
-              <option value="">
-                {t(sources.length ? 'credentials.chooseSource' : 'credentials.noOtherServers')}
-              </option>
-              {sources.map((entry) => (
-                <option
-                  key={entry.source.serverName}
-                  value={entry.source.serverName}
-                  disabled={Boolean(entry.reason)}
-                >
-                  {entry.source.serverName}
-                  {entry.reason ? ` — ${sourceReason(entry)}` : ''}
-                </option>
-              ))}
-            </select>
+              options={[
+                {
+                  value: '',
+                  label: t(sources.length ? 'credentials.chooseSource' : 'credentials.noOtherServers'),
+                },
+                ...sources.map((entry) => ({
+                  value: entry.source.serverName,
+                  label: `${entry.source.serverName}${entry.reason ? ` — ${sourceReason(entry)}` : ''}`,
+                  disabled: Boolean(entry.reason),
+                })),
+              ]}
+            />
           </label>
           {!sources.some((entry) => !entry.reason) && (
             <div className="space-y-1 text-sm text-[var(--hub-ink-3)]">
@@ -439,24 +439,24 @@ export default function CredentialsPage() {
         <div className="max-w-4xl mx-auto">
           <label className="block space-y-1 text-sm">
             <span>{t('credentials.targetUser')}</span>
-            <select
-              className="hub-input"
+            <Select
+              className="w-full"
               value={username}
-              onChange={(event) =>
+              onChange={(nextValue) =>
                 setSearch((params) => {
-                  if (event.target.value) params.set('user', event.target.value);
+                  if (nextValue) params.set('user', nextValue);
                   else params.delete('user');
                   return params;
                 })
               }
-            >
-              <option value="">{t('credentials.myCredentials')}</option>
-              {users.map((user) => (
-                <option key={user.username} value={user.username}>
-                  {user.username}
-                </option>
-              ))}
-            </select>
+              options={[
+                { value: '', label: t('credentials.myCredentials') },
+                ...users.map((user) => ({
+                  value: user.username,
+                  label: user.username,
+                })),
+              ]}
+            />
           </label>
           {error && <p role="alert">{error}</p>}
         </div>

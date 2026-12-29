@@ -5,6 +5,8 @@ import { Client } from '@modelcontextprotocol/client';
 const createMockClient = () => ({
   connect: jest.fn().mockResolvedValue(undefined),
   close: jest.fn(),
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   getServerCapabilities: jest.fn(() => ({ tools: {}, resources: {}, prompts: {} })),
   getServerVersion: jest.fn(() => ({ name: 'apps-upstream', version: '1.0.0' })),
   getInstructions: jest.fn(),
@@ -173,6 +175,7 @@ jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((value: string) => value),
   replaceEnvVars: jest.fn((value: any) => value),
   getNameSeparator: jest.fn(() => '::'),
+  getSettingsPath: jest.fn(() => `${process.env.TEMP || process.env.TMPDIR || '/tmp'}/mcphub-test-${process.pid}.json`),
   mcpHubName: 'test-hub',
   mcpHubVersion: '1.0.0',
   default: {

@@ -188,6 +188,50 @@ describe('OpenAPIClient - non-JSON request body content types (#1078)', () => {
   });
 
   describe('outgoing serialization', () => {
+    test('exposes a +json body and sends it as JSON under the declared content type', async () => {
+      const bodySchema = { type: 'object', properties: { data: { type: 'object' } } };
+      const client = (await createInitializedClient({
+        servers: [{ url: 'https://203.0.113.1' }],
+        paths: {
+          '/articles': {
+            post: {
+              operationId: 'createArticle',
+              summary: 'Create an article',
+              requestBody: {
+                required: true,
+                content: { 'application/vnd.api+json': { schema: bodySchema } },
+              },
+              responses: { '201': { description: 'Created' } },
+            },
+          },
+        },
+      })) as TestClient;
+
+      const tool = client.getTools()[0];
+      expect(tool.description).toBe('Create an article');
+      expect(tool.inputSchema).toMatchObject({
+        properties: { body: bodySchema },
+        required: ['body'],
+      });
+
+      // Replace only the network, so axios still builds the real request.
+      const adapter = jest.fn(async (config: any) => ({
+        data: Buffer.from('{}'),
+        status: 201,
+        statusText: 'Created',
+        headers: { 'content-type': 'application/vnd.api+json' },
+        config,
+      }));
+      (client as any).httpClient.defaults.adapter = adapter;
+
+      const body = { data: { type: 'articles' } };
+      await client.callTool('createArticle', { body });
+
+      const sent = adapter.mock.calls[0][0];
+      expect(sent.data).toBe(JSON.stringify(body));
+      expect(sent.headers.get('Content-Type')).toBe('application/vnd.api+json');
+    });
+
     const urlencodedRequestBody = {
       required: true,
       content: {

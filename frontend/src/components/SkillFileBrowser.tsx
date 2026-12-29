@@ -60,15 +60,15 @@ export default function SkillFileBrowser({
   }
 
   return (
-    <div className="skill-reader">
+    <div className="skill-reader lg:min-h-0 lg:flex-1">
       <nav
-        className="hub-card min-w-0 overflow-hidden"
+        className="hub-card min-w-0 overflow-hidden lg:flex lg:h-full lg:min-h-0 lg:flex-col"
         aria-label={t('skills.files', { count: skill.files.length })}
       >
         <h2 className="hub-border-b hub-sect hub-bg-2 px-4 py-3">
           {t('skills.files', { count: skill.files.length })}
         </h2>
-        <div className="max-h-40 overflow-auto p-2 md:max-h-[65vh]">
+        <div className="max-h-40 overflow-auto p-2 md:max-h-[65vh] lg:max-h-none lg:min-h-0 lg:flex-1">
           {[...folders]
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([folder, entries]) => (
@@ -114,7 +114,7 @@ export default function SkillFileBrowser({
         </div>
       </nav>
       <section
-        className="hub-card min-w-0 overflow-hidden"
+        className="hub-card min-w-0 overflow-hidden lg:flex lg:h-full lg:min-h-0 lg:flex-col"
         aria-labelledby="skill-file-heading"
         aria-busy={!response}
       >
@@ -124,7 +124,7 @@ export default function SkillFileBrowser({
           </h2>
           <span className="text-xs text-[var(--hub-ink-3)]">{formatBytes(file.size)}</span>
         </div>
-        <div className="min-h-60 overflow-auto p-4 sm:p-8 md:max-h-[65vh]">
+        <div className="min-h-60 overflow-auto p-4 sm:p-8 md:max-h-[65vh] lg:max-h-none lg:min-h-0 lg:flex-1">
           {!response && (
             <p className="hub-sub" role="status">
               {t('app.loading')}

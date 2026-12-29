@@ -148,6 +148,7 @@ const ServerForm = ({
     const oauth = data?.config?.oauth;
 
     return {
+      ...(oauth?.enabled === false && { enabled: false }),
       identityMode: oauth?.identityMode || 'shared',
       clientId: oauth?.clientId || '',
       ...(oauth?.allowInsecureTokenEndpoint !== undefined && {
@@ -324,6 +325,22 @@ const ServerForm = ({
             operations: [],
             securityType: 'none',
             passthroughHeaders: '',
+          },
+    route:
+      initialData?.config?.route
+        ? {
+            primary: initialData.config.route.primary || '',
+            requireIdentical: initialData.config.route.requireIdentical !== false,
+            defaultRoute: initialData.config.route.defaultRoute || '',
+            members: Object.entries(initialData.config.route.members ?? {}).map(
+              ([synonym, serverName]) => ({ synonym, serverName }),
+            ),
+          }
+        : {
+            primary: '',
+            requireIdentical: true,
+            defaultRoute: '',
+            members: [{ synonym: '', serverName: '' }],
           },
   });
 
@@ -827,15 +844,16 @@ const ServerForm = ({
 
     try {
       const payload = buildServerPayload({
-        formData: normalizedFormData.oauth?.authorizationRelay
-          ? {
-              ...normalizedFormData,
-              oauth: {
-                ...normalizedFormData.oauth,
-                ...parseOAuthRelayForm(relayOrigins, relayMetadata),
-              },
-            }
-          : normalizedFormData,
+        formData:
+          normalizedFormData.oauth?.enabled !== false && normalizedFormData.oauth?.authorizationRelay
+            ? {
+                ...normalizedFormData,
+                oauth: {
+                  ...normalizedFormData.oauth,
+                  ...parseOAuthRelayForm(relayOrigins, relayMetadata),
+                },
+              }
+            : normalizedFormData,
         serverType,
         envVars,
         headerVars,
@@ -909,7 +927,9 @@ const ServerForm = ({
           ? t('server.typeSse')
           : serverType === 'graphql'
             ? t('server.typeGraphql')
-            : t('server.typeOpenapi');
+            : serverType === 'route'
+              ? t('server.typeRoute', 'Route')
+              : t('server.typeOpenapi');
 
   const activeError = error || formError;
 
@@ -949,6 +969,7 @@ const ServerForm = ({
       <form
         id={formId}
         noValidate
+        autoComplete="off"
         onSubmit={handleSubmit}
         className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden"
       >
@@ -1003,6 +1024,7 @@ const ServerForm = ({
               canInstallStdio={canUseStdio}
               canUseLocalFiles={isAdmin}
               isEdit={isEdit}
+              initialServerName={initialData?.name}
               enforceNamePattern={enforceNamePattern}
               tagSuggestions={tagSuggestions}
               envVars={envVars}
@@ -1069,7 +1091,10 @@ const ServerForm = ({
             />
           )}
 
-          {activeTab === 'runtime' && serverType !== 'openapi' && serverType !== 'graphql' && (
+          {activeTab === 'runtime' &&
+            serverType !== 'openapi' &&
+            serverType !== 'graphql' &&
+            serverType !== 'route' && (
             <RuntimeSection
               formData={formData}
               setFormData={setFormData}
