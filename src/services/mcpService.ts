@@ -74,7 +74,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { withKeyedLock, withLockConnection, withReplicaLock } from './replicaLock.js';
 import type { ToolPolicyAudit } from '../types/index.js';
-import { isSafePassthroughHeader, parsePassthroughHeader } from '../utils/passthroughHeaders.js';
+import {
+  getSensitivePassthroughTargetHeaders,
+  isSafePassthroughHeader,
+  parsePassthroughHeader,
+} from '../utils/passthroughHeaders.js';
 import { observeToolCall } from './metricsService.js';
 import {
   hasPersonalOAuth,
@@ -2851,6 +2855,7 @@ export const createTransportFromConfig = async (
         undefined,
         undefined,
         conf.id,
+        getSensitivePassthroughTargetHeaders(conf.passthroughHeaders),
       ),
       conf.passthroughHeaders,
     );
@@ -2904,6 +2909,7 @@ export const createTransportFromConfig = async (
         undefined,
         undefined,
         conf.id,
+        getSensitivePassthroughTargetHeaders(conf.passthroughHeaders),
       ),
       conf.passthroughHeaders,
     );

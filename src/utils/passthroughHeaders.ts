@@ -21,6 +21,24 @@ export const parsePassthroughHeader = (entry: string): { source: string; target:
   return { source: trimmedSource, target: rest.length > 0 ? target : trimmedSource };
 };
 
+/**
+ * Return target header names whose source is a sensitive credential header,
+ * so cross-origin redirect sanitization strips renamed credentials too.
+ */
+export const getSensitivePassthroughTargetHeaders = (entries?: string[]): string[] => {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    return [];
+  }
+  const targets: string[] = [];
+  for (const entry of entries) {
+    const { source, target } = parsePassthroughHeader(entry);
+    if (target && sensitiveHeaders.has(source.toLowerCase())) {
+      targets.push(target);
+    }
+  }
+  return targets;
+};
+
 export const isSafePassthroughHeader = (entry: string): boolean => {
   const { source, target } = parsePassthroughHeader(entry);
   const systemConfig = getCachedSystemConfig();

@@ -1,4 +1,5 @@
 import {
+  getSensitivePassthroughTargetHeaders,
   isSafePassthroughHeader,
   parsePassthroughHeader,
 } from '../../src/utils/passthroughHeaders.js';
@@ -110,5 +111,15 @@ describe('passthrough header renaming', () => {
   it('rejects a target that is the hub auth header or empty', () => {
     expect(isSafePassthroughHeader('X-Tenant -> X-Hub-Key')).toBe(false);
     expect(isSafePassthroughHeader('X-Tenant ->')).toBe(false);
+  });
+
+  it('collects target names for sensitive source headers', () => {
+    expect(
+      getSensitivePassthroughTargetHeaders([
+        'Authorization -> OAI-Sites-Authorization',
+        'X-Tenant -> X-Org',
+        'X-Custom',
+      ]),
+    ).toEqual(['OAI-Sites-Authorization']);
   });
 });
