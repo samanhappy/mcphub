@@ -10,7 +10,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 [![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | 한국어
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | 한국어 | [Türkçe](README.tr.md)
 
 MCPHub는 AI 클라이언트와 MCP 서버 사이에 단일 제어 지점을 제공합니다. 로컬 및 원격 MCP 서버를 한 번만 연결하면 안정적인 엔드포인트로 기능을 구성하고 라우팅할 수 있습니다. 인증, 범위가 지정된 자격 증명, 사용자별 공개 범위로 접근을 제어하고, 중앙 집중식 로그, 활동 추적, 상태 모니터링으로 전체를 운영할 수 있습니다.
 
