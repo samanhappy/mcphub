@@ -305,6 +305,9 @@ a temporary process for `server/discover` and then starts the session process.
 It prefers `2026-07-28` and falls back to `initialize` if a legacy server rejects
 discovery or exits during the probe. Choose **Legacy only** under **Runtime & Advanced**
 to skip the extra launch. SSE retains legacy negotiation.
+
+This default also applies to existing STDIO commands. If a command has startup side effects or must run only once per connection, set `protocolNegotiation: "legacy"` before upgrading. Before rolling back to a version that rejects explicit STDIO `"auto"`, remove that override.
+
 Configure this advanced option through settings JSON, JSON import or the server
 API; dashboard form edits and duplication preserve it. It is supported in both
 file and database storage, templates and declarative settings sync. Editing it

@@ -34,6 +34,7 @@ const eligible = new WeakMap<RequestContext, Set<Client>>();
 const maxLifetime = 24 * 60 * 60 * 1000;
 const maxBindings = 10000;
 let nextSweep = 0;
+let reservations = 0;
 const scopeOf = (context: RequestContext) =>
   JSON.stringify([
     context.clientStateScope,
@@ -49,7 +50,7 @@ function hasTasks(capabilities: unknown) {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function callWithTasks(
+export async function callWithTasks(
   client: Client,
   server: string,
   tool: string,
@@ -58,30 +59,38 @@ export function callWithTasks(
   const context = RequestContextService.getInstance().getRequestContext();
   if (!context || !eligible.get(context)?.has(client)) return send();
   const capabilities = context.clientCapabilities as { sampling?: object };
-  return taskExchange(
-    'tools/call',
-    send,
-    (raw) => {
-      const result = task.parse(raw);
-      const now = Date.now();
-      if (now >= nextSweep || bindings.size >= maxBindings) {
-        for (const [id, entry] of bindings) if (entry.expires <= now) bindings.delete(id);
-        nextSweep = now + 60000;
-      }
-      if (bindings.size >= maxBindings) throw new ProtocolError(-32603, 'Task capacity reached');
-      const taskId = randomUUID();
-      bindings.set(taskId, {
-        scope: scopeOf(context),
-        server,
-        tool,
-        client: identities.get(client)!,
-        upstreamId: result.taskId,
-        expires: now + Math.min(result.ttlMs ?? maxLifetime, maxLifetime),
-      });
-      return { ...result, resultType: 'task', taskId, content: [] };
-    },
-    !!capabilities.sampling,
-  );
+  // Any opted-in call may start a task. Reserve before sending, without an
+  // await between checking the limit and claiming the last available slot.
+  const now = Date.now();
+  if (now >= nextSweep || bindings.size + reservations >= maxBindings) {
+    for (const [id, entry] of bindings) if (entry.expires <= now) bindings.delete(id);
+    nextSweep = now + 60000;
+  }
+  if (bindings.size + reservations >= maxBindings)
+    throw new ProtocolError(-32603, 'Task capacity reached');
+  reservations++;
+  try {
+    return await taskExchange(
+      'tools/call',
+      send,
+      (raw) => {
+        const result = task.parse(raw);
+        const taskId = randomUUID();
+        bindings.set(taskId, {
+          scope: scopeOf(context),
+          server,
+          tool,
+          client: identities.get(client)!,
+          upstreamId: result.taskId,
+          expires: Date.now() + Math.min(result.ttlMs ?? maxLifetime, maxLifetime),
+        });
+        return { ...result, resultType: 'task', taskId, content: [] };
+      },
+      !!capabilities.sampling,
+    );
+  } finally {
+    reservations--;
+  }
 }
 
 export function registerTaskHandlers(
