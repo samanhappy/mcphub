@@ -416,7 +416,7 @@
       "apiKeyInQuery": "Query",
       "apiKeyInCookie": "Cookie",
       "passthroughHeaders": "Tiêu đề chuyển tiếp (Passthrough Headers)",
-      "passthroughHeadersHelp": "Danh sách các tên tiêu đề phân tách bằng dấu phẩy để chuyển tiếp từ yêu cầu MCP đến các yêu cầu máy chủ upstream (ví dụ: Authorization, X-API-Key)",
+      "passthroughHeadersHelp": "Danh sách các tên tiêu đề phân tách bằng dấu phẩy để chuyển tiếp từ yêu cầu MCP đến các yêu cầu máy chủ upstream (ví dụ: X-Tenant, Authorization -> OAI-Sites-Authorization). Dùng Source -> Target để đổi tên tiêu đề.",
       "cookieSession": "Xử lý phiên Cookie",
       "cookieSessionHelp": "Bắt Set-Cookie từ phản hồi đăng nhập upstream và phát lại chúng trong các lệnh gọi sau thuộc cùng phiên downstream. Được cách ly theo phiên MCP; không lưu trữ bền vững.",
       "statsMeasuring": "Đang đo lường danh sách công cụ được tạo…",

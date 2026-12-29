@@ -416,7 +416,7 @@
       "apiKeyInQuery": "쿼리",
       "apiKeyInCookie": "Cookie",
       "passthroughHeaders": "패스스루 헤더",
-      "passthroughHeadersHelp": "들어오는 MCP 요청에서 업스트림 서버 요청으로 그대로 전달할 헤더 이름 목록(쉼표로 구분, 예: Authorization, X-API-Key)",
+      "passthroughHeadersHelp": "들어오는 MCP 요청에서 업스트림 서버 요청으로 그대로 전달할 헤더 이름 목록(쉼표로 구분, 예: X-Tenant, Authorization -> OAI-Sites-Authorization). 헤더 이름을 바꾸려면 Source -> Target을 사용하세요.",
       "cookieSession": "Cookie 세션 처리",
       "cookieSessionHelp": "업스트림 로그인 응답의 Set-Cookie를 캡처해 같은 다운스트림 세션의 이후 호출에 다시 전송. MCP 세션별로 격리되며 영구 저장되지 않음",
       "statsMeasuring": "생성된 도구 목록을 측정하는 중…",

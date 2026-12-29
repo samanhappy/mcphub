@@ -416,7 +416,7 @@
       "apiKeyInQuery": "Query",
       "apiKeyInCookie": "Cookie",
       "passthroughHeaders": "Cabeceras de paso directo",
-      "passthroughHeadersHelp": "Lista separada por comas de nombres de cabecera que se pasan de las solicitudes MCP entrantes a las solicitudes del servidor ascendente (p. ej., Authorization, X-API-Key)",
+      "passthroughHeadersHelp": "Lista separada por comas de nombres de cabecera que se pasan de las solicitudes MCP entrantes a las solicitudes del servidor ascendente (p. ej., X-Tenant, Authorization -> OAI-Sites-Authorization). Usa Source -> Target para renombrar una cabecera.",
       "cookieSession": "Gestión de sesión con cookies",
       "cookieSessionHelp": "Captura las Set-Cookie de las respuestas de inicio de sesión ascendentes y las reenvía en llamadas posteriores dentro de la misma sesión descendente. Aislada por sesión MCP; no se persiste.",
       "statsMeasuring": "Midiendo la lista de herramientas generada…",

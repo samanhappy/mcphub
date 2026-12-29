@@ -201,12 +201,10 @@ export class PersonalOAuthContext {
     this.config = {
       ...config,
       oauth,
-      passthroughHeaders: config.passthroughHeaders?.filter(
-        (name) => {
+      passthroughHeaders: config.passthroughHeaders?.filter((name) => {
         const { source, target } = parsePassthroughHeader(name);
         return source.toLowerCase() !== 'authorization' && target.toLowerCase() !== 'authorization';
-      },
-      ),
+      }),
     };
   }
   static async load(serverName: string, username: string, definition: ServerConfig) {

@@ -1439,7 +1439,7 @@
       "apiKeyInQuery": "Параметр запроса",
       "apiKeyInCookie": "Cookie",
       "passthroughHeaders": "Передаваемые заголовки",
-      "passthroughHeadersHelp": "Имена заголовков через запятую для передачи из входящих запросов MCP в запросы к Upstream-серверу (например, Authorization, X-API-Key)",
+      "passthroughHeadersHelp": "Имена заголовков через запятую для передачи из входящих запросов MCP в запросы к Upstream-серверу (например, X-Tenant, Authorization -> OAI-Sites-Authorization). Используйте Source -> Target для переименования заголовка.",
       "cookieSession": "Обработка cookie сессии",
       "cookieSessionHelp": "Сохранять Set-Cookie из ответов авторизации Upstream-сервера и повторно отправлять их при последующих вызовах в рамках той же клиентской сессии. Изолировано для каждой сессии MCP; не сохраняется постоянно.",
       "statsMeasuring": "Оценка созданного списка инструментов…",

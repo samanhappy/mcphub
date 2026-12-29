@@ -392,7 +392,7 @@
       "apiKeyInQuery": "Parâmetro de consulta",
       "apiKeyInCookie": "Cookie",
       "passthroughHeaders": "Cabeçalhos encaminhados",
-      "passthroughHeadersHelp": "Nomes dos cabeçalhos a encaminhar das requisições MCP recebidas ao servidor de origem, separados por vírgulas (por exemplo, Authorization, X-API-Key)",
+      "passthroughHeadersHelp": "Nomes dos cabeçalhos a encaminhar das requisições MCP recebidas ao servidor de origem, separados por vírgulas (por exemplo, X-Tenant, Authorization -> OAI-Sites-Authorization). Use Source -> Target para renomear um cabeçalho.",
       "cookieSession": "Cookies de sessão",
       "cookieSessionHelp": "Armazena os cookies do cabeçalho Set-Cookie recebido nas respostas de login do servidor de origem e os reenvia nas chamadas seguintes da mesma sessão MCP. Os cookies ficam isolados por sessão e são descartados ao término dela.",
       "statsMeasuring": "Calculando o tamanho da lista de ferramentas gerada…",
