@@ -281,7 +281,15 @@ test('upserts by name, retains IDs and unrelated entries, clears removed fields 
     groups: [
       {
         name: 'team',
-        servers: [{ name: 'remote', alias: 'r', preserveToolNames: true, tools: ['search'] }],
+        servers: [
+          {
+            name: 'remote',
+            alias: 'r',
+            preserveToolNames: true,
+            tools: ['search'],
+            skills: ['skill://remote/guide/SKILL.md'],
+          },
+        ],
       },
     ],
     users: [{ username: 'ignored' }],
@@ -306,7 +314,15 @@ test('upserts by name, retains IDs and unrelated entries, clears removed fields 
   expect(groups.get('team')).toMatchObject({
     id: 'existing-group',
     owner: null,
-    servers: [{ name: 'remote', alias: 'r', preserveToolNames: true, tools: ['search'] }],
+    servers: [
+      {
+        name: 'remote',
+        alias: 'r',
+        preserveToolNames: true,
+        tools: ['search'],
+        skills: ['skill://remote/guide/SKILL.md'],
+      },
+    ],
   });
   const snapshot = [...servers.entries()];
   await syncSettingsToDatabase();

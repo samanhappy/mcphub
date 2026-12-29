@@ -380,6 +380,7 @@ const GroupForm = ({
                 onChange={(servers) => setFormData((prev) => ({ ...prev, servers }))}
                 className="border border-[var(--hub-line)] rounded-lg p-4 bg-[var(--hub-bg-2)]"
                 serverCosts={serverCosts}
+                skillsDelivery={formData.skillsDelivery}
               />
             )}
             {section === 'skills' && (

@@ -46,6 +46,7 @@ export type UpstreamSkill = z.infer<typeof skill>;
 export interface SkillGroupScope {
   route: string;
   resources?: string[] | 'all';
+  skills?: string[] | 'all';
 }
 
 /** Whether a manifest covers a file, or a directory when `isDirectory` is set. */
@@ -103,7 +104,9 @@ export async function upstreamSkills(
   // Supporting files need not appear in resources/list, where a group picks its
   // resources, so selecting SKILL.md selects the whole Skill.
   const selected = (skillUri: string) =>
-    !Array.isArray(group?.resources) || group.resources.includes(skillUri);
+    [group?.resources, group?.skills].every(
+      (selection) => !Array.isArray(selection) || selection.includes(skillUri),
+    );
   const visible = async (entry: UpstreamSkill) => {
     if (!selected(entry.uri)) return false;
     const files = entry.resources === 'dynamic' ? [entry] : entry.resources;

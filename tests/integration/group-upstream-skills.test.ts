@@ -407,6 +407,86 @@ it('limits Skills to the resources selected for the group', async () => {
   expect(await listedUris()).toEqual([`${betaRoot}/SKILL.md`]);
 });
 
+it('limits Skills to those selected for the server', async () => {
+  const rollback = 'skill://alpha/rollback';
+  alpha.addSkill(rollback, 'Rollback', { 'undo.txt': 'undo' });
+  await publish([{ name: 'alpha', skills: [`${alphaRoot}/SKILL.md`] }, 'beta']);
+  expect(await listedUris()).toEqual([`${alphaRoot}/SKILL.md`, `${betaRoot}/SKILL.md`]);
+  expect(await readText(`${alphaRoot}/steps.txt`)).toBe('alpha steps');
+  // The server never receives a request for a deselected Skill or its files.
+  expect((await call('skills/get', { uri: `${rollback}/SKILL.md` })).body.error).toBeDefined();
+  expect(await readText(`${rollback}/undo.txt`)).toBeUndefined();
+  expect(alpha.requests.filter((entry) => entry.includes(rollback))).toEqual([]);
+
+  // Groups saved before this field existed keep serving every Skill.
+  await publish([{ name: 'alpha', skills: 'all' }, 'beta']);
+  expect(await listed()).toHaveLength(3);
+  await publish();
+  expect(await listed()).toHaveLength(3);
+});
+
+it('serves a Skill only if both the Skill and the resource selection allow it', async () => {
+  const rollback = 'skill://alpha/rollback/SKILL.md';
+  alpha.addSkill('skill://alpha/rollback', 'Rollback');
+  const deploy = `${alphaRoot}/SKILL.md`;
+  await publish([{ name: 'alpha', skills: [deploy], resources: [rollback] }]);
+  expect(await listedUris()).toEqual([]);
+  await publish([{ name: 'alpha', skills: [deploy], resources: [deploy, rollback] }]);
+  expect(await listedUris()).toEqual([deploy]);
+});
+
+it('serves a shared Skill URI from the first server that has it selected', async () => {
+  const root = 'skill://shared/release';
+  alpha.addSkill(root, 'From alpha');
+  beta.addSkill(root, 'From beta', { 'extra.txt': 'beta only' });
+  await publish([{ name: 'alpha', skills: [`${alphaRoot}/SKILL.md`] }, 'beta']);
+  expect(await listedUris()).toEqual([
+    `${alphaRoot}/SKILL.md`,
+    `${betaRoot}/SKILL.md`,
+    `${root}/SKILL.md`,
+  ]);
+  expect(await readText(`${root}/SKILL.md`)).toBe('# From beta');
+  expect(await readText(`${root}/extra.txt`)).toBe('beta only');
+  expect((await previewOf()).skills[2]).toEqual({
+    uri: `${root}/SKILL.md`,
+    name: 'release',
+    description: 'From beta',
+    server: 'beta',
+  });
+});
+
+it('leaves ordinary resources of a deselected Skill to the resource selection', async () => {
+  const file = `${alphaRoot}/steps.txt`;
+  alpha.ordinary = [{ uri: file, name: 'steps' }];
+  await publish([{ name: 'alpha', skills: [] }, 'beta']);
+  expect(await listedUris()).toEqual([`${betaRoot}/SKILL.md`]);
+  expect(await readText(file)).toBe('alpha steps');
+  await publish([{ name: 'alpha', skills: [], resources: [] }, 'beta']);
+  expect(await readText(file)).toBeUndefined();
+});
+
+it('prefers the files of the server that provides a dynamic Skill', async () => {
+  const root = 'skill://shared/release';
+  const file = `${root}/notes.txt`;
+  alpha.addSkill(root, 'From alpha', { 'notes.txt': 'alpha notes' });
+  beta.addSkill(root, 'From beta', { 'notes.txt': 'beta notes' }).resources = 'dynamic';
+  alpha.ordinary = beta.ordinary = [{ uri: file, name: 'notes' }];
+  await publish([{ name: 'alpha', skills: [`${alphaRoot}/SKILL.md`] }, 'beta']);
+  expect(await readText(`${root}/SKILL.md`)).toBe('# From beta');
+  expect(await readText(file)).toBe('beta notes');
+  // The file of the deselected copy remains an ordinary resource otherwise.
+  beta.ordinary = [];
+  expect(await readText(file)).toBe('alpha notes');
+});
+
+it('does not ask a server that has no Skill selected', async () => {
+  await publish([{ name: 'alpha', skills: [] }, 'beta']);
+  expect(await listedUris()).toEqual([`${betaRoot}/SKILL.md`]);
+  expect(alpha.requests).toEqual([]);
+  alpha.info.status = 'disconnected';
+  expect((await previewOf()).unavailableServers).toEqual([]);
+});
+
 it('evaluates content policy against the group', async () => {
   const seen: AuthorizationRequest[] = [];
   const unregister = registerAuthorizationEvaluator({

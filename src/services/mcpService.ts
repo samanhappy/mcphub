@@ -96,7 +96,11 @@ import {
 } from './serverConfigEnvironment.js';
 import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { canProxySkills, upstreamSkills, type UpstreamSkills } from './upstreamSkills.js';
-import { groupUpstreamSkills, type GroupUpstreamSkills } from './groupUpstreamSkills.js';
+import {
+  groupUpstreamSkills,
+  type GroupUpstreamSkills,
+  type OrdinaryReadScope,
+} from './groupUpstreamSkills.js';
 import { isHostedSkillUri } from './hostedSkillCatalog.js';
 import type { GroupSkillPreview } from '../types/hostedSkill.js';
 import {
@@ -729,22 +733,32 @@ const resolveGroupUpstreamSkills = async (
   return withReplicaServerScope(async () => {
     const { filteredServerInfos, serverConfigsByName } = await getFilteredServerInfosForGroup(group);
     const infos = new Map(filteredServerInfos.map((info) => [info.name, info]));
+    // A server without a selected Skill has nothing to add, so it is not asked.
+    const configs = Array.from(serverConfigsByName.values()).filter(
+      ({ skills }) => skills?.length !== 0,
+    );
     const members = await Promise.all(
-      Array.from(serverConfigsByName.values(), async ({ name, resources }) => {
+      configs.map(async ({ name, resources, skills }) => {
         const info = infos.get(name);
         // A self-connection would send the request back into this group.
         if (!info?.client || isHubSelfConnection(info.client)) return;
-        const source = await upstreamSkills(info, SKILLS_EXTENSION_ID, { route: group, resources });
+        const source = await upstreamSkills(info, SKILLS_EXTENSION_ID, {
+          route: group,
+          resources,
+          skills,
+        });
         return source && { name, source };
       }),
     );
     const available = members.filter((member) => member !== undefined);
     return {
       source: available.length ? groupUpstreamSkills(available) : undefined,
-      offline: Array.from(serverConfigsByName.keys()).filter((name) => {
-        const info = infos.get(name);
-        return canProxySkills(info?.config) && info?.status !== 'connected';
-      }),
+      offline: configs
+        .map(({ name }) => name)
+        .filter((name) => {
+          const info = infos.get(name);
+          return canProxySkills(info?.config) && info?.status !== 'connected';
+        }),
     };
   });
 };
@@ -7981,18 +7995,25 @@ export const createMcpServer = (
     (
       read: (
         uri: string,
-        readOrdinary: (excluded?: ReadonlySet<string>) => Promise<any>,
+        readOrdinary: (scope?: OrdinaryReadScope) => Promise<any>,
       ) => Promise<any>,
     ): McpHandler =>
     async (request, extra) => {
       const { uri } = request.params;
-      const readOrdinary = (excluded?: ReadonlySet<string>) =>
-        excluded?.size
-          ? withRequestServers(
-              getRequestServers(serverInfos).filter(({ name }) => !excluded.has(name)),
-              () => handleReadResourceRequest(request, extra),
-            )
-          : handleReadResourceRequest(request, extra);
+      const readOrdinary = (scope?: OrdinaryReadScope) => {
+        const readResource = () => handleReadResourceRequest(request, extra);
+        if (!scope || (!scope.excluded.size && !scope.preferred)) return readResource();
+        const { excluded, preferred } = scope;
+        const allowed = getRequestServers(serverInfos).filter(({ name }) => !excluded.has(name));
+        // The first server that lists the resource answers.
+        return withRequestServers(
+          [
+            ...allowed.filter(({ name }) => name === preferred),
+            ...allowed.filter(({ name }) => name !== preferred),
+          ],
+          readResource,
+        );
+      };
       const builtin = await getBuiltinResourceDao().findByUri(uri);
       if (builtin && (await isPublishedBuiltin(builtin, getMcpRequestGroup(extra))))
         return readOrdinary();

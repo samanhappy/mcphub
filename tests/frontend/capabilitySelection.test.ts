@@ -26,6 +26,8 @@ describe('capability bulk selection', () => {
       { value: 'delete', annotations: { readOnlyHint: 'true' } },
     ];
     expect(filterCapabilities(items, 'WORKSPACE', 'all')).toEqual([items[0]]);
+    const named = { value: 'skill://a/SKILL.md', name: 'Deploy' };
+    expect(filterCapabilities([...items, named], 'deploy', 'all')).toEqual([named]);
     expect(filterCapabilities(items, 'get', 'readOnlyHint')).toEqual([items[0]]);
     expect(filterCapabilities(items, '', 'readOnlyHint')).toEqual([items[0]]);
     expect(filterCapabilities(items, 'no-match', 'all')).toEqual([]);

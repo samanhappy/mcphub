@@ -45,6 +45,7 @@ export const normalizeGroupServers = (
       tools: server.tools || 'all',
       prompts: server.prompts || 'all',
       resources: server.resources || 'all',
+      ...(server.skills ? { skills: server.skills } : {}),
       ...(pinnedTools.length > 0 ? { pinnedTools } : {}),
     };
   });

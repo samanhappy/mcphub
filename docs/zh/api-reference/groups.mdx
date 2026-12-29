@@ -200,6 +200,8 @@ import { Card, Cards } from 'mintlify';
 
 服务器配置对象还可以包含 `pinnedTools`：不带前缀的工具名数组，这些工具会在分组的 `$smart/{group}` 端点中与元工具一同列出（参见 [固定工具](/zh/features/smart-routing#固定工具)）。只有同时在 `tools` 中选中的固定工具才会生效。
 
+还可以包含 `skills`：`"all"` 或 `SKILL.md` URI 数组，用于选择分组提供该服务器的哪些上游技能。省略时提供全部技能。`resources` 也必须允许该 `SKILL.md` URI。参见[技能](/zh/features/skills)。
+
 ---
 
 ### 获取群组服务器配置

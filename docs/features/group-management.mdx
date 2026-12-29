@@ -42,7 +42,7 @@ Groups are named collections of MCP servers that can be accessed through dedicat
 
 ### Bulk Capability Selection
 
-Expand a server in the group editor to search tools, prompts, or resources by name (resource URI) or description. Search is a case-insensitive substring match, not a glob or regular expression. **Select visible**, **Deselect visible**, and **Invert visible** affect only the filtered items; other selections stay unchanged.
+Expand a server in the group editor to choose its tools, prompts, resources and [upstream Skills](/features/skills#read-skills-from-an-upstream-server) in separate tabs. The **Skills** tab appears for servers that are in the group and publish Skills. Search items by name, URI or description. Search is a case-insensitive substring match, not a glob or regular expression. **Select visible**, **Deselect visible**, and **Invert visible** affect only the filtered items; other selections stay unchanged.
 
 Tools also support explicit `readOnlyHint`, `destructiveHint`, and `idempotentHint` filters. Switch between the flat list and risk groups (Read/Create/Update/Delete/Other) for per-group counters and batch selection. Classification uses upstream hints and name heuristics as an editing aid, not a safety guarantee. Group actions also respect the current filters.
 

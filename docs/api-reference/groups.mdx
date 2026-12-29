@@ -222,6 +222,7 @@ Each detailed server object accepts these optional capability selectors:
 - `tools`: `"all"` or an array of tool names.
 - `prompts`: `"all"` or an array of prompt names.
 - `resources`: `"all"` or an array of resource URIs.
+- `skills`: `"all"` or an array of `SKILL.md` URIs. Selects which upstream Skills of the server the group serves. If omitted, all of them are. `resources` must also allow the `SKILL.md` URI. See [Agent Skills](/features/skills#read-skills-from-an-upstream-server).
 - `pinnedTools`: an array of bare tool names listed next to the meta-tools on the group's `$smart/{group}` endpoint (see [Pinned Tools](/features/smart-routing#pinned-tools)). Only pins that are also selected in `tools` take effect.
 
 ---

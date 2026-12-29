@@ -89,7 +89,12 @@ const GroupCard = ({
   // How many Skills these servers provide is known only after asking them.
   const servesUpstreamSkills =
     (skillsDelivery === 'native' || skillsDelivery === 'both') &&
-    groupServers.some((s) => s.capabilitySummary?.skills && s.config?.proxySkills !== false);
+    groupServers.some(
+      (s) =>
+        s.capabilitySummary?.skills &&
+        s.config?.proxySkills !== false &&
+        getServerConfig(group, s.name).skills?.length !== 0,
+    );
   const linksToMcp = !!availableSkills || servesUpstreamSkills;
   const countGroupBuiltins = (items?: BuiltinPublicationItem[]) =>
     items?.filter(

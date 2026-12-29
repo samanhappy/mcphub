@@ -1,5 +1,6 @@
 export interface SelectableCapability {
   value: string;
+  name?: string;
   description?: string;
   annotations?: Record<string, unknown>;
 }
@@ -29,6 +30,7 @@ export const filterCapabilities = <T extends SelectableCapability>(
   return items.filter(
     (item) =>
       (item.value.toLowerCase().includes(search) ||
+        item.name?.toLowerCase().includes(search) ||
         item.description?.toLowerCase().includes(search)) &&
       (annotation === 'all' || item.annotations?.[annotation] === true),
   );

@@ -115,6 +115,10 @@ const validateGroupServersConfig = (servers: unknown): string | null => {
     ) {
       return 'Server tools, prompts, and resources must each be "all" or an array of names';
     }
+
+    if (!isValidCapabilitySelection(serverConfig.skills)) {
+      return 'Server skills must be "all" or an array of Skill URIs';
+    }
   }
 
   return null;

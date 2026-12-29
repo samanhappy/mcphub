@@ -16,6 +16,12 @@ export interface GroupSkillMember {
   source: UpstreamSkills;
 }
 
+/** Which members may answer an ordinary resource read, and which one goes first. */
+export interface OrdinaryReadScope {
+  excluded: ReadonlySet<string>;
+  preferred?: string;
+}
+
 type MemberSkill = GroupSkillMember & { entry: UpstreamSkill };
 
 // A dynamic manifest does not name its supporting files, so a repeated dynamic
@@ -63,10 +69,9 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
   // files from two servers.
   const locate = async (target: string, isDirectory = false) => {
     const { merged, repeated } = await catalog();
-    const owner = Array.from(merged.values()).find(({ entry }) =>
-      skillCovers(entry, target, isDirectory),
-    );
-    return { owner, repeated };
+    const served = Array.from(merged.values());
+    const owner = served.find(({ entry }) => skillCovers(entry, target, isDirectory));
+    return { owner, served, repeated };
   };
   return {
     list: async () => Array.from((await catalog()).merged.values(), ({ entry }) => entry),
@@ -99,13 +104,17 @@ export function groupUpstreamSkills(members: GroupSkillMember[]) {
     /**
      * Calls `readOrdinary` when no served manifest covers the URI. The members it
      * receives publish the URI in a copy of a Skill that another member serves, so
-     * they must not answer that read.
+     * they must not answer that read. The member that serves a dynamic Skill goes first
+     * for the files below its root: a deselected copy may list the same files.
      */
-    async read<T>(target: string, readOrdinary: (excluded: ReadonlySet<string>) => Promise<T>) {
-      const { owner, repeated } = await locate(target);
+    async read<T>(target: string, readOrdinary: (scope: OrdinaryReadScope) => Promise<T>) {
+      const { owner, served, repeated } = await locate(target);
       if (owner) return owner.source.read(target, owner.entry);
       const copies = repeated.filter(({ entry }) => copyCovers(entry, target));
-      return readOrdinary(new Set(copies.map(({ name }) => name)));
+      return readOrdinary({
+        excluded: new Set(copies.map(({ name }) => name)),
+        preferred: served.find(({ entry }) => copyCovers(entry, target))?.name,
+      });
     },
   };
 }

@@ -498,6 +498,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
             tools: s.tools || 'all',
             prompts: s.prompts || 'all',
             resources: s.resources || 'all',
+            ...(s.skills ? { skills: s.skills } : {}),
             ...(s.pinnedTools?.length ? { pinnedTools: s.pinnedTools } : {}),
           },
     ),
