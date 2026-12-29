@@ -490,7 +490,7 @@
     "previewAllPrompts": "(все Prompts)",
     "previewAllResources": "(все Resources)",
     "upstreamSkillSelection": "Выбор Skills",
-    "upstreamSkillSelectionHint": "Выберите, какие Skills этого сервера предоставляет группа. Обычные Resources не затрагиваются. На вкладке Resources также должен быть разрешён SKILL.md этого Skill.",
+    "upstreamSkillSelectionHint": "Выберите, какие Skills этого сервера предоставляет группа. На вкладке Resources также должен быть разрешён SKILL.md этого Skill. Если снять выбор, Skill больше не предоставляется через расширение Skills. Файлы, которые также доступны как обычные Resources, остаются доступными согласно настройкам Resources.",
     "skillsSelected": "Выбрано",
     "allUpstreamSkills": "Все Skills",
     "upstreamSkillsNotServed": "Режим доставки Skills этой группы не предоставляет Skills с серверов.",

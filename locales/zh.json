@@ -996,7 +996,7 @@
     "previewAllPrompts": "（全部提示词）",
     "previewAllResources": "（全部资源）",
     "upstreamSkillSelection": "技能选择",
-    "upstreamSkillSelectionHint": "选择此分组提供该服务器的哪些技能。普通资源不受影响。“资源”标签页也必须允许该技能的 SKILL.md。",
+    "upstreamSkillSelectionHint": "选择此分组提供该服务器的哪些技能。“资源”标签页也必须允许该技能的 SKILL.md。取消选择技能后，Skills 扩展不再提供该技能。同时作为普通资源公开的文件，仍可按“资源”设置访问。",
     "skillsSelected": "选择",
     "allUpstreamSkills": "全部技能",
     "upstreamSkillsNotServed": "此分组的 Skills 分发方式不提供来自服务器的技能。",

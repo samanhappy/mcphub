@@ -994,7 +994,7 @@
     "previewAllPrompts": "(tất cả lời nhắc)",
     "previewAllResources": "(tất cả tài nguyên)",
     "upstreamSkillSelection": "Lựa chọn kỹ năng",
-    "upstreamSkillSelectionHint": "Chọn những kỹ năng của máy chủ này mà nhóm cung cấp. Các tài nguyên thông thường không bị ảnh hưởng. Tab Tài nguyên cũng phải cho phép SKILL.md của kỹ năng.",
+    "upstreamSkillSelectionHint": "Chọn những kỹ năng của máy chủ này mà nhóm cung cấp. Tab Tài nguyên cũng phải cho phép SKILL.md của kỹ năng. Bỏ chọn một kỹ năng sẽ loại kỹ năng đó khỏi phần mở rộng Skills. Các tệp cũng được cung cấp dưới dạng tài nguyên thông thường vẫn truy cập được theo thiết lập Tài nguyên.",
     "skillsSelected": "Đã chọn",
     "allUpstreamSkills": "Tất cả kỹ năng",
     "upstreamSkillsNotServed": "Chế độ phân phối kỹ năng của nhóm không cung cấp kỹ năng từ các máy chủ.",

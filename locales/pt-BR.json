@@ -981,7 +981,7 @@
     "previewAllPrompts": "(todos os prompts)",
     "previewAllResources": "(todos os recursos)",
     "upstreamSkillSelection": "Seleção de habilidades",
-    "upstreamSkillSelectionHint": "Escolha quais habilidades deste servidor o grupo oferece. Os recursos comuns não são afetados. A aba Recursos também precisa permitir o SKILL.md da habilidade.",
+    "upstreamSkillSelectionHint": "Escolha quais habilidades deste servidor o grupo oferece. A aba Recursos também precisa permitir o SKILL.md da habilidade. Desmarcar uma habilidade a remove da extensão Skills. Os arquivos também expostos como recursos comuns continuam acessíveis conforme as configurações de Recursos.",
     "skillsSelected": "Selecionadas",
     "allUpstreamSkills": "Todas as habilidades",
     "upstreamSkillsNotServed": "O modo de entrega de habilidades do grupo não oferece habilidades dos servidores.",

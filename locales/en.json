@@ -997,7 +997,7 @@
     "previewAllPrompts": "(all prompts)",
     "previewAllResources": "(all resources)",
     "upstreamSkillSelection": "Skill Selection",
-    "upstreamSkillSelectionHint": "Choose which Skills of this server the group serves. Ordinary resources are not affected. The Resources tab must also allow the SKILL.md of a Skill.",
+    "upstreamSkillSelectionHint": "Choose which Skills of this server the group serves. The Resources tab must also allow the SKILL.md of a Skill. Deselecting a Skill removes it from the Skills extension. Files also exposed as ordinary resources remain accessible according to the Resources settings.",
     "skillsSelected": "Selected",
     "allUpstreamSkills": "All Skills",
     "upstreamSkillsNotServed": "The group's Skills delivery mode does not serve Skills from servers.",

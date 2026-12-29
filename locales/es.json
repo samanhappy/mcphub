@@ -1000,7 +1000,7 @@
     "previewAllPrompts": "(todos los prompts)",
     "previewAllResources": "(todos los recursos)",
     "upstreamSkillSelection": "Selección de habilidades",
-    "upstreamSkillSelectionHint": "Elige qué habilidades de este servidor ofrece el grupo. Los recursos ordinarios no cambian. La pestaña Recursos también debe permitir el SKILL.md de la habilidad.",
+    "upstreamSkillSelectionHint": "Elige qué habilidades de este servidor ofrece el grupo. La pestaña Recursos también debe permitir el SKILL.md de la habilidad. Al deseleccionar una habilidad, se quita de la extensión Skills. Los archivos que también se exponen como recursos ordinarios siguen accesibles según la configuración de Recursos.",
     "skillsSelected": "Seleccionadas",
     "allUpstreamSkills": "Todas las habilidades",
     "upstreamSkillsNotServed": "El modo de entrega de habilidades del grupo no ofrece habilidades de los servidores.",

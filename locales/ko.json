@@ -997,7 +997,7 @@
     "previewAllPrompts": "(모든 프롬프트)",
     "previewAllResources": "(모든 리소스)",
     "upstreamSkillSelection": "스킬 선택",
-    "upstreamSkillSelectionHint": "이 그룹이 제공할 이 서버의 스킬을 선택하세요. 일반 리소스에는 영향을 주지 않습니다. 리소스 탭에서도 스킬의 SKILL.md가 허용되어야 합니다.",
+    "upstreamSkillSelectionHint": "이 그룹이 제공할 이 서버의 스킬을 선택하세요. 리소스 탭에서도 스킬의 SKILL.md가 허용되어야 합니다. 스킬을 선택 해제하면 Skills 확장에서 제거됩니다. 일반 리소스로도 제공되는 파일은 리소스 설정에 따라 계속 접근할 수 있습니다.",
     "skillsSelected": "선택됨",
     "allUpstreamSkills": "모든 스킬",
     "upstreamSkillsNotServed": "이 그룹의 스킬 전달 방식은 서버의 스킬을 제공하지 않습니다.",

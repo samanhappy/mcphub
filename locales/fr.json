@@ -1001,7 +1001,7 @@
     "previewAllPrompts": "(tous les prompts)",
     "previewAllResources": "(toutes les ressources)",
     "upstreamSkillSelection": "Sélection des compétences",
-    "upstreamSkillSelectionHint": "Choisissez les compétences de ce serveur que le groupe fournit. Les ressources ordinaires ne sont pas affectées. L’onglet Ressources doit aussi autoriser le SKILL.md de la compétence.",
+    "upstreamSkillSelectionHint": "Choisissez les compétences de ce serveur que le groupe fournit. L’onglet Ressources doit aussi autoriser le SKILL.md de la compétence. Désélectionner une compétence la retire de l’extension Skills. Les fichiers également exposés comme ressources ordinaires restent accessibles selon les paramètres de l’onglet Ressources.",
     "skillsSelected": "Sélectionné",
     "allUpstreamSkills": "Toutes les compétences",
     "upstreamSkillsNotServed": "Le mode de diffusion des compétences du groupe ne fournit pas les compétences des serveurs.",

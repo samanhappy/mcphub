@@ -995,7 +995,7 @@
     "previewAllPrompts": "(tüm istemler)",
     "previewAllResources": "(tüm kaynaklar)",
     "upstreamSkillSelection": "Beceri Seçimi",
-    "upstreamSkillSelectionHint": "Grubun bu sunucudan hangi becerileri sunacağını seçin. Normal kaynaklar etkilenmez. Kaynaklar sekmesi de becerinin SKILL.md dosyasına izin vermelidir.",
+    "upstreamSkillSelectionHint": "Grubun bu sunucudan hangi becerileri sunacağını seçin. Kaynaklar sekmesi de becerinin SKILL.md dosyasına izin vermelidir. Bir becerinin seçimini kaldırmak onu Skills uzantısından çıkarır. Normal kaynak olarak da sunulan dosyalar, Kaynaklar ayarlarına göre erişilebilir kalır.",
     "skillsSelected": "Seçildi",
     "allUpstreamSkills": "Tüm beceriler",
     "upstreamSkillsNotServed": "Grubun beceri teslim modu, sunuculardaki becerileri sunmaz.",
