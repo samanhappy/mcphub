@@ -6,6 +6,7 @@ package-lock.json
 
 # production
 dist
+/servers.json
 
 # env files
 .env
@@ -39,6 +40,7 @@ temp-test-config/
 *.credentials.key.*.tmp
 
 .workbuddy
+.qoder
 
 # Last-known upstream capability snapshots (runtime data)
 *.capabilities.json

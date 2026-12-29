@@ -35,7 +35,14 @@ const SAFE_SERVER_CONFIG_FIELDS = [
 
 // OAuth session-recovery fields exposed on ServerInfo list entries; only the
 // connected/clientIdConfigured indicators are safe for non-config-readers.
-const SAFE_SERVER_INFO_OAUTH_KEYS = ['connected', 'clientIdConfigured'] as const;
+// `authorizationState` is a plain status enum (#1801): it carries no secret
+// material, so principals who may see the server may also see whether its
+// authorization has been verified.
+const SAFE_SERVER_INFO_OAUTH_KEYS = [
+  'connected',
+  'clientIdConfigured',
+  'authorizationState',
+] as const;
 
 const clone = <T>(value: T): T =>
   typeof structuredClone === 'function'
@@ -49,7 +56,8 @@ const presentSafeServerConfig = (config: ServerConfigLike): ServerConfigLike => 
       safe[field] = clone(config[field]);
     }
   }
-  if ((config.oauth as { identityMode?: string } | undefined)?.identityMode === 'personal')
+  const rawOAuth = config.oauth as { enabled?: boolean; identityMode?: string } | undefined;
+  if (rawOAuth?.enabled !== false && rawOAuth?.identityMode === 'personal')
     safe.oauth = { identityMode: 'personal' };
   if (Array.isArray(config.credentialTemplate)) {
     safe.credentialTemplate = config.credentialTemplate.map(
@@ -140,6 +148,37 @@ export const presentServerInfoForPrincipal = <T extends object>(
 
   if ('error' in entry) {
     entry.error = presentSafeRuntimeError(entry.error);
+  }
+
+  if (entry.routeStatus && typeof entry.routeStatus === 'object') {
+    const routeStatus = entry.routeStatus as {
+      status?: string;
+      primarySynonym?: string;
+      requireIdentical?: boolean;
+      defaultRoute?: string;
+      checkedAt?: string;
+      members?: Array<{
+        synonym: string;
+        isPrimary: boolean;
+        status: string;
+        checkedAt: string;
+      }>;
+    };
+    entry.routeStatus = {
+      status: routeStatus.status,
+      primarySynonym: routeStatus.primarySynonym,
+      requireIdentical: routeStatus.requireIdentical,
+      defaultRoute: routeStatus.defaultRoute,
+      checkedAt: routeStatus.checkedAt,
+      members: Array.isArray(routeStatus.members)
+        ? routeStatus.members.map((member) => ({
+            synonym: member.synonym,
+            isPrimary: member.isPrimary,
+            status: member.status,
+            checkedAt: member.checkedAt,
+          }))
+        : [],
+    };
   }
 
   return entry as T;

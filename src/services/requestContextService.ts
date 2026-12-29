@@ -5,11 +5,7 @@ import type { BearerKeyKind } from '../types/index.js';
 import type { HostedAuthContext } from './hostedAuthService.js';
 import type { RequestScopedGrantSet } from './requestScopedRuntime.js';
 import type { McpEventsRequestAuthorization } from './mcpEventsService.js';
-import type {
-  AuthMethod,
-  AuthorizationRouteKind,
-  VerifiedActor,
-} from './authorization/types.js';
+import type { AuthMethod, AuthorizationRouteKind, VerifiedActor } from './authorization/types.js';
 
 /**
  * Request context interface for MCP request handling
@@ -21,6 +17,23 @@ export interface RequestContext {
   clientStateScope?: string;
   stateless?: boolean;
   eventsAuthorization?: McpEventsRequestAuthorization;
+  /** Re-evaluates inbound HTTP authentication when delivering resource updates or reconnecting. */
+  subscriptionAuthRecheck?: () => Promise<
+    | {
+        valid: true;
+        user?: import('../types/index.js').IUser;
+        keyId?: string;
+        keyName?: string;
+        kind?: BearerKeyKind;
+        authMethod?: AuthMethod;
+        verifiedActor?: VerifiedActor;
+        excludedServerNames?: string[];
+        allowedServerNames?: readonly string[];
+        allowedServerIds?: readonly string[];
+        hostedAuth?: HostedAuthContext;
+      }
+    | { valid: false }
+  >;
   /** Per-request client capabilities declared by 2026-07-28 stateless clients. */
   clientCapabilities?: unknown;
   userAgent?: string;
@@ -118,6 +131,14 @@ export class RequestContextService {
     callback: () => T | Promise<T>,
   ): T | Promise<T> {
     return this.asyncLocalStorage.run(this.cloneRequestContext(context), callback);
+  }
+
+  /**
+   * Run background work that a request happened to start, without its headers or
+   * credentials.
+   */
+  public runWithoutRequestContext<T>(callback: () => T): T {
+    return this.asyncLocalStorage.run(null, callback);
   }
 
   /**
@@ -322,6 +343,14 @@ export class RequestContextService {
     const requestContext = this.getRequestContext();
     if (requestContext) {
       requestContext.routeKind = routeKind;
+      // A REST caller cannot resume an MCP transport session via request headers.
+      if (
+        routeKind === 'dashboard_api' ||
+        routeKind === 'openapi_legacy' ||
+        routeKind === 'openapi_scoped'
+      ) {
+        requestContext.sessionId = undefined;
+      }
     }
   }
 

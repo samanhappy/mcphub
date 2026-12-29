@@ -1,0 +1,149 @@
+name: Submit MCP Server
+description: Propose a new MCP server for the MCPHub Market catalog (servers/<id>.json)
+title: 'feat(market): add <server-name> MCP server'
+labels: ['market:submission']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Submit a new MCP server to the MCPHub Market catalog.
+        You can either fill out this form (a maintainer can generate the PR automatically) or open a PR directly adding a single file at `servers/<server-id>.json`.
+
+  - type: input
+    id: server_id
+    attributes:
+      label: Server ID (slug)
+      description: Lowercase identifier used as the filename `servers/<id>.json` (letters, digits, `-`, `_`, `.`, `@`).
+      placeholder: my-mcp-server
+    validations:
+      required: true
+
+  - type: input
+    id: display_name
+    attributes:
+      label: Display Name
+      placeholder: My MCP Server
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear, factual description of what the MCP server does and any auth/billing notes.
+    validations:
+      required: true
+
+  - type: input
+    id: repository_url
+    attributes:
+      label: Repository URL
+      placeholder: https://github.com/org/repo
+    validations:
+      required: true
+
+  - type: input
+    id: homepage
+    attributes:
+      label: Homepage / Documentation URL
+      placeholder: https://example.com/docs/mcp
+    validations:
+      required: true
+
+  - type: input
+    id: author_name
+    attributes:
+      label: Author Name
+      placeholder: Example Org
+    validations:
+      required: true
+
+  - type: input
+    id: author_url
+    attributes:
+      label: Author URL
+      placeholder: https://example.com
+    validations:
+      required: false
+
+  - type: input
+    id: license
+    attributes:
+      label: License
+      description: SPDX identifier (e.g. MIT, Apache-2.0) or Proprietary.
+      placeholder: MIT
+    validations:
+      required: true
+
+  - type: dropdown
+    id: categories
+    attributes:
+      label: Categories
+      description: Select one or more canonical Market categories.
+      multiple: true
+      options:
+        - AI Systems
+        - Analytics
+        - Communication
+        - Databases
+        - Dev Tools
+        - Finance
+        - Knowledge Base
+        - MCP Tools
+        - Marketing
+        - Media Creation
+        - Messaging
+        - Productivity
+        - Professional Apps
+        - System Tools
+        - Web Services
+    validations:
+      required: true
+
+  - type: input
+    id: tags
+    attributes:
+      label: Tags
+      description: Comma-separated lowercase tags.
+      placeholder: mcp, search, api
+    validations:
+      required: false
+
+  - type: dropdown
+    id: install_type
+    attributes:
+      label: Primary Installation Type
+      options:
+        - http
+        - npm
+        - uvx
+        - docker
+        - stdio
+    validations:
+      required: true
+
+  - type: textarea
+    id: install_details
+    attributes:
+      label: Installation Configuration (JSON)
+      description: Provide the `installations` object matching MCPHub's Market schema.
+      placeholder: |
+        {
+          "http": {
+            "type": "http",
+            "url": "https://example.com/mcp",
+            "description": "Hosted Streamable HTTP MCP endpoint.",
+            "recommended": true
+          }
+        }
+      render: json
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: is_official
+    attributes:
+      label: Official Submission
+      options:
+        - label: This submission is maintained by the official project/service team.
+          required: false

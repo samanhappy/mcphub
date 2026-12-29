@@ -30,8 +30,10 @@ import {
   resolveJwtBearerConfig,
 } from '../services/jwtBearerConfig.js';
 import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { stripTrailingSlashes } from '../utils/basePath.js';
 import config from '../config/index.js';
 import { normalizeResourceUri } from '../utils/resourceUri.js';
+import { isConfidentialOAuthClient } from '../utils/oauthCredentialHash.js';
 import {
   injectOAuthConsentShell,
   type OAuthConsentContext,
@@ -288,7 +290,7 @@ const generateAuthorizeHtml = (
               .join('')}
           </div>
           <div class="buttons">
-            <form method="POST" action="/oauth/authorize">
+            <form method="POST" action="${escapeHtml(`${config.basePath}/oauth/authorize`)}">
               ${options.formFields}
               <input type="hidden" name="allow" value="true" />
               <button type="submit" class="approve">
@@ -296,7 +298,7 @@ const generateAuthorizeHtml = (
                 <span class="button-sub">${escapeHtml(options.approveButtonLabel)}</span>
               </button>
             </form>
-            <form method="POST" action="/oauth/authorize">
+            <form method="POST" action="${escapeHtml(`${config.basePath}/oauth/authorize`)}">
               ${options.formFields}
               <input type="hidden" name="allow" value="false" />
               <button type="submit" class="deny">
@@ -322,7 +324,13 @@ async function resolveResourceTarget(raw: string | undefined): Promise<ResourceT
     return undefined;
   }
 
-  const parsed = parseResourceTarget(raw);
+  const systemConfig = await getSystemConfigDao()
+    .get()
+    .catch((error: unknown) => {
+      logger.warn('Failed to load system config for OAuth consent resource:', error);
+      return undefined;
+    });
+  const parsed = parseResourceTarget(raw, systemConfig);
   if (parsed.kind !== 'target' || !parsed.name) {
     return parsed;
   }
@@ -462,7 +470,7 @@ async function validateClientRequestForContinuation(
       errorDescription: 'Client is not authorized for authorization_code grant',
     };
   }
-  if (!client.clientSecret && (!codeChallenge || codeChallengeMethod !== 'S256')) {
+  if (!isConfidentialOAuthClient(client) && (!codeChallenge || codeChallengeMethod !== 'S256')) {
     return {
       valid: false,
       error: 'invalid_request',
@@ -831,7 +839,7 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
 
     // RFC 7636 + GHSA-3m7m: public clients (no registered secret) must present
     // an S256 code challenge up front. Confidential clients may omit PKCE.
-    if (!client.clientSecret && (!code_challenge || code_challenge_method !== 'S256')) {
+    if (!isConfidentialOAuthClient(client) && (!code_challenge || code_challenge_method !== 'S256')) {
       res.status(400).json({
         error: 'invalid_request',
         error_description: 'PKCE with code_challenge_method=S256 is required for public clients',
@@ -1176,6 +1184,20 @@ export const getMetadata = async (req: Request, res: Response): Promise<void> =>
     }
 
     const baseUrl = getPublicInstallBaseUrl(req, systemConfig);
+    if (!baseUrl) {
+      res.status(500).json({ error: 'server_error' });
+      return;
+    }
+
+    if (req.params?.issuerPath !== undefined) {
+      const expectedIssuerPath = stripTrailingSlashes(new URL(baseUrl).pathname);
+      const requestedIssuerPath = stripTrailingSlashes(`/${req.params.issuerPath}`);
+      if (!expectedIssuerPath || requestedIssuerPath !== expectedIssuerPath) {
+        res.status(404).json({ error: 'OAuth authorization server metadata not found' });
+        return;
+      }
+    }
+
     const allowedScopes = oauthConfig.allowedScopes || ['read', 'write'];
 
     const metadata: any = {

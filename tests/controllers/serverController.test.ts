@@ -29,6 +29,7 @@ const mockUserDao = {
 };
 
 const mockGroupDao = {
+  findByName: jest.fn(),
   findAll: jest.fn(),
   updateServerName: jest.fn(),
 };
@@ -67,15 +68,17 @@ const mockToggleServerStatus = jest.fn();
 const mockReconnectServer = jest.fn();
 const mockUpdateServerInfoVisibility = jest.fn();
 const mockUpdateServerInfoMetadata = jest.fn();
+const mockUpdateServerInfoRoute = jest.fn();
 const mockSyncServerMetadataEmbedding = jest.fn();
 const mockGetServersInfo = jest.fn();
 const mockGetCurrentUser = jest.fn();
 const mockDisconnectUpstreamOAuth = jest.fn();
+const mockSuspendForUpdate = jest.fn();
 const mockDeleteCredentialBindings = jest.fn();
 const mockCopyCredentialBindings = jest.fn();
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
-  getCredentialBindingDao: jest.fn(() => ({ delete: jest.fn().mockResolvedValue(undefined) })),
+  getCredentialBindingDao: jest.fn(() => ({ suspendForUpdate: mockSuspendForUpdate, delete: jest.fn().mockResolvedValue(undefined) })),
   getServerDao: jest.fn(() => mockServerDao),
   getUserDao: jest.fn(() => mockUserDao),
   getGroupDao: jest.fn(() => mockGroupDao),
@@ -105,6 +108,7 @@ jest.mock('../../src/services/mcpService.js', () => ({
     mockUpdateServerInfoVisibility(...args),
   ),
   updateServerInfoMetadata: jest.fn((...args: unknown[]) => mockUpdateServerInfoMetadata(...args)),
+  updateServerInfoRoute: jest.fn((...args: unknown[]) => mockUpdateServerInfoRoute(...args)),
   syncServerMetadataEmbedding: jest.fn((...args: unknown[]) =>
     mockSyncServerMetadataEmbedding(...args),
   ),
@@ -129,6 +133,7 @@ jest.mock('../../src/services/userContextService.js', () => ({
   UserContextService: {
     getInstance: jest.fn(() => ({
       getCurrentUser: mockGetCurrentUser,
+      runWithContext: (action: () => unknown) => action(),
     })),
   },
 }));
@@ -141,6 +146,13 @@ jest.mock('../../src/services/credentialBindingService.js', () => ({
 
 jest.mock('../../src/services/upstreamOAuthDisconnectService.js', () => ({
   disconnectUpstreamOAuth: mockDisconnectUpstreamOAuth,
+}));
+
+const mockHasUsableSsoAdmin = jest.fn(async () => true);
+jest.mock('../../src/services/ssoAdminGuard.js', () => ({
+  LAST_SSO_ADMIN_MESSAGE: 'last sso admin',
+  hasUsableSsoAdmin: (...args: unknown[]) => mockHasUsableSsoAdmin(...(args as [])),
+  wouldRemoveLastUsableSsoAdmin: jest.fn(async () => false),
 }));
 
 const mockGetOrStartSharedOAuthAuthorization = jest.fn();
@@ -172,6 +184,7 @@ import {
   updateSystemConfig,
 } from '../../src/controllers/serverController.js';
 import appConfig from '../../src/config/index.js';
+import { DEFAULT_CODE_MODE_CONFIG } from '../../src/services/codeMode/types.js';
 
 describe('serverController - server share candidates', () => {
   beforeEach(() => {
@@ -565,6 +578,46 @@ describe('serverController - server name charset validation', () => {
     );
   });
 
+  it('creates routes after their members and keeps the request order in the results', async () => {
+    const { json, response } = createResponse();
+    const stored: any[] = [];
+    mockServerDao.findAll.mockImplementation(async () => [...stored]);
+    mockAddServer.mockImplementation(async (name: string, config: object) => {
+      stored.push({ name, ...config });
+      return { success: true };
+    });
+    const route = (members: object) => ({ type: 'route', route: { primary: 'eu', members } });
+
+    await batchCreateServers(
+      {
+        body: {
+          servers: [
+            { name: 'search', config: route({ eu: 'eu', us: 'us' }) },
+            null,
+            { name: 'broken', config: route({ eu: 'eu', asia: 'missing' }) },
+            { name: 'eu', config: validConfig },
+            { name: 'us', config: validConfig },
+          ],
+        },
+        user: adminUser,
+      } as unknown as Request,
+      response,
+    );
+
+    expect(mockAddServer.mock.calls.map(([name]) => name)).toEqual(['eu', 'us', 'search']);
+    expect(json.mock.calls[0][0].data).toMatchObject({
+      successCount: 3,
+      failureCount: 2,
+      results: [
+        { name: 'search', success: true },
+        { name: 'unknown', success: false },
+        { name: 'broken', success: false, message: expect.stringContaining("'missing'") },
+        { name: 'eu', success: true },
+        { name: 'us', success: true },
+      ],
+    });
+  });
+
   it('reports a non-object entry as a failed item in batch import', async () => {
     const { json, status, response } = createResponse();
     const request = {
@@ -691,6 +744,8 @@ describe('serverController - getAllSettings', () => {
         systemConfig: {
           install: {
             baseUrl: 'https://hub.example.com',
+            marketplaceOAuth: false,
+            baseUrlConfigured: true,
             allowUserSkillImport: false,
           },
         },
@@ -761,14 +816,16 @@ describe('serverController - getAllSettings', () => {
       restore('INSTALL_BASE_URL', originalInstallBaseUrl);
     });
 
-    const baseUrlFor = async (req: Partial<Request>): Promise<string | undefined> => {
+    const installFor = async (req: Partial<Request>) => {
       const res = { json: jest.fn(), status: jest.fn().mockReturnThis() } as unknown as Response;
       await getAllSettings(
         { user: { username: 'admin', isAdmin: true }, ...req } as unknown as Request,
         res,
       );
-      return (res.json as jest.Mock).mock.calls[0][0].data.systemConfig.install.baseUrl;
+      return (res.json as jest.Mock).mock.calls[0][0].data.systemConfig.install;
     };
+    const baseUrlFor = async (req: Partial<Request>): Promise<string | undefined> =>
+      (await installFor(req)).baseUrl;
 
     it('uses the origin the client reached', async () => {
       const req: Partial<Request> = {
@@ -777,7 +834,10 @@ describe('serverController - getAllSettings', () => {
           name.toLowerCase() === 'host' ? '192.168.1.10:3300' : undefined,
         ) as unknown as Request['get'],
       };
-      expect(await baseUrlFor(req)).toBe('http://192.168.1.10:3300');
+      expect(await installFor(req)).toEqual({
+        baseUrl: 'http://192.168.1.10:3300',
+        baseUrlConfigured: false,
+      });
     });
 
     it('keeps the scheme of the request and appends BASE_PATH', async () => {
@@ -804,7 +864,10 @@ describe('serverController - getAllSettings', () => {
 
     it('still prefers INSTALL_BASE_URL', async () => {
       process.env.INSTALL_BASE_URL = 'https://hub.example.com';
-      expect(await baseUrlFor({})).toBe('https://hub.example.com');
+      expect(await installFor({})).toEqual({
+        baseUrl: 'https://hub.example.com',
+        baseUrlConfigured: true,
+      });
     });
   });
 
@@ -1024,6 +1087,22 @@ describe('serverController - updateSystemConfig', () => {
     mockSystemConfigDao.update.mockResolvedValue(true);
   });
 
+  it('validates and persists a standalone group/server conflict policy', async () => {
+    mockRequest.body = { routing: { groupServerNameConflict: 'prefer-server' } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    for (const groupServerNameConflict of ['prefer-group', 'deny']) {
+      mockRequest.body = { routing: { groupServerNameConflict } };
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+      expect(mockSystemConfigDao.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          routing: expect.objectContaining({ groupServerNameConflict, enableGroupNameRoute: true }),
+        }),
+      );
+    }
+  });
+
   it('merges adminMcp settings', async () => {
     mockSystemConfigDao.get.mockResolvedValue({ adminMcp: { enabled: false, readOnly: true } });
     mockRequest.body = { adminMcp: { enabled: true } };
@@ -1032,6 +1111,35 @@ describe('serverController - updateSystemConfig', () => {
     expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
       expect.objectContaining({ adminMcp: { enabled: true, readOnly: true } }),
     );
+  });
+
+  it('accepts a Code Mode wall-clock timeout up to 300000ms and persists every limit', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: { enabled: false } });
+    mockRequest.body = { smartRouting: { codeMode: { timeoutMs: 300000 } } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).not.toHaveBeenCalledWith(400);
+    // The saved object is normalized, so untouched limits are stored at the current
+    // defaults and stay pinned there if a later release changes them.
+    expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        smartRouting: expect.objectContaining({
+          codeMode: { ...DEFAULT_CODE_MODE_CONFIG, timeoutMs: 300000 },
+        }),
+      }),
+    );
+  });
+
+  it('rejects a Code Mode wall-clock timeout above 300000ms', async () => {
+    mockSystemConfigDao.get.mockResolvedValue({ smartRouting: { enabled: false } });
+    mockRequest.body = { smartRouting: { codeMode: { timeoutMs: 300001 } } };
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockStatus).toHaveBeenCalledWith(400);
+    expect(mockJson).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: 'smartRouting.codeMode.timeoutMs must be an integer between 500 and 300000',
+      }),
+    );
+    expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -1735,6 +1843,33 @@ describe('serverController - updateSystemConfig', () => {
       expect(saved.smartRouting.toolDefinitionFields).toBeUndefined();
     });
 
+    it('persists codeMode.maxSearchCalls independently of maxToolCalls', async () => {
+      mockRequest.body = { smartRouting: { codeMode: { maxSearchCalls: 30 } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      const saved = (mockSystemConfigDao.update as jest.Mock).mock.calls[0][0] as any;
+      expect(saved.smartRouting.codeMode.maxSearchCalls).toBe(30);
+      expect(saved.smartRouting.codeMode.maxToolCalls).toBe(50);
+    });
+
+    it.each([0, 101, 2.5, 'ten'])(
+      'rejects codeMode.maxSearchCalls %j with 400 and saves nothing',
+      async (maxSearchCalls) => {
+        mockRequest.body = { smartRouting: { codeMode: { maxSearchCalls } } };
+
+        await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+        expect(mockResponse.status).toHaveBeenCalledWith(400);
+        expect(mockResponse.json).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: 'smartRouting.codeMode.maxSearchCalls must be an integer between 1 and 100',
+          }),
+        );
+        expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([
       [{ similarityThreshold: 1.2 }, 'similarityThreshold'],
       [{ similarityThreshold: 'high' }, 'similarityThreshold'],
@@ -1986,6 +2121,7 @@ describe('serverController - updateSystemConfig', () => {
 
   it('persists a disablePasswordLogin-only Better Auth update', async () => {
     mockRequest.body = { auth: { betterAuth: { disablePasswordLogin: true } } };
+    (mockRequest as any).authVia = 'sso';
     mockSystemConfigDao.get.mockResolvedValue({
       routing: { skipAuth: false },
       auth: { betterAuth: { enabled: true, disableAutoCreate: true } },
@@ -2005,6 +2141,216 @@ describe('serverController - updateSystemConfig', () => {
         }),
       }),
     );
+  });
+
+  describe('Better Auth email-domain allowlist and password lock', () => {
+    const betterAuthConfigModule = jest.requireActual(
+      '../../src/services/betterAuthConfig.js',
+    ) as typeof import('../../src/services/betterAuthConfig.js');
+    type Runtime = ReturnType<typeof betterAuthConfigModule.resolveBetterAuthRuntimeConfig>;
+    const baseRuntime = betterAuthConfigModule.resolveBetterAuthRuntimeConfig(null);
+    // Password login switched off with only the given providers enabled.
+    const lockedRuntime = (
+      allowedEmailDomains: string[] = [],
+      enabled: Array<'google' | 'github'> = ['google'],
+    ) =>
+      ({
+        ...baseRuntime,
+        enabled: true,
+        disablePasswordLogin: true,
+        passwordLoginLockRequested: true,
+        allowedEmailDomains,
+        providers: {
+          ...baseRuntime.providers,
+          google: { enabled: enabled.includes('google') },
+          github: { enabled: enabled.includes('github') },
+        },
+      }) as Runtime;
+    // The switch is stored on, but no provider is enabled, so it does not apply.
+    const dormantLockRuntime = () =>
+      ({ ...baseRuntime, passwordLoginLockRequested: true }) as Runtime;
+    let resolveSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      mockHasUsableSsoAdmin.mockResolvedValue(true);
+      mockSystemConfigDao.get.mockResolvedValue({
+        routing: { skipAuth: false },
+        auth: { betterAuth: { enabled: true } },
+      });
+      resolveSpy = jest.spyOn(betterAuthConfigModule, 'resolveBetterAuthRuntimeConfig');
+    });
+
+    afterEach(() => resolveSpy.mockRestore());
+
+    it('persists normalized allowed email domains', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['@Example.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          auth: expect.objectContaining({
+            betterAuth: expect.objectContaining({ allowedEmailDomains: ['example.com'] }),
+          }),
+        }),
+      );
+    });
+
+    it('rejects invalid email domains without saving', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['user@a.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('user@a.com') }),
+      );
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects allowed email domains that are not an array of strings', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: 'example.com' } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(400);
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses to disable password login from a password session', async () => {
+      mockRequest.body = { auth: { betterAuth: { disablePasswordLogin: true } } };
+      (mockRequest as any).authVia = 'password';
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'password_login_disable_requires_sso_admin' }),
+      );
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('lets an SSO admin disable password login', async () => {
+      mockRequest.body = { auth: { betterAuth: { disablePasswordLogin: true } } };
+      (mockRequest as any).authVia = 'sso';
+      resolveSpy.mockReturnValue(lockedRuntime());
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).not.toHaveBeenCalledWith(409);
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: [],
+        enabledProviderIds: ['google'],
+      });
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    });
+
+    it('refuses an allowlist that leaves no usable SSO admin while password login is off', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['example.com'] } } };
+      resolveSpy.mockReturnValue(lockedRuntime(['example.com']));
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: ['example.com'],
+        enabledProviderIds: ['google'],
+      });
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses enabling the lock with a list that excludes every SSO admin', async () => {
+      mockRequest.body = {
+        auth: { betterAuth: { disablePasswordLogin: true, allowedEmailDomains: ['other.com'] } },
+      };
+      (mockRequest as any).authVia = 'sso';
+      resolveSpy.mockReturnValue(lockedRuntime(['other.com']));
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('re-checks SSO admins when a provider comes back on while the switch is stored on', async () => {
+      mockSystemConfigDao.get.mockResolvedValue({
+        routing: { skipAuth: false },
+        auth: {
+          betterAuth: {
+            enabled: true,
+            disablePasswordLogin: true,
+            providers: { google: { enabled: false } },
+          },
+        },
+      });
+      resolveSpy.mockImplementation((config: any) =>
+        config?.auth?.betterAuth?.providers?.google?.enabled ? lockedRuntime() : dormantLockRuntime(),
+      );
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+      mockRequest.body = { auth: { betterAuth: { providers: { google: { enabled: true } } } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockJson).toHaveBeenCalledWith(expect.objectContaining({ code: 'no_usable_sso_admin' }));
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: [],
+        enabledProviderIds: ['google'],
+      });
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('re-checks SSO admins when a provider is switched off while password login stays off', async () => {
+      mockSystemConfigDao.get.mockResolvedValue({
+        routing: { skipAuth: false },
+        auth: {
+          betterAuth: {
+            enabled: true,
+            disablePasswordLogin: true,
+            providers: { google: { enabled: true }, github: { enabled: true } },
+          },
+        },
+      });
+      resolveSpy.mockImplementation((config: any) =>
+        config?.auth?.betterAuth?.providers?.github?.enabled === false
+          ? lockedRuntime([], ['google'])
+          : lockedRuntime([], ['google', 'github']),
+      );
+      mockHasUsableSsoAdmin.mockResolvedValue(false);
+      mockRequest.body = { auth: { betterAuth: { providers: { github: { enabled: false } } } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockStatus).toHaveBeenCalledWith(409);
+      expect(mockHasUsableSsoAdmin).toHaveBeenCalledWith({
+        allowedEmailDomains: [],
+        enabledProviderIds: ['google'],
+      });
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check SSO admins for an unrelated change while the lock stays the same', async () => {
+      resolveSpy.mockReturnValue(lockedRuntime());
+      mockRequest.body = { auth: { betterAuth: { trustedOrigins: ['https://admin.example.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockHasUsableSsoAdmin).not.toHaveBeenCalled();
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    });
+
+    it('does not check SSO admins for an allowlist change while password login is on', async () => {
+      mockRequest.body = { auth: { betterAuth: { allowedEmailDomains: ['example.com'] } } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockHasUsableSsoAdmin).not.toHaveBeenCalled();
+      expect(mockSystemConfigDao.update).toHaveBeenCalled();
+    });
   });
 });
 
@@ -2914,6 +3260,25 @@ describe('serverController - updateServer', () => {
       });
     });
 
+    it('points route servers at the new name', async () => {
+      mockServerDao.findAll.mockResolvedValue([
+        {
+          name: 'data_onec',
+          type: 'route',
+          route: { primary: 'test-server', members: { a: 'test-server', b: 'other' } },
+        },
+        { name: 'unrelated', type: 'route', route: { primary: 'other', members: { b: 'other' } } },
+        { name: 'other', type: 'sse', url: 'https://example.com/sse' },
+      ]);
+
+      await updateServer(mockRequest as Request, mockResponse as Response);
+
+      const route = { primary: 'renamed-server', members: { a: 'renamed-server', b: 'other' } };
+      expect(mockServerDao.update).toHaveBeenCalledTimes(1);
+      expect(mockServerDao.update).toHaveBeenCalledWith('data_onec', { route });
+      expect(mockUpdateServerInfoRoute).toHaveBeenCalledWith('data_onec', route);
+    });
+
     it('moves prefixed tool and prompt toggles to the new name', async () => {
       mockRequest.body.config = {
         ...mockRequest.body.config,
@@ -3081,6 +3446,34 @@ describe('serverController - updateServer', () => {
         );
         expect(mockServerDao.rename.mock.invocationCallOrder[0]).toBeLessThan(
           mockDeleteCredentialBindings.mock.invocationCallOrder[0],
+        );
+      });
+
+      it.each([false, true])(
+        'restores file bindings only if a failed save left the original server intact (changed=%s)',
+        async (changed) => {
+          delete mockRequest.body.newName;
+          mockRequest.body.config.url = 'https://other.example.com/mcp';
+          const restore = jest.fn();
+          mockSuspendForUpdate.mockReturnValueOnce(restore);
+          mockAddOrUpdateServer.mockImplementationOnce(async () => {
+            if (changed) mockServerDao.findById.mockResolvedValue({ name: 'test-server', ...mockRequest.body.config });
+            return { success: false, message: 'not saved' };
+          });
+          await updateServer(mockRequest as Request, mockResponse as Response);
+          expect(mockAddOrUpdateServer).toHaveBeenCalled();
+          expect(mockDeleteCredentialBindings).not.toHaveBeenCalled();
+          expect(restore).toHaveBeenCalledTimes(changed ? 0 : 1);
+        },
+      );
+
+      it('invalidates personal bindings before replacing a URL without a rename', async () => {
+        delete mockRequest.body.newName;
+        mockRequest.body.config.url = 'https://other.example.com/mcp';
+        await updateServer(mockRequest as Request, mockResponse as Response);
+        expect(mockDeleteCredentialBindings).toHaveBeenCalledWith({ serverName: 'test-server' });
+        expect(mockDeleteCredentialBindings.mock.invocationCallOrder[0]).toBeLessThan(
+          mockAddOrUpdateServer.mock.invocationCallOrder[0],
         );
       });
 
@@ -4009,9 +4402,17 @@ describe('serverController - getAllServers', () => {
 
   it.each([
     ['page', { page: 'abc', limit: '5' }],
+    ['page', { page: '2abc', limit: '5' }],
+    ['page', { page: '1.5', limit: '5' }],
+    ['page', { page: '1.0000000000000001', limit: '5' }],
+    ['page', { page: ['1', '2'], limit: '5' }],
     ['limit', { page: '1', limit: 'abc' }],
+    ['limit', { page: '1', limit: '5xyz' }],
+    ['limit', { page: '1', limit: '5.5' }],
+    ['limit', { page: '1', limit: '0x10' }],
+    ['limit', { page: '1', limit: ['5', '10'] }],
   ])(
-    'rejects a non-numeric %s with 400 instead of querying the DAO with NaN',
+    'rejects a malformed %s with 400 instead of silently truncating or querying the DAO with NaN',
     async (_name, query) => {
       mockGetServersInfo.mockResolvedValue([]);
       const json = jest.fn();
@@ -4580,6 +4981,7 @@ describe('serverController - getAllServers OAuth session scrub (#1036)', () => {
     const json = jest.fn();
     const req = {
       query: { page: '1', limit: '5' },
+      headers: {},
       user: { username: 'alice', isAdmin: false },
     } as unknown as Request;
     const res = { json } as unknown as Response;
@@ -4616,6 +5018,7 @@ describe('serverController - getAllServers OAuth session scrub (#1036)', () => {
     const json = jest.fn();
     const req = {
       query: { page: '1', limit: '5' },
+      headers: {},
       user: { username: 'admin', isAdmin: true },
     } as unknown as Request;
     const res = { json } as unknown as Response;

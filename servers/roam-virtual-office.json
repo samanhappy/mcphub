@@ -1,0 +1,50 @@
+{
+  "name": "roam-virtual-office",
+  "display_name": "Roam Virtual Office",
+  "description": "Official Roam Virtual Office MCP server. Search and read meetings, transcripts and chats, check calendars, post messages, and create events and meeting links in a Roam workspace. To connect manually, open Add Server in the dashboard, select Streamable HTTP, enter https://api.ro.am/mcp, and sign in to Roam via OAuth. On a shared hub, select \"Each user authorizes independently\", because the connection acts as the person who signs in. A Roam admin may have to approve the connection before tools return data.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/WonderInventions/roam-plugins"
+  },
+  "homepage": "https://ro.am",
+  "author": {
+    "name": "Roam",
+    "url": "https://ro.am"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Productivity",
+    "Messaging"
+  ],
+  "tags": [
+    "meetings",
+    "transcripts",
+    "chat",
+    "calendar",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://api.ro.am/mcp",
+      "description": "Hosted Streamable HTTP endpoint. Add it as Streamable HTTP in MCPHub and sign in to Roam via OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Summarize a meeting",
+      "description": "Read a transcript and pull out the follow-ups.",
+      "prompt": "Summarize my last Roam meeting and list the follow-ups."
+    },
+    {
+      "title": "Find a decision",
+      "description": "Search past meetings and chats.",
+      "prompt": "What did we decide about pricing in last week's Roam meetings?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

@@ -37,6 +37,7 @@ export interface AdminMcpConfig {
 export interface RoutingConfig {
   enableGlobalRoute: boolean;
   enableGroupNameRoute: boolean;
+  groupServerNameConflict: 'deny' | 'prefer-group';
   enableBearerAuth: boolean;
   bearerAuthKey: string;
   bearerAuthHeaderName: string;
@@ -46,9 +47,11 @@ export interface RoutingConfig {
 }
 
 export interface InstallConfig {
+  marketplaceOAuth?: boolean;
   pythonIndexUrl: string;
   npmRegistry: string;
   baseUrl: string;
+  baseUrlConfigured?: boolean;
 }
 
 export interface SmartRoutingCodeModeConfig {
@@ -58,6 +61,7 @@ export interface SmartRoutingCodeModeConfig {
   cpuTimeoutMs: number;
   memoryLimitMb: number;
   maxToolCalls: number;
+  maxSearchCalls: number;
   maxSourceBytes: number;
   maxLogBytes: number;
   maxToolResultBytes: number;
@@ -68,15 +72,16 @@ export interface SmartRoutingCodeModeConfig {
 export const DEFAULT_SMART_ROUTING_CODE_MODE: SmartRoutingCodeModeConfig = {
   enabled: false,
   readOnlyVariantEnabled: true,
-  timeoutMs: 30000,
+  timeoutMs: 55000,
   cpuTimeoutMs: 5000,
   memoryLimitMb: 32,
-  maxToolCalls: 20,
+  maxToolCalls: 50,
+  maxSearchCalls: 10,
   maxSourceBytes: 32768,
   maxLogBytes: 16384,
   maxToolResultBytes: 524288,
   maxOutputBytes: 65536,
-  maxConcurrentRuns: 4,
+  maxConcurrentRuns: 8,
 };
 
 export const mergeSmartRoutingConfigUpdate = (
@@ -179,6 +184,7 @@ export interface BetterAuthConfig {
   basePath: string;
   trustedOrigins: string[];
   disablePasswordLogin: boolean;
+  allowedEmailDomains: string[];
   providers: {
     google: BetterAuthProviderToggle;
     github: BetterAuthProviderToggle;
@@ -192,6 +198,7 @@ export interface SystemSettings {
     routing?: RoutingConfig;
     install?: InstallConfig & {
       skillImportProxy?: string;
+      gitMarketplaceProxy?: string;
       allowUserSkillImport?: boolean;
     };
     smartRouting?: SmartRoutingConfig;
@@ -246,6 +253,7 @@ export interface RuntimeSettingsContextValue {
   normalizeToolNames: boolean;
   nameSeparator: string;
   skillImportProxy: string;
+  gitMarketplaceProxy: string;
   allowUserSkillImport: boolean;
   enableSessionRebuild: boolean;
   fakeIpExceptions: FakeIpException[];
@@ -276,7 +284,13 @@ export interface SettingsActionsContextValue {
   updateRoutingConfigBatch: (updates: Partial<RoutingConfig>) => Promise<boolean | undefined>;
   updateInstallConfig: (key: keyof InstallConfig, value: unknown) => Promise<boolean | undefined>;
   updateInstallConfigBatch: (
-    updates: Partial<InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }>,
+    updates: Partial<
+      InstallConfig & {
+        skillImportProxy?: string;
+        gitMarketplaceProxy?: string;
+        allowUserSkillImport?: boolean;
+      }
+    >,
   ) => Promise<boolean | undefined>;
   updateSkillImportProxy: (value: string) => Promise<boolean>;
   updateAllowUserSkillImport: (value: boolean) => Promise<boolean>;

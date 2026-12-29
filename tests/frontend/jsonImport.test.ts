@@ -49,12 +49,18 @@ describe('protocol negotiation JSON import', () => {
     expect(result.issues).toEqual([]);
     expect(result.servers[0].config.protocolNegotiation).toBe(mode);
   });
+  it('accepts automatic negotiation for command-based servers', () => {
+    const result = normalizeImportedServers({
+      mcpServers: { local: { command: 'node', protocolNegotiation: 'auto' } },
+    });
+    expect(result.servers[0].config.protocolNegotiation).toBe('auto');
+  });
   it('reports auto on a legacy-only transport', () => {
     const result = normalizeImportedServers({
       mcpServers: {
         local: {
-          type: 'stdio',
-          command: 'node',
+          type: 'sse',
+          url: 'https://example.com/sse',
           protocolNegotiation: 'auto',
         },
       },
@@ -180,6 +186,23 @@ describe('normalizeImportedServers accepted fields', () => {
     ]);
   });
 
+  it('keeps the description, resource settings and on-demand options of a stdio server', () => {
+    const fields = {
+      description: 'Local notes',
+      startOnDemand: true,
+      idleTimeoutMs: 60000,
+      resources: { 'file:///notes.md': { enabled: false } },
+    };
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { local: { command: 'npx', ...fields } },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers).toEqual([
+      { name: 'local', config: { type: 'stdio', command: 'npx', args: [], ...fields } },
+    ]);
+  });
+
   it('keeps the proxy configuration on a stdio server', () => {
     const proxy = { enabled: true, type: 'socks5' as const, host: '127.0.0.1', port: 1080 };
     const { servers, issues } = normalizeImportedServers({
@@ -249,5 +272,35 @@ describe('normalizeImportedServers accepted fields', () => {
     });
     expect(invalid.servers).toEqual([]);
     expect(invalid.issues[0].message).toContain('tools.query.tags');
+  });
+});
+
+describe('normalizeImportedServers route servers (#1961)', () => {
+  const route = { primary: 'search-eu', members: { eu: 'search-eu', us: 'search-us' } };
+
+  it.each([{ type: 'route' as const, route }, { route }])('imports a route server: %j', (config) => {
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { search: { ...config, tags: ['search'] } },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers).toEqual([
+      { name: 'search', config: { type: 'route', route, tags: ['search'] } },
+    ]);
+  });
+
+  it.each([
+    undefined,
+    { members: { eu: 'search-eu' } },
+    { primary: 'search-eu' },
+    { primary: 'search-eu', members: {} },
+    { primary: 'search-eu', members: { eu: 1 } },
+  ])('names the server whose route is incomplete: %j', (incomplete) => {
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { search: { type: 'route', route: incomplete as never } },
+    });
+
+    expect(servers).toEqual([]);
+    expect(issues).toEqual([{ name: 'search', message: expect.stringContaining('"primary"') }]);
   });
 });

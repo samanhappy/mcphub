@@ -1,3 +1,4 @@
+import { restToolSession } from '../utils/restToolSession.js';
 import { Request, RequestHandler, Response } from 'express';
 import { dump as dumpYaml } from 'js-yaml';
 import { OpenAPIV3 } from 'openapi-types';
@@ -22,6 +23,7 @@ import { UserContextService } from '../services/userContextService.js';
 import { RequestContextService } from '../services/requestContextService.js';
 import { withRequestServers } from '../services/mcpRequestScope.js';
 import { getDataService } from '../services/services.js';
+import { isGroupRouteEnabled } from '../utils/routeGroup.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import { normalizeToolNameForServer } from '../utils/mcpRouteNames.js';
 import { getToolPolicy } from '../services/toolPolicyService.js';
@@ -170,9 +172,11 @@ export const getOpenAPIStats = async (req: Request, res: Response): Promise<void
  */
 export const executeToolViaOpenAPI = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Express already decodes route params once; preserve literal `%` sequences
-    // in group and tool names. Server names cannot contain `%`.
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once, so decodeURIComponent() here would
+    // double-decode and corrupt names containing a literal %XX sequence ("team%20a"
+    // -> "team a") or throw URIError on a lone "%" ("save 50%"), turning valid
+    // requests into 500s. Use the param exactly as delivered.
+    const serverName = req.params.serverName;
     const rawToolName = req.params.toolName;
     let toolName = rawToolName;
     const routeScopeName = req.params.name || undefined;
@@ -185,7 +189,7 @@ export const executeToolViaOpenAPI = async (req: Request, res: Response): Promis
         const routing = (await getSystemConfigDao().get())?.routing;
         if (
           !canAccessGroupRoute(group, currentUser) ||
-          (group.id !== routeScopeName && routing?.enableGroupNameRoute === false)
+          !(await isGroupRouteEnabled(group, routeScopeName, routing))
         ) {
           res.status(403).json({ error: 'Group access denied' });
           return;
@@ -253,7 +257,7 @@ export const executeToolViaOpenAPI = async (req: Request, res: Response): Promis
     };
 
     const extra = {
-      sessionId: (req.headers['x-session-id'] as string) || 'openapi-session',
+      sessionId: restToolSession(req, 'openapi'),
       server: serverName,
       headers: req.headers, // Pass all request headers for potential passthrough
     };
@@ -323,10 +327,19 @@ export const getGroupOpenAPISpec = async (req: Request, res: Response): Promise<
   try {
     const { name } = req.params;
 
-    // Check if group exists
     const group = await getGroupByIdOrName(name);
     if (!group) {
-      getServerOpenAPISpec(req, res);
+      // Preserve the legacy 404 for hidden or disabled groups without falling
+      // through to a same-named server.
+      if (await findBearerScopeGroup(name)) {
+        res.status(404).json({ error: 'Group not found' });
+        return;
+      }
+      await getServerOpenAPISpec(req, res);
+      return;
+    }
+    if (!(await isGroupRouteEnabled(group, name))) {
+      res.status(403).json({ error: 'Group access denied' });
       return;
     }
 
@@ -380,7 +393,7 @@ const withOpenAPIRoute =
       if (
         group &&
         (!canAccessGroupRoute(group, auth.user) ||
-          (group.id !== routeName && routing?.enableGroupNameRoute === false))
+          !(await isGroupRouteEnabled(group, routeName, routing)))
       ) {
         res.status(403).json({ error: 'Group access denied' });
         return;

@@ -10,6 +10,8 @@ import {
   mirrorStartOnDemandIntoOptions,
 } from '../utils/serverConfigPersistence.js';
 import {
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
 } from '../utils/serverSecretEncryption.js';
@@ -84,6 +86,12 @@ export class ServerDaoDbImpl implements ServerDao {
     return server ? this.mapToServerConfig(server) : null;
   }
 
+  // Replica CAS must compare the original ciphertext from the same read as the grant.
+  async findWithOAuthSnapshot(name: string) {
+    const row = await this.repository.findByName(name);
+    return row ? { server: this.mapToServerConfig(row), storedOAuth: structuredClone(row.oauth) } : null;
+  }
+
   async create(entity: ServerConfigWithName): Promise<ServerConfigWithName> {
     // Mirror startOnDemand/idleTimeoutMs into `options` here (rather than only
     // relying on callers to have already run normalizeServerConfigForPersistence)
@@ -124,10 +132,11 @@ export class ServerDaoDbImpl implements ServerDao {
       prompts: entity.prompts,
       resources: entity.resources,
       options,
-      oauth: entity.oauth,
+      oauth: encryptServerOAuth(entity.oauth),
       proxy: entity.proxy,
       openapi: entity.openapi,
       graphql: entity.graphql,
+      route: entity.route,
       passthroughHeaders: entity.passthroughHeaders,
       proxySkills: entity.proxySkills,
       perSessionClient: entity.perSessionClient,
@@ -197,10 +206,11 @@ export class ServerDaoDbImpl implements ServerDao {
     assignNullable('staging');
     assignNullable('prompts');
     assignNullable('resources');
-    assignNullable('oauth');
+    if (hasOwn('oauth')) updateData.oauth = encryptServerOAuth(entity.oauth) ?? null;
     assignNullable('proxy');
     assignNullable('openapi');
     assignNullable('graphql');
+    assignNullable('route');
     assignNullable('passthroughHeaders');
     assignNullable('proxySkills');
     assignNullable('perSessionClient');
@@ -243,7 +253,11 @@ export class ServerDaoDbImpl implements ServerDao {
           authorizationFields.some((key) => {
             if (!hasOwn(key)) return false;
             const currentValue =
-              key === 'env' ? (decryptServerSecretRecord('env', current.env) ?? null) : (current[key] ?? null);
+              key === 'env'
+                ? (decryptServerSecretRecord('env', current.env) ?? null)
+                : key === 'oauth'
+                  ? (decryptServerOAuth(current.oauth) ?? null)
+                  : (current[key] ?? null);
             return !isDeepStrictEqual(currentValue, entity[key] ?? null);
           })
         ) {
@@ -353,6 +367,7 @@ export class ServerDaoDbImpl implements ServerDao {
     proxy?: Record<string, any>;
     openapi?: Record<string, any>;
     graphql?: Record<string, any>;
+    route?: ServerConfig['route'];
     passthroughHeaders?: string[];
     protocolNegotiation?: ServerConfig['protocolNegotiation'];
     proxySkills?: boolean;
@@ -372,7 +387,14 @@ export class ServerDaoDbImpl implements ServerDao {
     return {
       id: server.id,
       name: server.name,
-      type: server.type as 'stdio' | 'sse' | 'streamable-http' | 'openapi' | 'graphql' | undefined,
+      type: server.type as
+        | 'stdio'
+        | 'sse'
+        | 'streamable-http'
+        | 'openapi'
+        | 'graphql'
+        | 'route'
+        | undefined,
       description: server.description,
       tags: readStoredServerTags(server.name, server.tags),
       repositoryUrl: readStoredMetadataUrl(server.name, 'repositoryUrl', server.repositoryUrl),
@@ -401,10 +423,11 @@ export class ServerDaoDbImpl implements ServerDao {
       prompts: server.prompts,
       resources: server.resources,
       options,
-      oauth: server.oauth,
+      oauth: decryptServerOAuth(server.oauth),
       proxy: server.proxy,
       openapi: server.openapi,
       graphql: server.graphql,
+      route: server.route,
       passthroughHeaders: server.passthroughHeaders,
       proxySkills: server.proxySkills ?? undefined,
       perSessionClient: server.perSessionClient,

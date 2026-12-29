@@ -1,0 +1,568 @@
+{
+  "name": "haryai",
+  "display_name": "HaryAI",
+  "description": "Hosted MCP server for one HaryAI account: list image and video models with their prices, get a free quote, then make images and videos with Seedance, Kling, Wan, Seedream, Nano Banana and GPT-Image models. create_image and create_video charge the signed-in account's prepaid balance, and do not start if the quoted price is over the max_cost_usd passed. upload_reference returns an upload URL for a local file, get_account shows the account's email and balance, and top_up returns a payment link. The other tools (script timing, image splitting and fitting, safe zones, color palette, storyboard link) are free. HaryAI is a third-party service that resells these models.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haryai-com/mcp"
+  },
+  "homepage": "https://haryai.com/mcp",
+  "author": {
+    "name": "HaryAI",
+    "email": "support@haryai.com",
+    "url": "https://haryai.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation"
+  ],
+  "tags": [
+    "image-generation",
+    "video-generation",
+    "media",
+    "design"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://haryai.com/api/mcp",
+      "description": "Hosted Streamable HTTP. Use an OAuth-capable MCP client and sign in to HaryAI. Images and videos are paid from that account's balance, so everyone sharing the connection spends the same balance.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Price a video first",
+      "description": "Check what a video would cost without making it.",
+      "prompt": "Use HaryAI to quote a 5 second 720p video of a paper boat sailing down a rain gutter, and tell me the price before starting it."
+    },
+    {
+      "title": "Make a product image",
+      "description": "Make an image from a prompt, with a cost limit.",
+      "prompt": "Use HaryAI to make one square product photo of a ceramic mug on a wooden table in morning light. Quote it first and wait for my yes."
+    },
+    {
+      "title": "Time a voiceover",
+      "description": "See how long a script takes to say. Free.",
+      "prompt": "Use HaryAI to time this voiceover and split it into clips of at most 10 seconds."
+    }
+  ],
+  "tools": [
+    {
+      "name": "list_models",
+      "description": "The video and image models this account can use, with what each is best for, its sizes or resolutions and lengths, reference limits, and its price next to the official one.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Only video or only image models",
+            "type": "string",
+            "enum": [
+              "video",
+              "image"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "quote",
+      "description": "What a video or images would cost on this account, against the official price. Free; call it and tell the user the price before create_image or create_video.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Model id from list_models"
+          },
+          "resolution": {
+            "description": "Video: 480p, 720p or 1080p",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "Video length in seconds",
+            "type": "number"
+          },
+          "reference_video_seconds": {
+            "description": "Video: seconds of reference video, if any",
+            "type": "number"
+          },
+          "size": {
+            "description": "Image: 1K, 2K, 4K…",
+            "type": "string"
+          },
+          "count": {
+            "description": "Image: how many",
+            "type": "integer"
+          },
+          "reference_images": {
+            "description": "Image: how many reference images",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model"
+        ]
+      }
+    },
+    {
+      "name": "create_image",
+      "description": "Makes images and waits for them (up to about a minute). Charged to the balance. Refuses if the price is over max_cost_usd.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Image model id from list_models"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to make, or how to edit the reference images"
+          },
+          "aspect_ratio": {
+            "default": "1:1",
+            "type": "string",
+            "enum": [
+              "1:1",
+              "3:4",
+              "4:3",
+              "9:16",
+              "16:9",
+              "2:3",
+              "3:2",
+              "21:9"
+            ]
+          },
+          "size": {
+            "type": "string",
+            "description": "A size the model lists (1K, 2K, 4K…)"
+          },
+          "count": {
+            "default": 1,
+            "type": "integer",
+            "minimum": 1
+          },
+          "reference_images": {
+            "description": "https URLs of images to follow or edit",
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "max_cost_usd": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "The most the user agreed to pay, from quote"
+          }
+        },
+        "required": [
+          "model",
+          "prompt",
+          "size",
+          "max_cost_usd"
+        ]
+      }
+    },
+    {
+      "name": "create_video",
+      "description": "Starts a video and returns its id at once; it takes minutes, so call get_video until it's done. Charged to the balance. Refuses if the price is over max_cost_usd. References: up to two images as the first and last frame, or (reference mode) images, videos and audio the model should follow.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Video model id from list_models"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "480p",
+              "720p",
+              "1080p"
+            ]
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "aspect_ratio": {
+            "default": "16:9",
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "4:3",
+              "3:4",
+              "21:9"
+            ]
+          },
+          "audio": {
+            "default": true,
+            "description": "Generate sound (where the model can)",
+            "type": "boolean"
+          },
+          "reference_mode": {
+            "default": "frames",
+            "type": "string",
+            "enum": [
+              "frames",
+              "references"
+            ]
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "description": "https URL"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "image",
+                    "video",
+                    "audio"
+                  ]
+                }
+              },
+              "required": [
+                "url",
+                "kind"
+              ]
+            }
+          },
+          "reference_video_seconds": {
+            "description": "Total seconds of the reference videos, for the price",
+            "type": "number"
+          },
+          "max_cost_usd": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "The most the user agreed to pay, from quote"
+          }
+        },
+        "required": [
+          "model",
+          "prompt",
+          "resolution",
+          "seconds",
+          "max_cost_usd"
+        ]
+      }
+    },
+    {
+      "name": "get_video",
+      "description": "A video's status; when it's done, the link to the file (kept 30 days).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id create_video returned"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "upload_reference",
+      "description": "For agents with a shell: a URL to PUT a local image, video or audio file to (curl -X PUT -H 'content-type: <type>' --data-binary @file '<put>'), then use the returned url as a reference.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "content_type": {
+            "type": "string",
+            "enum": [
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+              "video/mp4",
+              "video/quicktime",
+              "audio/mpeg",
+              "audio/wav"
+            ]
+          }
+        },
+        "required": [
+          "content_type"
+        ]
+      }
+    },
+    {
+      "name": "time_script",
+      "description": "How long a voiceover or dialogue takes to say, split at sentence ends into clips no longer than clip_seconds. Free. Use it to choose a video's length before quoting. Pauses and acting take longer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Only the words that are spoken"
+          },
+          "language": {
+            "default": "en",
+            "description": "Other languages: use en with your own pace",
+            "type": "string",
+            "enum": [
+              "en",
+              "es",
+              "pt-br",
+              "zh",
+              "zh-hk",
+              "ja",
+              "ko"
+            ]
+          },
+          "clip_seconds": {
+            "default": 10,
+            "description": "The longest clip the video model makes",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 120
+          },
+          "pace": {
+            "description": "Words a minute (characters a minute for zh, zh-hk, ja, ko); a normal pace if left out",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "split_image",
+      "description": "Cuts one image made of panels (a contact sheet, a 3 x 3 grid from create_image) into separate images at the gaps between panels, and returns their URLs, left to right and top to bottom. Free. Each can be a create_video first frame.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "URL of the image, such as one from create_image"
+          },
+          "rows": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          }
+        },
+        "required": [
+          "image",
+          "rows",
+          "columns"
+        ]
+      }
+    },
+    {
+      "name": "fit_image",
+      "description": "Puts an image into another shape and returns its URL: cropped, or whole with black bars or with its own blurred edges. Free. Use it to make a first frame match the video's aspect ratio (1920 x 1080, 1080 x 1920 and so on). To have the model paint what's missing instead, use create_image.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "URL of the image, such as one from create_image"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 4096
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 4096
+          },
+          "how": {
+            "default": "crop",
+            "type": "string",
+            "enum": [
+              "crop",
+              "bars",
+              "blur"
+            ]
+          },
+          "x": {
+            "default": 0.5,
+            "description": "crop: which part to keep, 0 left to 1 right",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "default": 0.5,
+            "description": "crop: which part to keep, 0 top to 1 bottom",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "image",
+          "width",
+          "height"
+        ]
+      }
+    },
+    {
+      "name": "safe_zone",
+      "description": "Shows a 9:16 frame with the areas the app's buttons and captions cover painted orange, so you can see which faces, text or products would be hidden. The margins are the platforms' own numbers for ads, in pixels of 1080 x 1920. Free.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "URL of the frame, such as one from create_image"
+          },
+          "app": {
+            "default": "all",
+            "description": "all: safe in every one of them",
+            "type": "string",
+            "enum": [
+              "all",
+              "tiktok",
+              "reels",
+              "shorts"
+            ]
+          }
+        },
+        "required": [
+          "image"
+        ]
+      }
+    },
+    {
+      "name": "color_palette",
+      "description": "The main colors of an image with hex codes and names, and a sentence to repeat in every shot's prompt so the shots match. Free.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "URL of the image, such as one from create_image"
+          },
+          "colors": {
+            "default": 5,
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 8
+          }
+        },
+        "required": [
+          "image"
+        ]
+      }
+    },
+    {
+      "name": "storyboard_link",
+      "description": "A link that opens the shot list as a storyboard the user can edit and download as PDF or PNG. Free. Give it to the user to approve before making a video with several shots. Changes the user makes there don't come back here: ask for them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "aspect_ratio": {
+            "default": "16:9",
+            "type": "string",
+            "enum": [
+              "16:9",
+              "9:16",
+              "1:1",
+              "2.39:1"
+            ]
+          },
+          "shots": {
+            "minItems": 1,
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "framing": {
+                  "type": "string",
+                  "description": "Shot size, lens, camera move"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "What happens, dialogue"
+                },
+                "seconds": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "picture": {
+                  "description": "URL of an image from create_image or split_image",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "framing",
+                "action",
+                "seconds"
+              ]
+            }
+          },
+          "language": {
+            "default": "en",
+            "description": "The page's language",
+            "type": "string",
+            "enum": [
+              "en",
+              "zh",
+              "zh-hk",
+              "ja",
+              "ko",
+              "es",
+              "pt-br"
+            ]
+          }
+        },
+        "required": [
+          "shots"
+        ]
+      }
+    },
+    {
+      "name": "get_account",
+      "description": "The account's email and balance in USD.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "top_up",
+      "description": "A payment link (Stripe, valid 24 hours) for the user to add balance. Give the link to the user; don't open it yourself.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "usd": {
+            "type": "number",
+            "description": "One of 10, 25, 50, 100, 250"
+          }
+        },
+        "required": [
+          "usd"
+        ]
+      }
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}

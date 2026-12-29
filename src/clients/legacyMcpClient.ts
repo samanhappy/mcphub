@@ -1,3 +1,4 @@
+import { taskWire } from './taskWire.js';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   recordUpstreamList,
@@ -13,11 +14,14 @@ import {
 import {
   Client,
   type ConnectOptions,
+  type McpSubscription,
   type RequestOptions,
   type ResultTypeMap,
   type Tool,
 } from './mcpSdkClient.js';
 import { LEGACY_PROTOCOL_VERSIONS, isEraNegotiationFailure } from '../utils/mcpProtocol.js';
+
+const CLIENT_CAPABILITIES_META_KEY = 'io.modelcontextprotocol/clientCapabilities';
 
 const MODERN_CACHEABLE_METHODS = new Set([
   'tools/list',
@@ -62,10 +66,41 @@ const getCacheableRequestId = (message: unknown): string | number | undefined =>
   return undefined;
 };
 
+const withoutElicitation = (
+  container: Record<string, unknown>,
+  key: string,
+): Record<string, unknown> | undefined => {
+  const capabilities = container[key];
+  if (!isPlainObject(capabilities) || !('elicitation' in capabilities)) return undefined;
+  const { elicitation: _elicitation, ...rest } = capabilities;
+  return { ...container, [key]: rest };
+};
+
+/** Drops the elicitation capability from a legacy `initialize` or a modern `_meta` envelope. */
+const stripElicitationCapability = <T>(message: T): T => {
+  if (!isPlainObject(message) || !isPlainObject(message.params)) return message;
+  const { params } = message;
+  if (message.method === 'initialize') {
+    const stripped = withoutElicitation(params, 'capabilities');
+    return stripped ? ({ ...message, params: stripped } as T) : message;
+  }
+  if (!isPlainObject(params._meta)) return message;
+  const meta = withoutElicitation(params._meta, CLIENT_CAPABILITIES_META_KEY);
+  return meta ? ({ ...message, params: { ...params, _meta: meta } } as T) : message;
+};
+
 const getRequestMethod = (message: unknown): string | undefined => {
   if (!isPlainObject(message)) return undefined;
   const { method } = message;
   return typeof method === 'string' ? method : undefined;
+};
+
+const getSubscriptionsListenId = (message: unknown): string | undefined => {
+  if (!isPlainObject(message)) return undefined;
+  const { id, method } = message;
+  return method === 'subscriptions/listen' && (typeof id === 'string' || typeof id === 'number')
+    ? String(id)
+    : undefined;
 };
 
 /** Keep v1's output validation and discover all upstream pages while using SDK v2. */
@@ -78,7 +113,15 @@ export class LegacyMcpClient extends Client {
   private readonly pendingListIds = new Set<string | number>();
   private readonly omittedTtlIds = new Set<string | number>();
   private capturedRequestId?: string | number;
+  private capturedListenId?: string;
   private detachCacheHintAdapter?: () => void;
+
+  /**
+   * Set when this connection forwards elicitation per tool call. The SDK attaches the client-level
+   * capabilities to every message, so elicitation is removed from all of them except a `tools/call`
+   * sent while this returns true.
+   */
+  canElicit?: () => boolean;
 
   constructor(...[info, options]: ConstructorParameters<typeof Client>) {
     super(info, {
@@ -156,6 +199,18 @@ export class LegacyMcpClient extends Client {
     }
   >();
 
+  async listenResource(
+    uri: string,
+    options?: RequestOptions,
+  ): Promise<{ subscription: McpSubscription; subscriptionId?: string }> {
+    this.capturedListenId = undefined;
+    const pending = this.listen({ resourceSubscriptions: [uri] }, options);
+    const subscriptionId = this.capturedListenId;
+    this.capturedListenId = undefined;
+    const subscription = await pending;
+    return { subscription, subscriptionId };
+  }
+
   openEventStream(
     params: Record<string, unknown>,
     headers: Record<string, string>,
@@ -201,6 +256,22 @@ export class LegacyMcpClient extends Client {
     });
   }
 
+  // Runs before the SDK connects: the discovery probe and the legacy `initialize` leave before
+  // `connect()` returns.
+  private filterElicitationCapability(transport: TransportLike): TransportLike {
+    if (!this.canElicit) return transport;
+    const send = transport.send;
+    transport.send = (message, options) =>
+      send.call(
+        transport,
+        'method' in message && message.method === 'tools/call' && this.canElicit?.()
+          ? message
+          : stripElicitationCapability(message),
+        options,
+      );
+    return transport;
+  }
+
   private attachCacheHintAdapter(transport: TransportLike): void {
     const hadOwnSend = Object.prototype.hasOwnProperty.call(transport, 'send');
     const previousSend = transport.send;
@@ -209,7 +280,12 @@ export class LegacyMcpClient extends Client {
     const hadOwnOnClose = Object.prototype.hasOwnProperty.call(transport, 'onclose');
     const previousOnClose = transport.onclose;
 
+    const tasks = taskWire();
     const wrappedSend: TransportLike['send'] = (message, sendOptions) => {
+      const listenId = getSubscriptionsListenId(message);
+      if (listenId !== undefined) {
+        this.capturedListenId = listenId;
+      }
       const trackedId = getCacheableRequestId(message);
       if (trackedId !== undefined) {
         this.trackCacheableRequestId(trackedId);
@@ -220,7 +296,7 @@ export class LegacyMcpClient extends Client {
         this.capturedRequestId = trackedId;
       }
       try {
-        const pending = previousSend.call(transport, message, sendOptions);
+        const pending = previousSend.call(transport, tasks.send(message), sendOptions);
         if (trackedId !== undefined) {
           pending.catch(() => {
             this.pendingCacheableIds.delete(trackedId);
@@ -262,6 +338,7 @@ export class LegacyMcpClient extends Client {
           .finish('error' in message ? new Error('Event stream rejected') : undefined);
         return;
       }
+      tasks.receive(message);
       previousOnMessage?.(this.applyModernCacheHintDefaults(message), extra);
     };
 
@@ -273,6 +350,7 @@ export class LegacyMcpClient extends Client {
       this.pendingListIds.clear();
       this.omittedTtlIds.clear();
       this.capturedRequestId = undefined;
+      this.capturedListenId = undefined;
       closeEventStreams();
       previousOnClose?.();
     };
@@ -287,6 +365,7 @@ export class LegacyMcpClient extends Client {
       this.pendingListIds.clear();
       this.omittedTtlIds.clear();
       this.capturedRequestId = undefined;
+      this.capturedListenId = undefined;
       if (transport.send === wrappedSend) {
         if (hadOwnSend) transport.send = previousSend;
         else delete (transport as Partial<TransportLike>).send;
@@ -309,14 +388,15 @@ export class LegacyMcpClient extends Client {
     this.detachCacheHintAdapter?.();
     this.detachCacheHintAdapter = undefined;
     try {
-      await super.connect(transport, options);
+      await super.connect(this.filterElicitationCapability(transport), options);
     } catch (error) {
       // An inconclusive `server/discover` probe (5xx answer, network failure)
       // is a connect error rather than an era verdict, so auto negotiation
       // never converges against such a server. Retry the legacy handshake on a
       // fresh transport instead of failing every connect attempt.
       if (!options?.legacyFallbackTransport || !isEraNegotiationFailure(error)) throw error;
-      await super.connect(await options.legacyFallbackTransport(), {
+      const fallback = this.filterElicitationCapability(await options.legacyFallbackTransport());
+      await super.connect(fallback, {
         ...options,
         prior: { kind: 'legacy' },
       });
@@ -401,6 +481,7 @@ export class LegacyMcpClient extends Client {
     this.omittedTtlIds.clear();
     this.pendingListIds.clear();
     this.capturedRequestId = undefined;
+    this.capturedListenId = undefined;
     clearUpstreamLists(this);
     for (const snapshot of this.listSnapshots.values()) invalidateListFreshness(snapshot);
     this.listSnapshots.clear();

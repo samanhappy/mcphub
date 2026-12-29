@@ -197,3 +197,24 @@ export function getProxyConfigFromEnv(env: NodeJS.ProcessEnv): ProxyConfig {
     noProxy: env.no_proxy || env.NO_PROXY,
   };
 }
+
+export function resolveProxyUrlForTarget(
+  targetUrl: URL,
+  selection: string,
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  if (!isSkillImportProxy(selection)) {
+    throw new Error('Invalid proxy configuration');
+  }
+  if (selection === 'direct') {
+    return undefined;
+  }
+  if (selection === 'server') {
+    const { httpProxy, httpsProxy, noProxy } = getProxyConfigFromEnv(env);
+    if (shouldBypassProxy(targetUrl.hostname, parseNoProxy(noProxy))) {
+      return undefined;
+    }
+    return targetUrl.protocol === 'https:' ? httpsProxy || httpProxy : httpProxy;
+  }
+  return selection;
+}

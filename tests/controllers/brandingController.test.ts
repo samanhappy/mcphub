@@ -12,36 +12,16 @@ import {
 } from '../../src/controllers/brandingController.js';
 import { getPublicConfig } from '../../src/controllers/configController.js';
 
-const createPngBuffer = (width: number, height: number): Buffer => {
-  const buf = Buffer.alloc(33);
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(buf, 0);
-  buf.writeUInt32BE(13, 8);
-  buf.write('IHDR', 12, 'ascii');
-  buf.writeUInt32BE(width, 16);
-  buf.writeUInt32BE(height, 20);
-  return buf;
-};
-
-const createIcoBuffer = (width: number, height: number): Buffer => {
-  const payload = Buffer.from([1, 2, 3, 4]);
-  const buf = Buffer.alloc(6 + 16 + payload.length);
-  buf.writeUInt16LE(0, 0);
-  buf.writeUInt16LE(1, 2);
-  buf.writeUInt16LE(1, 4);
-  buf.writeUInt8(width, 6);
-  buf.writeUInt8(height, 7);
-  buf.writeUInt32LE(payload.length, 6 + 8);
-  buf.writeUInt32LE(22, 6 + 12);
-  payload.copy(buf, 22);
-  return buf;
-};
+import { createPngBuffer } from '../fixtures/branding/images.js';
 
 describe('brandingController', () => {
   const originalSettingsPath = process.env.MCPHUB_SETTING_PATH;
+  const originalUseDb = process.env.USE_DB;
   let tempDir: string;
   let app: express.Express;
 
   beforeEach(() => {
+    process.env.USE_DB = 'false';
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-branding-ctrl-'));
     const settingsPath = path.join(tempDir, 'mcp_settings.json');
     fs.writeFileSync(settingsPath, JSON.stringify({ mcpServers: {}, systemConfig: {} }), 'utf8');
@@ -58,6 +38,8 @@ describe('brandingController', () => {
   });
 
   afterEach(() => {
+    if (originalUseDb === undefined) delete process.env.USE_DB;
+    else process.env.USE_DB = originalUseDb;
     if (originalSettingsPath === undefined) {
       delete process.env.MCPHUB_SETTING_PATH;
     } else {
@@ -77,7 +59,7 @@ describe('brandingController', () => {
 
   it('uploads, serves with cache/security headers, exposes in public-config, and resets independently', async () => {
     const logoPng = createPngBuffer(64, 64);
-    const faviconIco = createIcoBuffer(32, 32);
+    const faviconIco = fs.readFileSync('frontend/favicon.ico');
 
     const uploadLogoRes = await request(app)
       .put('/api/branding/logo')
@@ -158,5 +140,31 @@ describe('brandingController', () => {
       .expect(400);
     expect(oversizedRes.body.success).toBe(false);
     expect(oversizedRes.body.message).toMatch(/256 KB/);
+  });
+
+  it('rejects extra multipart fields and files without changing the saved asset', async () => {
+    const png = createPngBuffer(32, 32);
+    const replacement = createPngBuffer(40, 40);
+    await request(app).put('/api/branding/logo').attach('file', png, 'ok.png').expect(200);
+    await request(app)
+      .put('/api/branding/logo')
+      .field('extra', 'x')
+      .attach('file', replacement, 'ok.png')
+      .expect(400);
+    await request(app)
+      .put('/api/branding/logo')
+      .attach('file', replacement, 'ok.png')
+      .field('extra', 'x')
+      .expect(400);
+    await request(app)
+      .put('/api/branding/logo')
+      .attach('file', replacement, 'ok.png')
+      .attach('file', replacement, 'extra.png')
+      .expect(400);
+    await request(app)
+      .put('/api/branding/logo')
+      .attach('other', replacement, 'other.png')
+      .expect(400);
+    expect(Buffer.from((await request(app).get('/branding/logo').expect(200)).body)).toEqual(png);
   });
 });

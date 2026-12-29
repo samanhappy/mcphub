@@ -1,4 +1,5 @@
 import PersonalOAuthControls from './PersonalOAuthControls';
+import CapabilityBadges from './CapabilityBadges';
 import { Link } from 'react-router-dom';
 import { useState, useRef, useEffect, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,17 +22,22 @@ import {
   DownloadCloud,
   LogOut,
   Package,
+  Radio,
   type LucideIcon,
 } from 'lucide-react';
 import { Server, ServerCost } from '@/types';
+import { apiPost } from '../utils/fetchInterceptor';
 import { formatTokens } from '@/utils/contextCost';
 import { ServerStatusDot } from '@/components/ui/StatusDot';
 import ToolCard from '@/components/ui/ToolCard';
 import PromptCard from '@/components/ui/PromptCard';
+import ResourceTemplates from './ResourceTemplates';
+import { useCanPerform } from '@/hooks/useCapabilities';
 import ResourceCard from '@/components/ui/ResourceCard';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
+import { Select } from '@/components/ui/Select';
 import { toClientSnippetTarget, type ClientSnippetTarget } from '@/utils/mcpClientSnippets';
 import { copyText } from '@/utils/clipboard';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -65,15 +71,18 @@ interface ServerCardProps {
   onOAuthDisconnect?: (server: Server) => Promise<boolean>;
 }
 
-type CapabilityTabKey = 'tools' | 'prompts' | 'resources';
+type CapabilityTabKey = 'tools' | 'prompts' | 'resources' | 'templates';
 
 type CapabilitySummary = {
   key: CapabilityTabKey;
   icon: LucideIcon;
   label: string;
-  total: number;
-  enabled: number;
+  total: number | undefined;
+  enabled: number | undefined;
 };
+
+const capabilityCount = ({ total, enabled }: CapabilitySummary) =>
+  total === undefined ? '—' : `${enabled}/${total}`;
 
 interface LoadingControlProps {
   isLoading: boolean;
@@ -129,6 +138,7 @@ const transportLabel = (t: any, type?: string) => {
   if (type === 'streamable-http') return t('server.typeStreamableHttp') || 'http';
   if (type === 'openapi') return t('server.typeOpenapi') || 'openapi';
   if (type === 'graphql') return t('server.typeGraphql') || 'graphql';
+  if (type === 'route') return t('server.typeRoute') || 'route';
   return type;
 };
 
@@ -170,6 +180,7 @@ const ServerCard = ({
   const { installConfig, nameSeparator, initialLoading } = useRuntimeSettings();
   const { exportMCPSettings } = useSettingsActions();
   const { auth } = useAuth();
+  const canBrowseTemplates = useCanPerform('resource.list');
   // Wait for the real name separator and user, or the baseline can store wrong names.
   const { newTools, acknowledge: acknowledgeNewTools } = useNewTools(
     server,
@@ -181,9 +192,18 @@ const ServerCard = ({
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
 
   const [expanded, setExpanded] = useState(false);
-  const [expandedTab, setExpandedTab] = useState<'tools' | 'prompts' | 'resources' | 'cost' | null>(
-    null,
-  );
+  const [expandedTab, setExpandedTab] = useState<
+    'route' | CapabilityTabKey | 'skills' | 'events' | 'cost' | null
+  >(server.routeStatus ? 'route' : null);
+  const browsingTemplates = expanded && expandedTab === 'templates' && canBrowseTemplates;
+  // undefined uses the server snapshot. A failed or changing selection has no known count.
+  const [listedCount, setListedCount] = useState<number | null>();
+  const templateCount =
+    !browsingTemplates || listedCount === undefined ? server.resourceTemplateCount : listedCount ?? undefined;
+  useEffect(() => {
+    if (!browsingTemplates) setListedCount(undefined);
+  }, [browsingTemplates]);
+  const [isRecheckingRoute, setIsRecheckingRoute] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showReinstallDialog, setShowReinstallDialog] = useState(false);
   const [showOAuthDisconnectDialog, setShowOAuthDisconnectDialog] = useState(false);
@@ -215,7 +235,7 @@ const ServerCard = ({
   const enabledPrompts = server.prompts?.filter((p) => p.enabled !== false).length || 0;
   const totalResources = server.resources?.length || 0;
   const enabledResources = server.resources?.filter((r) => r.enabled !== false).length || 0;
-  const isMcpApp = serverExposesMcpApp(server);
+  const isMcpApp = serverExposesMcpApp(server) || server.capabilitySummary?.apps === true;
   const enabled = server.enabled !== false;
   const canManage = canManageServer(server, auth.user);
   const isStdioServer =
@@ -295,11 +315,10 @@ const ServerCard = ({
     }
   };
 
-  const handleVisibilityChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    e.stopPropagation();
+  const handleVisibilityChange = async (nextValue: string) => {
     if (!canManage || isUpdatingVisibility || !onVisibilityChange) return;
 
-    const nextVisibility = e.target.value as 'private' | 'group' | 'public';
+    const nextVisibility = nextValue as 'private' | 'group' | 'public';
     if (nextVisibility === normalizeServerVisibility(server.visibility ?? server.config?.visibility)) {
       return;
     }
@@ -607,6 +626,15 @@ const ServerCard = ({
       label: t('nav.resources'),
     },
   ];
+  if (canBrowseTemplates) {
+    capabilitySummaries.push({
+      key: 'templates',
+      icon: Code2,
+      total: templateCount,
+      enabled: templateCount,
+      label: t('resourceTemplates.title'),
+    });
+  }
 
   return (
     <>
@@ -617,6 +645,7 @@ const ServerCard = ({
         {/* Main row */}
         <div
           className="hub-server-card-row cursor-pointer px-4 py-3 transition-colors hover:bg-[var(--hub-surface-hover)]"
+          style={{ '--capability-count': capabilitySummaries.length } as CSSProperties}
           onClick={() => setExpanded(!expanded)}
         >
           {/* Name + description */}
@@ -660,11 +689,12 @@ const ServerCard = ({
                     <span className="truncate">↑ {server.latestVersion}</span>
                   </span>
                 )}
-                {isMcpApp && (
-                  <span className="hub-tag accent flex-shrink-0" title={t('server.mcpApp')}>
-                    App
-                  </span>
-                )}
+                <CapabilityBadges
+                  apps={isMcpApp}
+                  skills={server.capabilitySummary?.skills}
+                  events={server.capabilitySummary?.events}
+                  tasks={server.capabilitySummary?.tasks}
+                />
                 {server.error && (
                   <div className="relative" ref={errorPopoverRef}>
                     <button
@@ -809,8 +839,10 @@ const ServerCard = ({
           </div>
 
           {/* Status */}
-          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
-            {!server.requestScoped && server.config?.oauth?.identityMode === 'personal' ? (
+          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery && server.status !== 'connected' ? ' hub-server-card-recovering' : ''}${server.oauth?.authorizationState ? ' hub-server-card-status-with-auth' : ''}`}>
+            {!server.requestScoped &&
+            server.config?.oauth?.enabled !== false &&
+            server.config?.oauth?.identityMode === 'personal' ? (
               <PersonalOAuthControls serverName={server.name} enabled={enabled} />
             ) : (
               <ServerStatusDot
@@ -819,10 +851,11 @@ const ServerCard = ({
                 startOnDemand={server.config?.startOnDemand === true}
                 requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
+                authorizationState={server.oauth?.authorizationState}
                 className="hub-server-card-status"
               />
             )}
-            {enabled && server.recovery && (
+            {enabled && server.recovery && server.status !== 'connected' && (
               <div className="text-xs mt-1" style={{ color: 'var(--hub-ink-3)', maxWidth: 160 }}>
                 <div>
                   {server.recovery.nextAttemptAt
@@ -857,7 +890,8 @@ const ServerCard = ({
             )}
             {!server.requestScoped &&
               server.config?.type !== 'openapi' &&
-              server.config?.type !== 'graphql' && (
+              server.config?.type !== 'graphql' &&
+              server.config?.type !== 'route' && (
               <span className="hub-server-card-protocol" title={t('server.protocolVersion')}>
                 MCP{' '}
                 {enabled && server.status === 'connected' && server.protocolVersion ? (
@@ -876,21 +910,16 @@ const ServerCard = ({
                 className="w-full"
                 overlayStyle={{ borderRadius: 6 }}
               >
-                <select
+                <Select
                   value={visibility.value}
                   onChange={handleVisibilityChange}
                   disabled={isUpdatingVisibility}
-                  className="hub-server-card-select w-full rounded-md border px-2 py-1 text-[11.5px] bg-[var(--hub-surface)] text-[var(--hub-ink)]"
-                  style={{ borderColor: 'var(--hub-line-2)' }}
+                  size="sm"
+                  className="w-full"
                   aria-label={t('server.visibility', 'Visibility')}
                   title={visibility.longLabel}
-                >
-                  {visibilityOptions.map((option) => (
-                    <option key={option.value} value={option.value} disabled={option.disabled}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={visibilityOptions}
+                />
               </LoadingControl>
             ) : (
               <span
@@ -902,8 +931,9 @@ const ServerCard = ({
             )}
           </div>
 
-          {/* Tools / Prompts / Resources counts */}
-          {capabilitySummaries.map(({ key, icon: Icon, total, enabled: enabledCount, label }) => {
+          {/* Capability counts */}
+          {capabilitySummaries.map((tab) => {
+            const { key, icon: Icon, total, label } = tab;
             const isEmpty = total === 0;
             const hasNew = key === 'tools' && newTools.length > 0;
             return (
@@ -912,15 +942,15 @@ const ServerCard = ({
                 className={`hub-server-capability-stat hub-mono hub-num ${isEmpty ? 'is-empty' : ''} ${hasNew ? 'has-new' : ''}`}
                 title={
                   hasNew
-                    ? `${label}: ${enabledCount}/${total} · ${t('server.newToolsCount', { count: newTools.length })}`
-                    : `${label}: ${enabledCount}/${total}`
+                    ? `${label}: ${capabilityCount(tab)} · ${t('server.newToolsCount', { count: newTools.length })}`
+                    : `${label}: ${capabilityCount(tab)}`
                 }
               >
                 <span className="text-[var(--hub-ink-3)]">
                   <CapabilityIcon icon={Icon} />
                 </span>
                 <span className="hub-server-capability-value">
-                  {isEmpty ? '0' : `${enabledCount}/${total}`}
+                  {isEmpty ? '0' : capabilityCount(tab)}
                 </span>
               </span>
             );
@@ -1116,12 +1146,39 @@ const ServerCard = ({
             )}
             {/* Capability tabs + endpoint on same row */}
             <div className="flex items-center gap-1 mb-2 flex-wrap">
+              {server.routeStatus && (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'route' ? null : 'route')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'route' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'route' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'route' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                >
+                  <span>{t('server.route.membersTab', 'Route Members')}</span>
+                  <span
+                    className="hub-mono hub-num"
+                    style={{
+                      color:
+                        server.routeStatus.status === 'error'
+                          ? 'var(--hub-danger)'
+                          : 'var(--hub-ink-3)',
+                      fontSize: 11,
+                    }}
+                  >
+                    {server.routeStatus.members.filter((m) => m.status === 'ok').length}/
+                    {server.routeStatus.members.length}
+                  </span>
+                </button>
+              )}
               {capabilitySummaries.map((tab) => {
                 const active = expandedTab === tab.key;
                 const Icon = tab.icon;
                 return (
                   <button
                     key={tab.key}
+                    aria-pressed={active}
                     onClick={() => setExpandedTab(active ? null : tab.key)}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
                     style={{
@@ -1133,7 +1190,7 @@ const ServerCard = ({
                     <CapabilityIcon icon={Icon} />
                     <span>{tab.label}</span>
                     <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
-                      {tab.total === 0 ? '0' : `${tab.enabled}/${tab.total}`}
+                      {tab.total === 0 ? '0' : capabilityCount(tab)}
                     </span>
                     {tab.key === 'tools' && newTools.length > 0 && (
                       <span className="hub-tag accent" title={t('server.newToolsCount', { count: newTools.length })}>
@@ -1143,6 +1200,44 @@ const ServerCard = ({
                   </button>
                 );
               })}
+
+              {/* Upstream skills / events tabs (read-only previews) */}
+              {server.upstreamSkills?.length ? (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'skills' ? null : 'skills')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'skills' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'skills' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'skills' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                  title={t('server.skillsCapabilityHint')}
+                >
+                  <CapabilityIcon icon={BookOpen} />
+                  <span>{t('server.skillsCapability')}</span>
+                  <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
+                    {server.upstreamSkills.length}
+                  </span>
+                </button>
+              ) : null}
+              {server.upstreamEvents?.length ? (
+                <button
+                  onClick={() => setExpandedTab(expandedTab === 'events' ? null : 'events')}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  style={{
+                    background: expandedTab === 'events' ? 'var(--hub-surface)' : 'transparent',
+                    border: '1px solid ' + (expandedTab === 'events' ? 'var(--hub-line)' : 'transparent'),
+                    color: expandedTab === 'events' ? 'var(--hub-ink)' : 'var(--hub-ink-2)',
+                  }}
+                  title={t('server.eventsCapabilityHint')}
+                >
+                  <CapabilityIcon icon={Radio} />
+                  <span>{t('server.eventsCapability')}</span>
+                  <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
+                    {server.upstreamEvents.length}
+                  </span>
+                </button>
+              ) : null}
 
               {/* Context cost tab */}
               {cost && cost.connected && (
@@ -1210,6 +1305,135 @@ const ServerCard = ({
               </div>
             </div>
 
+            {/* Route Members status panel (#1961) */}
+            {expandedTab === 'route' && server.routeStatus && (
+              <div className="mt-2 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--hub-ink-2)]">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                        server.routeStatus.status === 'ok'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
+                      }`}
+                    >
+                      {server.routeStatus.status === 'ok'
+                        ? t('server.route.statusOk', 'ok')
+                        : t('server.route.statusBlockedByPrimary', 'error (blocked by primary)')}
+                    </span>
+                    <span className="hub-mono text-[11.5px] text-[var(--hub-ink-3)]">
+                      X-MCP-Route
+                      {server.routeStatus.defaultRoute
+                        ? ` · ${t('server.route.defaultLabel', 'default')}: ${server.routeStatus.defaultRoute}`
+                        : ''}
+                    </span>
+                    {server.routeStatus.checkedAt && (
+                      <span className="text-[11px] text-[var(--hub-ink-3)]">
+                        {t('server.route.lastChecked', 'Checked')}{' '}
+                        {new Date(server.routeStatus.checkedAt).toLocaleTimeString(undefined, {
+                          hour12: false,
+                        })}
+                      </span>
+                    )}
+                  </div>
+                  {canManage && (
+                    <button
+                      type="button"
+                      disabled={isRecheckingRoute}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        setIsRecheckingRoute(true);
+                        try {
+                          const res = await apiPost(
+                            `/servers/${encodeURIComponent(server.name)}/route-check`,
+                            {},
+                          );
+                          if (res?.success) {
+                            showToast(
+                              t('server.route.recheckSuccess', 'Route members re-checked'),
+                              'success',
+                            );
+                            await onRefresh?.();
+                          } else {
+                            showToast(
+                              res?.message ||
+                                t('server.route.recheckError', 'Failed to re-check route members'),
+                              'error',
+                            );
+                          }
+                        } catch {
+                          showToast(
+                            t('server.route.recheckError', 'Failed to re-check route members'),
+                            'error',
+                          );
+                        } finally {
+                          setIsRecheckingRoute(false);
+                        }
+                      }}
+                      className="hub-btn sm shrink-0"
+                    >
+                      {isRecheckingRoute
+                        ? t('server.route.rechecking', 'Checking...')
+                        : t('server.route.recheck', 'Re-check')}
+                    </button>
+                  )}
+                </div>
+
+                {server.routeStatus.status === 'error' && server.routeStatus.reason && (
+                  <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300 break-words">
+                    {server.routeStatus.reason}
+                  </div>
+                )}
+
+                <div className="space-y-1.5">
+                  {server.routeStatus.members.map((member) => {
+                    const badgeClass =
+                      member.status === 'ok'
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : member.status === 'unavailable'
+                          ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                          : 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300';
+                    return (
+                      <div
+                        key={member.synonym}
+                        className="rounded-md border border-[var(--hub-line)] bg-[var(--hub-surface)] px-3 py-2 text-xs space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span className="hub-mono font-medium text-[var(--hub-ink)]">
+                              {member.synonym}
+                            </span>
+                            {member.isPrimary && (
+                              <span className="hub-tag accent">
+                                {t('server.route.primaryBadge', 'Primary')}
+                              </span>
+                            )}
+                            {member.serverName && (
+                              <span className="text-[var(--hub-ink-3)] truncate">
+                                → {member.serverName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium ${badgeClass}`}
+                            >
+                              {member.status}
+                            </span>
+                          </div>
+                        </div>
+                        {member.reason && (
+                          <div className="text-[11.5px] text-[var(--hub-ink-3)] break-words">
+                            {member.reason}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Context Footprint breakdown */}
             {expandedTab === 'cost' && cost?.connected && (
               <div className="mt-2 space-y-1">
@@ -1251,6 +1475,7 @@ const ServerCard = ({
                     key={index}
                     server={server.name}
                     tool={tool}
+                    routeStatus={server.routeStatus}
                     serverTags={getServerTagList(server)}
                     isNew={newToolSet.has(upstreamToolName(server.name, tool.name, nameSeparator))}
                     readOnly={!canManage}
@@ -1302,6 +1527,70 @@ const ServerCard = ({
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+            {browsingTemplates && (
+              <ResourceTemplates
+                serverName={server.name}
+                onCountChange={(count, group) => {
+                  setListedCount(count);
+                  // Refresh the collapsed card only when its global count has changed.
+                  if (!group && count !== null && count !== server.resourceTemplateCount) {
+                    onRefresh?.();
+                  }
+                }}
+              />
+            )}
+            {expandedTab === 'skills' && server.upstreamSkills && (
+              <div className="mt-2 space-y-2">
+                <div className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
+                  {t('server.upstreamSkillsHint')}
+                </div>
+                {server.upstreamSkills.map((skill) => (
+                  <div key={skill.uri} className="hub-card px-3 py-2">
+                    <div className="hub-mono text-[12.5px] font-medium" style={{ color: 'var(--hub-ink)' }}>
+                      {skill.name}
+                    </div>
+                    {skill.description && (
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-2)' }}>
+                        {skill.description}
+                      </div>
+                    )}
+                    <div
+                      className="hub-mono text-[11px] mt-0.5 truncate"
+                      style={{ color: 'var(--hub-ink-3)' }}
+                      title={skill.uri}
+                    >
+                      {skill.uri}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {expandedTab === 'events' && server.upstreamEvents && (
+              <div className="mt-2 space-y-2">
+                <div className="text-[11.5px]" style={{ color: 'var(--hub-ink-3)' }}>
+                  {t('server.upstreamEventsHint')}
+                </div>
+                {server.upstreamEvents.map((event) => (
+                  <div key={event.name} className="hub-card px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="hub-mono text-[12.5px] font-medium" style={{ color: 'var(--hub-ink)' }}>
+                        {event.name}
+                      </span>
+                      {event.delivery.map((mode) => (
+                        <span key={mode} className="hub-tag text-[11px]">
+                          {mode}
+                        </span>
+                      ))}
+                    </div>
+                    {event.description && (
+                      <div className="text-[12px] mt-0.5" style={{ color: 'var(--hub-ink-2)' }}>
+                        {event.description}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

@@ -13,7 +13,7 @@ import { IOAuthClient } from '../types/index.js';
 import { getSystemConfigDao } from '../dao/DaoFactory.js';
 import { auth } from '../middlewares/auth.js';
 import { parseBearerAuthorization } from '../utils/bearerAuth.js';
-import { resolveInstallBaseUrl } from '../utils/installBaseUrl.js';
+import { getPublicInstallBaseUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -144,7 +144,8 @@ export const registerClient = async (req: Request, res: Response): Promise<void>
 
     // Generate registration access token
     const registrationAccessToken = await createRegistrationToken(clientId);
-    const baseUrl = resolveInstallBaseUrl(systemConfig, `${req.protocol}://${req.get('host')}`);
+    const baseUrl =
+      getPublicInstallBaseUrl(req, systemConfig) ?? `${req.protocol}://${req.get('host')}`;
     const registrationClientUri = `${baseUrl}/oauth/register/${clientId}`;
 
     // Create OAuth client

@@ -4,7 +4,13 @@ import {
   smartRoutingPathMiddleware,
   assertSmartRoutingNameAvailable,
 } from './utils/smartRoutingPath.js';
-import { getBearerKeyDao, getGroupDao, getServerDao } from './dao/DaoFactory.js';
+import {
+  getBearerKeyDao,
+  getGroupDao,
+  getOAuthClientDao,
+  getOAuthTokenDao,
+  getServerDao,
+} from './dao/DaoFactory.js';
 import cors, { type CorsOptions } from 'cors';
 import config, { isWebDisabled } from './config/index.js';
 import path from 'path';
@@ -43,6 +49,7 @@ import {
 import { ensureUserGroupsBackfilled } from './services/userGroupService.js';
 import { initializeDefaultUser } from './models/User.js';
 import { sseUserContextMiddleware } from './middlewares/userContext.js';
+import { shouldStoreHashedOAuthCredentials } from './utils/oauthCredentialHash.js';
 import { findPackageRoot } from './utils/path.js';
 import { getCurrentModuleDir } from './utils/moduleDir.js';
 import { initOAuthProvider, getOAuthRouter } from './services/oauthService.js';
@@ -140,6 +147,26 @@ export class AppServer {
         logger.warn('Could not hash legacy bearer keys:', error);
       }
 
+      // Replace raw OAuth client secrets and tokens stored by older versions with their SHA-256 hash.
+      // Opt-in: v1.4.2 and earlier cannot read the hashes.
+      if (shouldStoreHashedOAuthCredentials()) {
+        try {
+          const hashedClients = await getOAuthClientDao().hashLegacySecrets();
+          if (hashedClients > 0)
+            logger.log(`Hashed ${hashedClients} legacy OAuth client secret(s)`);
+        } catch (error) {
+          // e.g. read-only settings file: unmigrated secrets keep working until it is writable
+          logger.warn('Could not hash legacy OAuth client secrets:', error);
+        }
+        try {
+          const hashedTokens = await getOAuthTokenDao().hashLegacyTokens();
+          if (hashedTokens > 0) logger.log(`Hashed ${hashedTokens} legacy OAuth token(s)`);
+        } catch (error) {
+          // e.g. read-only settings file: unmigrated tokens keep working until it is writable
+          logger.warn('Could not hash legacy OAuth tokens:', error);
+        }
+      }
+
       // Initialize OAuth provider if configured (for proxying upstream MCP OAuth)
       await initOAuthProvider();
       const oauthRouter = getOAuthRouter();
@@ -153,13 +180,25 @@ export class AppServer {
       // Initialize OAuth authorization server (for MCPHub's own OAuth)
       await initOAuthServer();
 
-      if (config.smartRoutingPath && config.smartRoutingPath !== '$smart') {
+      {
         const [groups, servers] = await Promise.all([
           getGroupDao().findAll(),
           getServerDao().findAll(),
         ]);
-        for (const target of [...groups, ...servers]) assertSmartRoutingNameAvailable(target.name);
-        for (const group of groups) assertSmartRoutingNameAvailable(group.id);
+        const serverNames = new Set(servers.map((server) => server.name));
+        for (const group of groups) {
+          if (serverNames.has(group.name)) {
+            logger.warn(
+              'Group and server share a route name. Use the group ID, rename one, or configure routing.groupServerNameConflict.',
+              { groupName: group.name, groupId: group.id },
+            );
+          }
+        }
+        if (config.smartRoutingPath && config.smartRoutingPath !== '$smart') {
+          for (const target of [...groups, ...servers])
+            assertSmartRoutingNameAvailable(target.name);
+          for (const group of groups) assertSmartRoutingNameAvailable(group.id);
+        }
       }
 
       initMiddlewares(this.app);

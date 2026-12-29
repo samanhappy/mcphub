@@ -215,6 +215,73 @@ describe('activityController', () => {
     expect(mockGetStats).not.toHaveBeenCalled();
   });
 
+  describe('activity list pagination', () => {
+    it.each([
+      ['0', '20'],
+      ['abc', '20'],
+      ['1.5', '20'],
+      ['-1', '20'],
+    ])('rejects page=%p limit=%p with 400 instead of querying page 1', async (page, limit) => {
+      const req = makeReq({ query: { page, limit } });
+      const res = makeRes();
+
+      await getActivities(req, res);
+
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Page number must be greater than 0',
+      });
+      expect(mockFindPaginated).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['1', '0'],
+      ['1', 'abc'],
+      ['1', '1.5'],
+      ['1', '-5'],
+      ['1', '101'],
+    ])(
+      'rejects page=%p limit=%p with 400 instead of querying the default page size',
+      async (page, limit) => {
+        const req = makeReq({ query: { page, limit } });
+        const res = makeRes();
+
+        await getActivities(req, res);
+
+        expect(res.status).toHaveBeenCalledWith(400);
+        expect(res.json).toHaveBeenCalledWith({
+          success: false,
+          message: 'Limit must be between 1 and 100',
+        });
+        expect(mockFindPaginated).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each([{}, { page: '', limit: '' }])(
+      'keeps the default page and limit when they are omitted (%j)',
+      async (query) => {
+        const req = makeReq({ query });
+        const res = makeRes();
+
+        await getActivities(req, res);
+
+        expect(res.status).not.toHaveBeenCalledWith(400);
+        expect(mockFindPaginated).toHaveBeenCalledWith(1, 20, {}, undefined);
+      },
+    );
+
+    it('passes a valid page and limit through to the activity DAO', async () => {
+      const req = makeReq({ query: { page: '3', limit: '50' } });
+      const res = makeRes();
+
+      await getActivities(req, res);
+
+      expect(res.status).not.toHaveBeenCalledWith(400);
+      expect(mockFindPaginated).toHaveBeenCalledWith(3, 50, {}, undefined);
+    });
+  });
+
   it('passes valid date filters through to the activity DAO', async () => {
     const req = makeReq({
       query: { startDate: '2026-12-01T00:00:00.000Z', endDate: '2026-12-07T00:00:00.000Z' },

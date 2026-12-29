@@ -23,6 +23,8 @@ import { getGroupNameError } from '../utils/groupAccess.js';
 import { createGroup } from './groupService.js';
 import { addServer } from './mcpService.js';
 import { getDataService } from './services.js';
+import { findMissingVariables } from './serverConfigEnvironment.js';
+import { getRouteReferenceError, routesLast } from './routeReferences.js';
 import type { IUser } from '../types/index.js';
 
 const TEMPLATE_VERSION = '1.0';
@@ -127,6 +129,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   const sanitized: TemplateOAuthConfig = {};
   const placeholders: string[] = [];
 
+  if (oauth.enabled === false) sanitized.enabled = false;
   if (oauth.identityMode) sanitized.identityMode = oauth.identityMode;
   if (oauth.authorizationRelay)
     sanitized.authorizationRelay = structuredClone(oauth.authorizationRelay);
@@ -143,6 +146,7 @@ function stripOAuthSecrets(oauth: NonNullable<ServerConfig['oauth']>): {
   if (oauth.resource) sanitized.resource = oauth.resource;
   if (oauth.authorizationEndpoint) sanitized.authorizationEndpoint = oauth.authorizationEndpoint;
   if (oauth.tokenEndpoint) sanitized.tokenEndpoint = oauth.tokenEndpoint;
+  if (oauth.revocationEndpoint) sanitized.revocationEndpoint = oauth.revocationEndpoint;
 
   if (oauth.clientSecret) {
     const { sanitizedValue, placeholder } = sanitizeSecretValue(
@@ -324,6 +328,14 @@ function serverConfigToTemplate(config: ServerConfig): {
   if (config.keepAliveInterval !== undefined) {
     templateConfig.keepAliveInterval = config.keepAliveInterval;
   }
+  if (config.perSessionClient) templateConfig.perSessionClient = true;
+  if (config.startOnDemand) templateConfig.startOnDemand = true;
+  if (config.idleTimeoutMs) templateConfig.idleTimeoutMs = config.idleTimeoutMs;
+  // Slots hold names and labels, never credentials. Without them, importing fails when the
+  // arguments or URL refer to a slot, and other servers stop asking users for their values.
+  if (config.credentialTemplate?.length) {
+    templateConfig.credentialTemplate = structuredClone(config.credentialTemplate);
+  }
 
   if (config.tools) {
     // `fileStaging` names parameters for the staging seam; it does not grant
@@ -373,6 +385,8 @@ function serverConfigToTemplate(config: ServerConfig): {
     envVars.push(...placeholders);
   }
 
+  if (config.route) templateConfig.route = structuredClone(config.route);
+
   if (config.openapi) {
     templateConfig.openapi = {};
     if (config.openapi.url) templateConfig.openapi.url = config.openapi.url;
@@ -382,6 +396,7 @@ function serverConfigToTemplate(config: ServerConfig): {
     if (config.openapi.passthroughHeaders) {
       templateConfig.openapi.passthroughHeaders = [...config.openapi.passthroughHeaders];
     }
+    if (config.openapi.cookieSession) templateConfig.openapi.cookieSession = true;
     if (config.openapi.security) {
       const { sanitized, placeholders } = stripOpenApiSecuritySecrets(config.openapi.security);
       templateConfig.openapi.security = sanitized;
@@ -471,15 +486,19 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
   const normalizedGroups = selectedGroups.map((group) => ({
     name: group.name,
     description: group.description,
+    ...(group.instructions ? { instructions: group.instructions } : {}),
     ...(group.skillsDelivery ? { skillsDelivery: group.skillsDelivery } : {}),
     servers: group.servers.map((s) =>
       typeof s === 'string'
         ? { name: s, tools: 'all' as const, prompts: 'all' as const, resources: 'all' as const }
         : {
             name: s.name,
+            ...(s.alias ? { alias: s.alias } : {}),
+            ...(s.preserveToolNames ? { preserveToolNames: true } : {}),
             tools: s.tools || 'all',
             prompts: s.prompts || 'all',
             resources: s.resources || 'all',
+            ...(s.pinnedTools?.length ? { pinnedTools: s.pinnedTools } : {}),
           },
     ),
   }));
@@ -492,12 +511,20 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
 
   const templateServers: Record<string, TemplateServerConfig> = Object.create(null);
   const allEnvVars: string[] = [];
-  const includedServers = exportableServers.filter(
+  const selectedServers = exportableServers.filter(
     (server) =>
       referencedServerNames.has(server.name) &&
       (options.includeDisabledServers || server.enabled !== false),
   );
-  const includedServerNames = new Set(includedServers.map(({ name }) => name));
+  // A route cannot be imported without its members, so they come along even when
+  // they are disabled or not part of a selected group.
+  const routeMemberNames = new Set(
+    selectedServers.flatMap((server) => Object.values(server.route?.members ?? {})),
+  );
+  const includedServers = exportableServers.filter(
+    (server) => selectedServers.includes(server) || routeMemberNames.has(server.name),
+  );
+  const selectedServerNames = new Set(selectedServers.map(({ name }) => name));
 
   for (const server of includedServers) {
     const { templateConfig, envVars } = serverConfigToTemplate(server);
@@ -545,7 +572,7 @@ export async function exportTemplate(options: TemplateExportOptions): Promise<Co
 
   const templateGroups: TemplateGroup[] = normalizedGroups.map((group) => ({
     ...group,
-    servers: group.servers.filter((server) => includedServerNames.has(server.name)),
+    servers: group.servers.filter((server) => selectedServerNames.has(server.name)),
   }));
 
   // De-duplicate env vars
@@ -604,10 +631,24 @@ function validateTemplate(data: unknown): data is ConfigTemplate {
   if (typeof t.version !== 'string') return false;
   if (typeof t.name !== 'string') return false;
   if (!t.servers || typeof t.servers !== 'object') return false;
+  if (
+    t.requiredEnvVars !== undefined &&
+    !(
+      Array.isArray(t.requiredEnvVars) &&
+      t.requiredEnvVars.every((name: unknown) => typeof name === 'string')
+    )
+  )
+    return false;
   return Array.isArray(t.groups) && t.groups.every((group: unknown) => {
     if (!group || typeof group !== 'object') return false;
-    const { skillsDelivery } = group as { skillsDelivery?: unknown };
-    return skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery);
+    const { instructions, skillsDelivery } = group as {
+      instructions?: unknown;
+      skillsDelivery?: unknown;
+    };
+    return (
+      (instructions === undefined || typeof instructions === 'string') &&
+      (skillsDelivery === undefined || isSkillsDeliveryMode(skillsDelivery))
+    );
   });
 }
 
@@ -648,7 +689,7 @@ export async function importTemplate(
   let serversSkipped = 0;
 
   // Import servers
-  for (const [name, config] of Object.entries(template.servers)) {
+  for (const [name, config] of routesLast(Object.entries(template.servers), (entry) => entry[1])) {
     if (existingServerNames.has(name)) {
       details.push({ type: 'server', name, action: 'skipped', message: 'Server already exists' });
       serversSkipped++;
@@ -687,6 +728,19 @@ export async function importTemplate(
       }
       const normalized = normalizeServerConfigForPersistence(serverConfig);
       normalized.requiresStdioOwnerGrant = isStdioServerConfig(normalized) && Boolean(requestingUser && !requestingUser.isAdmin);
+      if (normalized.type === 'route') {
+        const referenceError = getRouteReferenceError(
+          serverName,
+          normalized,
+          await serverDao.findAll(),
+          requestingUser ?? { username: normalized.owner ?? 'admin', isAdmin: true },
+        );
+        if (referenceError) throw new Error(referenceError);
+      }
+      const missingEnvVars =
+        normalized.enabled === false
+          ? []
+          : await findMissingVariables(normalized, template.requiredEnvVars ?? []);
       const addResult = await withDatabaseSavepoint(() => addServer(serverName, normalized));
       if (addResult?.success === false) {
         details.push({
@@ -697,7 +751,12 @@ export async function importTemplate(
         });
         continue;
       }
-      details.push({ type: 'server', name: serverName, action: 'created' });
+      details.push({
+        type: 'server',
+        name: serverName,
+        action: 'created',
+        ...(missingEnvVars.length > 0 ? { missingEnvVars } : {}),
+      });
       serversCreated++;
     } catch (error) {
       details.push({
@@ -744,7 +803,7 @@ export async function importTemplate(
         groupDef.description,
         groupDef.servers,
         owner || 'admin',
-        { skillsDelivery: groupDef.skillsDelivery },
+        { instructions: groupDef.instructions, skillsDelivery: groupDef.skillsDelivery },
       );
       if (result) {
         details.push({ type: 'group', name: groupName, action: 'created' });

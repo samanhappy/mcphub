@@ -1,0 +1,49 @@
+{
+  "name": "chroma-audio",
+  "display_name": "Chroma Audio Suite",
+  "description": "Public read-only MCP server for Chroma Audio (v1.1.0, io.github.haidood/chroma-audio-mcp). Exposes 8 tools to search 38 native Win64 VST3/VST2 and Universal macOS AU/VST3 audio plugins, recommend mixing and mastering chains, list 5 permanently free zero-signup plugins and the Chroma Pocket browser groovebox, compare $0/$5/$15 lifetime licensing, and verify published SHA-256 checksums. No account or API key required.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/haidood/chroma-audio-mcp"
+  },
+  "homepage": "https://haidood.github.io/chroma-release/",
+  "author": {
+    "name": "Chroma Audio (haidood)",
+    "url": "https://github.com/haidood"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation",
+    "MCP Tools"
+  ],
+  "tags": [
+    "audio",
+    "music-production",
+    "vst3",
+    "audio-units",
+    "synthesizer",
+    "free-vst",
+    "streamable-http"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://chroma-cdn.chromaaudio.workers.dev/mcp",
+      "description": "Connect via Streamable HTTP in MCPHub with authentication disabled (public read-only).",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Build a vocal mixing chain",
+      "description": "Recommend a vocal signal chain using native Chroma Audio plugins.",
+      "prompt": "Recommend a vocal mixing chain using Chroma Audio plugins and include any permanently free options."
+    },
+    {
+      "title": "Verify free plugin checksums",
+      "description": "List free zero-signup downloads and fetch published SHA-256 verification proofs.",
+      "prompt": "List Chroma Audio's 5 permanently free Win64 and macOS plugins and fetch their published SHA-256 verification proofs."
+    }
+  ]
+}

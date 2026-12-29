@@ -5,6 +5,8 @@ import {
   readStoredToolsTags,
 } from './serverConfigPersistence.js';
 import {
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
 } from './serverSecretEncryption.js';
@@ -13,7 +15,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { toStoredToken } from './bearerKeyToken.js';
 import { assertSmartRoutingSettingsAvailable } from './smartRoutingPath.js';
-import { syncSettingsToDatabase } from './settingsSync.js';
+import { isAllowedCidrsSyncEnabled, syncSettingsToDatabase } from './settingsSync.js';
 import { migrateCredentialBindings } from './credentialBindingMigration.js';
 import { getSettingsPath, loadOriginalSettings } from '../config/index.js';
 import { initializeDatabase } from '../db/connection.js';
@@ -191,6 +193,13 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       for (const group of settings.userGroups) {
         const name = typeof group.name === 'string' ? group.name.trim() : '';
         if (!name) continue;
+        // Startup sync creates declared groups in its own transaction. Seed only those that
+        // exported membership rows point at by ID, so a failed sync leaves none behind.
+        if (
+          !seedServersAndGroups &&
+          !settings.userGroupMemberships?.some((membership) => membership.groupId === group.id)
+        )
+          continue;
         const existingByName = await userGroupRepo.findByName(name);
         if (existingByName) {
           migratedGroupIdByOldId.set(group.id, existingByName.id);
@@ -302,9 +311,10 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             prompts: config.prompts,
             resources: config.resources,
             options: Object.keys(options).length > 0 ? options : config.options,
-            oauth: config.oauth,
+            oauth: encryptServerOAuth(decryptServerOAuth(config.oauth)),
             openapi: config.openapi,
             graphql: config.graphql,
+            route: config.route,
             passthroughHeaders: config.passthroughHeaders,
             proxySkills: config.proxySkills,
             perSessionClient: config.perSessionClient,
@@ -329,6 +339,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             description: group.description,
             instructions: group.instructions,
             skillsDelivery: group.skillsDelivery,
+            pluginName: group.pluginName,
             servers: Array.isArray(group.servers) ? group.servers : [],
             owner: group.owner,
             visibility: group.visibility,
@@ -345,12 +356,16 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     // Migrate system config
     if (settings.systemConfig) {
       logger.log('Migrating system configuration...');
+      const network = { ...settings.systemConfig.network };
+      // Like toolPolicies below, a synced allowlist is validated and written by
+      // syncSettingsToDatabase; seeding it here would persist an invalid one.
+      if (!seedServersAndGroups && isAllowedCidrsSyncEnabled()) delete network.allowedCidrs;
       const systemConfig = {
         dashboardName: settings.systemConfig.dashboardName,
         normalizeToolNames: settings.systemConfig.normalizeToolNames,
         // With settings sync, syncSettingsToDatabase validates and writes toolPolicies
         ...(seedServersAndGroups ? { toolPolicies: settings.systemConfig.toolPolicies } : {}),
-        network: settings.systemConfig.network || {},
+        network,
         // the legacy bearerAuthKey is migrated to a hashed bearer key below
         routing: { ...settings.systemConfig.routing, bearerAuthKey: '' },
         install: settings.systemConfig.install || {},
@@ -448,6 +463,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
           await oauthClientRepo.create({
             clientId: client.clientId,
             clientSecret: client.clientSecret,
+            clientSecretHash: client.clientSecretHash,
             name: client.name,
             redirectUris: client.redirectUris,
             grants: client.grants,
@@ -466,12 +482,21 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
     // Migrate OAuth tokens
     if (settings.oauthTokens && settings.oauthTokens.length > 0) {
       logger.log(`Migrating ${settings.oauthTokens.length} OAuth tokens...`);
+      const existingTokens = await oauthTokenRepo.findAll();
+      const existingHashes = new Set(
+        existingTokens.map((t) => t.accessTokenHash).filter((h): h is string => Boolean(h)),
+      );
       for (const token of settings.oauthTokens) {
-        const exists = await oauthTokenRepo.exists(token.accessToken);
+        const exists = token.accessToken
+          ? await oauthTokenRepo.exists(token.accessToken)
+          : Boolean(token.accessTokenHash && existingHashes.has(token.accessTokenHash));
         if (!exists) {
-          await oauthTokenRepo.create({
+          const created = await oauthTokenRepo.create({
             accessToken: token.accessToken,
+            accessTokenHash: token.accessTokenHash,
             refreshToken: token.refreshToken,
+            refreshTokenHash: token.refreshTokenHash,
+            rotatedRefreshTokenHash: token.rotatedRefreshTokenHash,
             accessTokenExpiresAt: new Date(token.accessTokenExpiresAt),
             refreshTokenExpiresAt: token.refreshTokenExpiresAt
               ? new Date(token.refreshTokenExpiresAt)
@@ -482,10 +507,13 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             username: token.username,
             sessionVersion: token.sessionVersion,
             approvalId: token.approvalId,
+            familyId: token.familyId,
+            rotatedAt: token.rotatedAt ? new Date(token.rotatedAt) : undefined,
           });
+          if (created.accessTokenHash) existingHashes.add(created.accessTokenHash);
           logger.log(`  - Created OAuth token for client: ${token.clientId}`);
         } else {
-          logger.log(`  - OAuth token already exists: ${token.accessToken.substring(0, 8)}...`);
+          logger.log(`  - OAuth token already exists for client: ${token.clientId}`);
         }
       }
     }

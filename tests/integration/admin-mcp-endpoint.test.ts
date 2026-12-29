@@ -17,7 +17,9 @@ import {
   closeAdminMcpHandler,
   handleAdminMcpRequest,
 } from '../../src/services/adminMcp/handler.js';
+import { parseResourceTarget } from '../../src/utils/oauthConsentResource.js';
 import { ADMIN_MCP_ENV } from '../../src/services/adminMcp/settings.js';
+import { withServerLogContext } from '../../src/utils/serverLogContext.js';
 import type { McpSettings, SystemConfig } from '../../src/types/index.js';
 
 jest.mock('../../src/services/oauthService.js', () => ({ initializeAllOAuthClients: jest.fn() }));
@@ -113,9 +115,9 @@ const callJson = async (client: Client, name: string, args: Record<string, unkno
 
 // Raw requests go to the hub's own listener: the OAuth resource binding
 // compares the token with the URL the request reached.
-const initialize = (token?: string) => {
+const initialize = (token?: string, path = '/mcp-admin') => {
   let req = request(hubUrl)
-    .post('/mcp-admin')
+    .post(path)
     .set('Content-Type', 'application/json')
     .set('Accept', 'application/json, text/event-stream');
   if (token) req = req.set('Authorization', `Bearer ${token}`);
@@ -200,6 +202,7 @@ beforeAll(async () => {
   });
   hubUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   issuedTokens.set('oauth-admin-bound', { username: 'admin', resourcePath: '/mcp-admin' });
+  issuedTokens.set('oauth-admin-case', { username: 'admin', resourcePath: '/MCP-ADMIN' });
   issuedTokens.set('oauth-admin-mcp', { username: 'admin', resourcePath: '/mcp' });
   issuedTokens.set('oauth-alice-bound', { username: 'alice', resourcePath: '/mcp-admin' });
 });
@@ -275,6 +278,12 @@ describe('admin MCP endpoint authentication', () => {
     await initialize('all-token').expect(200);
     await initialize('oauth-admin-bound').expect(200);
   });
+
+  it('labels every resource spelling the endpoint accepts as admin on the consent screen', async () => {
+    // Express routes case-insensitively, so this token does reach the endpoint.
+    await initialize('oauth-admin-case', '/MCP-ADMIN').expect(200);
+    expect(parseResourceTarget(`${hubUrl}/MCP-ADMIN`).kind).toBe('admin');
+  });
 });
 
 describe('admin MCP tools', () => {
@@ -292,6 +301,32 @@ describe('admin MCP tools', () => {
     expect(result.data).toMatchObject({ name: 'remote', headerNames: ['Authorization'] });
     expect(result.text).not.toContain(SECRET_QUERY);
     expect(result.text).not.toContain(SECRET_HEADER);
+  });
+
+  it('filters get_logs by upstream server and still drops upstream stderr', async () => {
+    withServerLogContext('alpha', () => {
+      console.info('admin-mcp-log-alpha');
+      console.error('Upstream server stderr', 'untrusted alpha stderr');
+    });
+    withServerLogContext('beta', () => {
+      console.info('admin-mcp-log-beta');
+    });
+
+    const client = await connect('all-token');
+    const alphaLogs = await callJson(client, 'get_logs', { server: 'alpha' });
+    expect(alphaLogs.isError).toBe(false);
+    expect(alphaLogs.data.entries).toEqual([
+      expect.objectContaining({
+        level: 'info',
+        serverName: 'alpha',
+        message: expect.stringContaining('admin-mcp-log-alpha'),
+      }),
+    ]);
+    expect(alphaLogs.text).not.toContain('admin-mcp-log-beta');
+    expect(alphaLogs.text).not.toContain('untrusted alpha stderr');
+
+    const emptyServer = await callJson(client, 'get_logs', { server: '' });
+    expect(emptyServer.isError).toBe(true);
   });
 
   it('applies a write through the management API and persists it', async () => {

@@ -144,6 +144,15 @@ describe('logService server attribution', () => {
     expect(hubEntry).not.toHaveProperty('serverName');
   });
 
+  it('stamps the tool of the current call', () => {
+    withServerLogContext('alpha', () => console.info('calling'), 'search');
+    withServerLogContext('alpha', () => console.info('connecting'));
+
+    const [callEntry, serverEntry] = logService.getLogs('alpha');
+    expect(callEntry).toMatchObject({ serverName: 'alpha', toolName: 'search' });
+    expect(serverEntry).not.toHaveProperty('toolName');
+  });
+
   it('keeps a server history that other servers cannot push out of the shared buffer', () => {
     withServerLogContext('quiet', () => console.log('quiet connected'));
     withServerLogContext('busy', () => {

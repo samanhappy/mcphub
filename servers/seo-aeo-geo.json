@@ -1,0 +1,50 @@
+{
+  "name": "seo-aeo-geo",
+  "display_name": "SEO·AEO·GEO",
+  "description": "Hosted MCP server that audits a public page the way Google and the AI search crawlers (OAI-SearchBot, Claude-SearchBot, PerplexityBot) see it: robots.txt per crawler, CDN and firewall blocks, content without JavaScript. It returns prioritized fixes a coding agent can apply. In MCPHub, open Dashboard > Add Server, select Streamable HTTP and enter https://seoaeogeo.app/mcp. No key is needed for 3 audits a day; a free account token removes the daily cap; the full fix pack for a site is paid.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aalhadc/seo-aeo-geo-mcp"
+  },
+  "homepage": "https://seoaeogeo.app/agents",
+  "author": {
+    "name": "SEO·AEO·GEO",
+    "url": "https://seoaeogeo.app"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Analytics"
+  ],
+  "tags": [
+    "seo",
+    "geo",
+    "aeo",
+    "ai-search",
+    "audit",
+    "crawlers"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://seoaeogeo.app/mcp",
+      "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub; no sign-in needed for 3 audits a day.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Audit a page",
+      "description": "Check how Google and AI search crawlers see one URL.",
+      "prompt": "Use audit_url on https://example.com and list the top problems with their fixes."
+    },
+    {
+      "title": "Re-read a report",
+      "description": "Fetch a recent audit without re-running the crawl.",
+      "prompt": "Use get_report with the report id from the last audit and show the remaining fixes."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

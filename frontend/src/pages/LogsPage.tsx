@@ -39,35 +39,17 @@ const LogsPage: React.FC = () => {
   };
 
   return (
-    <div>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="hub-h1">{t('pages.logs.title')}</h1>
-          <p className="hub-sub">
-            <span className="hub-num">{logs.length}</span>{' '}
-            {t('common.countEntry', { count: logs.length })}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor="logs-server-filter" className="text-sm font-medium">
-            {t('logs.server')}
-          </label>
-          <select
-            id="logs-server-filter"
-            value={selectedServer}
-            onChange={(e) => selectServer(e.target.value)}
-            className="hub-input"
-          >
-            <option value="">{t('logs.allServers')}</option>
-            {serverNames.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
+    // 100dvh minus 48px topbar, 24px content top padding and a 24px bottom
+    // gutter; -mb-10 cancels the shared wrapper's 64px bottom padding.
+    <div className="-mb-10 flex h-[calc(100dvh-96px)] flex-col">
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-3">
+        <h1 className="hub-h1">{t('pages.logs.title')}</h1>
+        <p className="hub-sub">
+          <span className="hub-num">{logs.length}</span>{' '}
+          {t('common.countEntry', { count: logs.length })}
+        </p>
       </div>
-      <div className="hub-card overflow-hidden">
+      <div className="hub-card flex min-h-0 flex-1 flex-col overflow-hidden">
         <LogViewer
           logs={logs}
           isLoading={loading}
@@ -75,6 +57,7 @@ const LogsPage: React.FC = () => {
           // DELETE /logs clears every server's history, so it is only offered unfiltered.
           onClear={selectedServer ? undefined : clearLogs}
           serverName={selectedServer || undefined}
+          serverNames={serverNames}
           onSelectServer={selectServer}
         />
       </div>

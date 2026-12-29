@@ -9,12 +9,14 @@ MCPHub adopts the MCP `2026-07-28` specification (stateless core: no `initialize
 The path's shape comes from what the code actually binds to sessions. Most downstream state is derivable: the `enableSessionRebuild` mechanism already reconstructs full sessions from `(sessionId, group)` alone, per-session `Server` instances (`mcpService.ts`) are pure functions of group, and bearer auth is revalidated on every request. Two pieces are genuinely sticky and block step 3: `perSessionClient` upstream isolation plus OpenAPI per-session cookie jars (need an explicit-handle or header-correlation redesign), and the legacy SSE `/messages` endpoint whose group lives only in the session (dies with the transport). We use no sampling/elicitation/roots anywhere, so Multi Round-Trip Requests require zero migration.
 
 The original no-elicitation assumption above predates #1336. Initial elicitation
-forwarding now covers legacy tool calls on `perSessionClient` connections only.
+forwarding covered legacy tool calls on `perSessionClient` connections only.
 Each connection negotiates its downstream session's modes and serializes tool
-calls to avoid ambiguous parent-call attribution. Shared upstreams and personal
-runtimes continue without elicitation. Bridging legacy suspended operations to
-modern `input_required` retries remains a separate protocol design; explicit
-state IDs do not enable that bridge. See the
+calls to avoid ambiguous parent-call attribution. Since #1749, shared and personal
+connections that negotiate 2026-07-28 also forward form elicitation: the question
+arrives in the tool call's own result, so it is attributed per call without
+isolation. Legacy shared and personal connections continue without elicitation. For #1926, authenticated stateless clients can answer forms through
+`input_required`. A process-local, one-use handle resumes the original invocation
+and its leases, including a suspended legacy call. All rounds must reach the same process. See the
 [HTTP endpoint guide](../api-reference/mcp-http.mdx#elicitation-forwarding).
 
 ## Considered Options
@@ -84,9 +86,10 @@ The [HTTP endpoint guide](../api-reference/mcp-http.mdx) and
 compatibility matrix and client migration steps. The step 2 boundary above
 records the intermediate migration stage; modern downstream HTTP is now enabled,
 while upstream Streamable HTTP now defaults to automatic negotiation under #1381.
-Stdio, legacy SSE, explicit `protocolNegotiation: "legacy"` overrides, and isolated
+STDIO now probes in a disposable child process before starting the session process.
+Legacy SSE, explicit `protocolNegotiation: "legacy"` overrides, and isolated
 connections forwarding legacy elicitation retain legacy negotiation by default. An explicit
-`protocolNegotiation: "auto"` on an isolated Streamable HTTP upstream enables
+`protocolNegotiation: "auto"` on an isolated STDIO or Streamable HTTP upstream enables
 bridging its `input_required` elicitation to legacy downstream tool calls. Modern
 upstream lists revalidate on demand at their original TTL expiry (unknown/zero
 TTLs and partial pages revalidate on the next request); concurrent refreshes

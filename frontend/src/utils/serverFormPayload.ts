@@ -71,9 +71,14 @@ const buildOptions = (options?: ServerFormData['options']) => {
 
 const buildOAuthConfig = (
   oauth?: ServerFormData['oauth'],
+  allowDisable = true,
 ): Partial<NonNullable<ServerConfig['oauth']>> => {
   if (!oauth) {
     return {};
+  }
+
+  if (allowDisable && oauth.enabled === false) {
+    return { enabled: false };
   }
 
   const nextOAuth: Partial<NonNullable<ServerConfig['oauth']>> = {};
@@ -319,6 +324,24 @@ const buildGraphQLConfig = (formData: ServerFormData): NonNullable<ServerConfig[
   return graphql;
 };
 
+const buildRouteConfig = (formData: ServerFormData): NonNullable<ServerConfig['route']> => {
+  const members: Record<string, string> = {};
+  for (const entry of formData.route?.members ?? []) {
+    const synonym = entry.synonym.trim();
+    const serverName = entry.serverName.trim();
+    if (synonym && serverName) {
+      members[synonym] = serverName;
+    }
+  }
+  const defaultRoute = formData.route?.defaultRoute?.trim();
+  return {
+    primary: formData.route?.primary?.trim() || '',
+    requireIdentical: formData.route?.requireIdentical !== false,
+    ...(defaultRoute ? { defaultRoute } : {}),
+    members,
+  };
+};
+
 export const buildServerPayload = ({
   formData,
   serverType,
@@ -375,7 +398,9 @@ export const buildServerPayload = ({
     staging: serverType === 'stdio' && formData.staging?.adapter ? formData.staging : undefined,
   };
 
-  if (serverType === 'graphql') {
+  if (serverType === 'route') {
+    config.route = buildRouteConfig(formData);
+  } else if (serverType === 'graphql') {
     config.url = formData.graphql?.endpoint?.trim() || '';
     config.headers = headers;
     config.graphql = buildGraphQLConfig(formData);
@@ -383,7 +408,7 @@ export const buildServerPayload = ({
     config.headers = headers;
     config.openapi = buildOpenApiConfig(formData);
     if (formData.oauth?.identityMode === 'personal')
-      config.oauth = buildOAuthConfig(formData.oauth);
+      config.oauth = buildOAuthConfig(formData.oauth, false);
   } else if (serverType === 'sse' || serverType === 'streamable-http') {
     const keepAliveEnabled = formData.keepAlive?.enabled === true;
 
@@ -398,6 +423,7 @@ export const buildServerPayload = ({
     config.enableKeepAlive = keepAliveEnabled;
     config.keepAliveInterval = keepAliveEnabled ? formData.keepAlive?.interval || 60000 : undefined;
   } else {
+    config.protocolNegotiation = formData.protocolNegotiation;
     config.command = formData.command.trim();
     config.args = formData.args;
     config.env = env;

@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
 import { LogEntry } from '../services/logService';
-import { Button } from './ui/Button';
 import { Switch } from './ui/ToggleGroup';
 import { Badge } from './ui/Badge';
+import { Select } from './ui/Select';
 import { useTranslation } from 'react-i18next';
 
 interface LogViewerProps {
@@ -13,7 +14,9 @@ interface LogViewerProps {
   onClear?: () => void;
   // The upstream server the logs are filtered to, if any.
   serverName?: string;
-  // Called with a server name when its badge on a log entry is clicked.
+  // Upstream server names offered in the toolbar server filter dropdown.
+  serverNames?: string[];
+  // Called with a server name (or '' for all) when selecting from the dropdown or clicking a badge.
   onSelectServer?: (serverName: string) => void;
 }
 
@@ -23,6 +26,7 @@ const LogViewer: React.FC<LogViewerProps> = ({
   error = null,
   onClear,
   serverName,
+  serverNames,
   onSelectServer,
 }) => {
   const { t } = useTranslation();
@@ -80,18 +84,47 @@ const LogViewer: React.FC<LogViewerProps> = ({
 
   return (
     <div className="flex flex-col h-full">
-      <div className="bg-card p-3 rounded-t-md flex flex-wrap items-center justify-between gap-2">
+      <div
+        className="bg-card px-3 py-2.5 rounded-t-md flex flex-wrap items-center justify-between gap-2 border-b"
+        style={{ borderColor: 'var(--hub-line)' }}
+      >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-sm">{t('logs.filters')}:</span>
+          <span className="font-medium text-[12px]" style={{ color: 'var(--hub-ink-2)' }}>
+            {t('logs.filters')}:
+          </span>
 
           {/* Text search filter */}
-          <input
-            type="text"
-            placeholder={t('logs.search')}
-            className="shadow appearance-none border border-gray-200 dark:border-gray-700 rounded py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline form-input"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+          <div
+            className="hub-card flex items-center gap-2 px-2.5"
+            style={{ height: 30, width: 220, background: 'var(--hub-surface)' }}
+          >
+            <Search size={13} style={{ color: 'var(--hub-ink-3)' }} className="shrink-0" />
+            <input
+              type="text"
+              placeholder={t('logs.search')}
+              className="flex-1 min-w-0 bg-transparent outline-none text-[13px]"
+              style={{ color: 'var(--hub-ink)' }}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+
+          {/* Upstream server filter */}
+          {onSelectServer && serverNames && (
+            <Select
+              id="logs-server-filter"
+              value={serverName ?? ''}
+              onChange={onSelectServer}
+              aria-label={t('logs.server')}
+              size="sm"
+              mutedWhenEmpty
+              style={{ maxWidth: 200 }}
+              options={[
+                { value: '', label: t('logs.allServers') },
+                ...serverNames.map((name) => ({ value: name, label: name })),
+              ]}
+            />
+          )}
 
           {/* Log type filters */}
           <div className="flex gap-1 items-center">
@@ -134,8 +167,8 @@ const LogViewer: React.FC<LogViewerProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 text-sm">
+        <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-1.5 text-[13px]" style={{ color: 'var(--hub-ink-2)' }}>
             <Switch
               id="logs-auto-scroll"
               size="compact"
@@ -147,23 +180,21 @@ const LogViewer: React.FC<LogViewerProps> = ({
             </label>
           </div>
           {onClear && (
-            <Button
-              variant="outline"
-              size="sm"
+            <button
+              type="button"
               onClick={onClear}
-              className='btn-secondary'
+              className="hub-btn"
               disabled={isLoading || logs.length === 0}
             >
               {t('logs.clearLogs')}
-            </Button>
+            </button>
           )}
         </div>
       </div>
 
       <div
         ref={logContainerRef}
-        className="flex-grow p-2 overflow-auto bg-card rounded-b-md font-mono text-sm"
-        style={{ maxHeight: 'calc(100vh - 300px)' }}
+        className="flex-grow min-h-0 p-2 overflow-auto bg-card rounded-b-md font-mono text-sm"
       >
         {isLoading ? (
           <div className="flex justify-center items-center h-full">

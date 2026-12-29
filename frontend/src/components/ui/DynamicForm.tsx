@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ToolInputSchema } from '@/types';
-import { Switch } from '@/components/ui/ToggleGroup';
+import { Switch } from './ToggleGroup';
+import { Select } from './Select';
 
 interface JsonSchema {
   type: string;
@@ -12,6 +13,31 @@ interface JsonSchema {
   description?: string;
   default?: any;
 }
+
+// A blank number or choice inside an object is stored as '', which is not a value it can hold.
+const omitBlankFields = (schema: JsonSchema | undefined, value: any): any => {
+  if (Array.isArray(value)) return value.map((item) => omitBlankFields(schema?.items, item));
+  const properties = schema?.properties;
+  if (!properties || typeof value !== 'object' || value === null) return value;
+
+  const canBeBlank = ({ type, enum: choices }: JsonSchema) =>
+    type !== 'number' && type !== 'integer' && (!choices || choices.includes(''));
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key, field]) => field !== '' || !properties[key] || canBeBlank(properties[key]))
+      .map(([key, field]) => [key, omitBlankFields(properties[key], field)]),
+  );
+};
+
+// A path joins its keys with dots, so a dot that belongs to a key is escaped.
+const joinPath = (path: string, key: string): string => {
+  const escaped = key.replace(/~/g, '~0').replace(/\./g, '~1');
+  return path ? `${path}.${escaped}` : escaped;
+};
+
+const splitPath = (path: string): string[] =>
+  path.split('.').map((key) => key.replace(/~1/g, '.').replace(/~0/g, '~'));
 
 interface DynamicFormProps {
   schema: ToolInputSchema;
@@ -56,7 +82,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
                   ]),
                 )
               : undefined,
-            required: obj.required,
+            required: Array.isArray(obj.required) ? obj.required : undefined,
             items: obj.items ? convertProperty(obj.items) : undefined,
           };
         }
@@ -93,7 +119,13 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
           } else if (propSchema.type === 'string') {
             values[key] = '';
           } else if (propSchema.type === 'number' || propSchema.type === 'integer') {
-            values[key] = 0;
+            // An optional number starts blank: a pre-filled 0 would be sent as an argument.
+            if (schema.required?.includes(key)) {
+              values[key] = 0;
+            } else if (!path) {
+              // ToolCard leaves null out of the call, and JSON mode still lists the argument.
+              values[key] = null;
+            }
           } else if (propSchema.type === 'boolean') {
             values[key] = false;
           } else if (propSchema.type === 'array') {
@@ -187,7 +219,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
   const handleInputChange = (path: string, value: any) => {
     setFormValues((prev) => {
       const newValues = { ...prev };
-      const keys = path.split('.');
+      const keys = splitPath(path);
       let current = newValues;
 
       for (let i = 0; i < keys.length - 1; i++) {
@@ -235,7 +267,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
     const validateObject = (schema: JsonSchema, values: any, path: string = '') => {
       if (schema.type === 'object' && schema.properties) {
         Object.entries(schema.properties).forEach(([key, propSchema]) => {
-          const fullPath = path ? `${path}.${key}` : key;
+          const fullPath = joinPath(path, key);
           const value = values?.[key];
 
           // Check required fields
@@ -288,12 +320,12 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (validateForm()) {
-      onSubmit(formValues);
+      onSubmit(omitBlankFields(jsonSchema, formValues));
     }
   };
 
   const getNestedValue = (obj: any, path: string): any => {
-    return path.split('.').reduce((current, key) => current?.[key], obj);
+    return splitPath(path).reduce((current, key) => current?.[key], obj);
   };
 
   const renderObjectField = (
@@ -307,18 +339,19 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
     if (schema.type === 'string') {
       if (schema.enum) {
         return (
-          <select
+          <Select
             value={value || ''}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-full border rounded-md px-2 py-1 text-sm border-gray-300 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="">{t('tool.selectOption')}</option>
-            {schema.enum.map((option: any, idx: number) => (
-              <option key={idx} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            onChange={(nextValue) => onChange(nextValue)}
+            mutedWhenEmpty
+            className="w-full"
+            options={[
+              { value: '', label: t('tool.selectOption') },
+              ...schema.enum.map((option: any) => ({
+                value: String(option),
+                label: String(option),
+              })),
+            ]}
+          />
         );
       } else {
         return (
@@ -344,7 +377,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
               e.target.value === ''
                 ? ''
                 : schema.type === 'integer'
-                  ? parseInt(e.target.value)
+                  ? Number(e.target.value)
                   : parseFloat(e.target.value);
             onChange(val);
           }}
@@ -377,7 +410,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
   };
 
   const renderField = (key: string, propSchema: JsonSchema, path: string = ''): React.ReactNode => {
-    const fullPath = path ? `${path}.${key}` : key;
+    const fullPath = joinPath(path, key);
     const value = getNestedValue(formValues, fullPath);
     const error = errors[fullPath]; // Handle array type
     if (propSchema.type === 'array') {
@@ -418,22 +451,23 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
                 </div>
 
                 {propSchema.items?.type === 'string' && propSchema.items.enum ? (
-                  <select
+                  <Select
                     value={item || ''}
-                    onChange={(e) => {
+                    onChange={(nextValue) => {
                       const newArray = [...arrayValue];
-                      newArray[index] = e.target.value;
+                      newArray[index] = nextValue;
                       handleInputChange(fullPath, newArray);
                     }}
-                    className="w-full border rounded-md px-3 py-2 border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">{t('tool.selectOption')}</option>
-                    {propSchema.items.enum.map((option: any, idx: number) => (
-                      <option key={idx} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
+                    mutedWhenEmpty
+                    className="w-full"
+                    options={[
+                      { value: '', label: t('tool.selectOption') },
+                      ...propSchema.items.enum.map((option: any) => ({
+                        value: String(option),
+                        label: String(option),
+                      })),
+                    ]}
+                  />
                 ) : propSchema.items?.type === 'object' && propSchema.items.properties ? (
                   <div className="space-y-3">
                     {Object.entries(propSchema.items.properties).map(([objKey, objSchema]) => (
@@ -559,18 +593,19 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
             {propSchema.description && (
               <p className="text-xs text-gray-500 mb-2">{propSchema.description}</p>
             )}
-            <select
+            <Select
               value={value || ''}
-              onChange={(e) => handleInputChange(fullPath, e.target.value)}
-              className={`w-full border rounded-md px-3 py-2 ${error ? 'border-red-500' : 'border-gray-300'} focus:outline-none focus:ring-2 focus:ring-blue-500`}
-            >
-              <option value="">{t('tool.selectOption')}</option>
-              {propSchema.enum.map((option, idx) => (
-                <option key={idx} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
+              onChange={(nextValue) => handleInputChange(fullPath, nextValue)}
+              mutedWhenEmpty
+              className={`w-full ${error ? '[&_.hub-select-trigger]:border-red-500' : ''}`}
+              options={[
+                { value: '', label: t('tool.selectOption') },
+                ...propSchema.enum.map((option) => ({
+                  value: String(option),
+                  label: String(option),
+                })),
+              ]}
+            />
             {error && <p className="text-status-red text-xs mt-1">{error}</p>}
           </div>
         );
@@ -618,7 +653,7 @@ const DynamicForm: React.FC<DynamicFormProps> = ({
                 e.target.value === ''
                   ? ''
                   : propSchema.type === 'integer'
-                    ? parseInt(e.target.value)
+                    ? Number(e.target.value)
                     : parseFloat(e.target.value);
               handleInputChange(fullPath, val);
             }}

@@ -20,6 +20,16 @@ const SUBCOMMAND_FLAGS: Record<string, { owns?: string[]; opaque?: string[] }> =
   'config set-token': { owns: ['--bearer'] },
 };
 
+const getSubcommandFlags = (
+  command: string | undefined,
+  subcommand: string | undefined,
+): { owns?: string[]; opaque?: string[] } | undefined => {
+  const key = `${command} ${subcommand}`;
+  return Object.prototype.hasOwnProperty.call(SUBCOMMAND_FLAGS, key)
+    ? SUBCOMMAND_FLAGS[key]
+    : undefined;
+};
+
 // Whether `arg`, passed to `<command> <subcommand>`, is a subcommand flag that
 // takes the next token as its value even when it looks like a flag, e.g. the
 // `--help` in `servers add x --arg --help`.
@@ -28,7 +38,7 @@ export function isSubcommandValueFlag(
   subcommand: string | undefined,
   arg: string,
 ): boolean {
-  const local = SUBCOMMAND_FLAGS[`${command} ${subcommand}`];
+  const local = getSubcommandFlags(command, subcommand);
   if (!local) return false;
   return (
     (local.opaque?.includes(arg) ?? false) ||
@@ -48,7 +58,12 @@ export function parseGlobalFlags(argv: string[]): ParsedGlobals {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
 
-    const local = SUBCOMMAND_FLAGS[`${rest[0]} ${rest[1]}`];
+    if (arg === '--') {
+      rest.push(...argv.slice(i));
+      break;
+    }
+
+    const local = getSubcommandFlags(rest[0], rest[1]);
     if (local) {
       const eq = arg.startsWith('--') ? arg.indexOf('=') : -1;
       const name = eq > 0 ? arg.slice(0, eq) : arg;
@@ -134,6 +149,10 @@ export function extractFlags(
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === '--') {
+      positional.push(...argv.slice(i + 1));
+      break;
+    }
     if (bools.has(arg)) {
       flags[arg] = true;
       continue;

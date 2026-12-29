@@ -3,6 +3,7 @@ import { ServerInfo, ServerConfig } from '../types/index.js';
 import { formatErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { MAX_TIMEOUT_MS } from '../utils/longTimeout.js';
+import { isOAuthReauthorizationError } from '../utils/oauthError.js';
 
 export interface KeepAliveOptions {
   enabled?: boolean;
@@ -80,11 +81,21 @@ export const setupClientKeepAlive = async (
   const enabled = serverConfig.enableKeepAlive === true;
   if (!enabled) return;
 
-  // Default interval: 60 seconds. A longer delay than MAX_TIMEOUT_MS would fire every 1 ms.
-  const interval = Math.min(serverConfig.keepAliveInterval || 60000, MAX_TIMEOUT_MS);
+  // Default interval: 60 seconds. Node runs a delay above MAX_TIMEOUT_MS, or a
+  // negative delay, after 1 ms instead, so keep the timer inside that range.
+  const configuredInterval = serverConfig.keepAliveInterval;
+  const interval = Math.min(
+    typeof configuredInterval === 'number' &&
+      Number.isFinite(configuredInterval) &&
+      configuredInterval > 0
+      ? configuredInterval
+      : 60000,
+    MAX_TIMEOUT_MS,
+  );
   let isChecking = false;
 
   const isHealthCheckCurrent = (activeClient: NonNullable<ServerInfo['client']>): boolean =>
+    serverInfo.keepAliveIntervalId === intervalId &&
     serverInfo.client === activeClient &&
     serverInfo.enabled !== false &&
     serverInfo.status !== 'connecting' &&
@@ -139,6 +150,16 @@ export const setupClientKeepAlive = async (
         return;
       }
 
+      if (isOAuthReauthorizationError(error)) {
+        logger.log('Keep-alive detected OAuth re-authorization requirement', {
+          serverName: serverInfo.name,
+        });
+        serverInfo.status = 'oauth_required';
+        serverInfo.error = null;
+        clearClientKeepAlive(serverInfo);
+        return;
+      }
+
       const message = formatErrorForLogging(error);
       const nextError = `Keep-alive failed: ${message}`;
       if (serverInfo.status !== 'disconnected' || serverInfo.error !== nextError) {
@@ -152,9 +173,8 @@ export const setupClientKeepAlive = async (
     }
   };
 
-  serverInfo.keepAliveIntervalId = setInterval(async () => {
-    await checkRemoteHealth();
-  }, interval);
+  const intervalId = setInterval(checkRemoteHealth, interval);
+  serverInfo.keepAliveIntervalId = intervalId;
 
   logger.log('Keep-alive enabled for server', {
     serverName: serverInfo.name,

@@ -32,6 +32,7 @@ jest.mock('../../src/controllers/serverController.js', () => ({
   updateToolFileStaging: routeHandler,
   updateServerStaging: routeHandler,
   reloadServer: routeHandler,
+  recheckRouteServerHandler: routeHandler,
   reinstallServerHandler: routeHandler,
   disconnectServerOAuth: routeHandler,
   authorizeServerOAuth: routeHandler,
@@ -129,6 +130,11 @@ jest.mock('../../src/controllers/builtinPromptController.js', () => ({
   createBuiltinPrompt: routeHandler,
   updateBuiltinPrompt: routeHandler,
   deleteBuiltinPrompt: routeHandler,
+}));
+
+jest.mock('../../src/controllers/resourceTemplateController.js', () => ({
+  listResourceTemplates: routeHandler,
+  readResourceTemplate: routeHandler,
 }));
 
 jest.mock('../../src/controllers/builtinResourceController.js', () => ({
@@ -573,6 +579,22 @@ it('registers the client metadata document publicly, like the OAuth callback', a
   expect(route?.route?.stack?.map((layer) => layer.handle)).not.toContain(
     authenticatedRouteRateLimiter,
   );
+});
+
+it('requires resource.list for both dashboard resource template endpoints', async () => {
+  const unregister = registerAuthorizationEvaluator({
+    id: 'test-template-routes',
+    applies: ({ action }) => action === 'resource.list',
+    evaluate: () => ({ allowed: false, effect: 'deny', mode: 'managed', reason: 'denied' }),
+  });
+  try {
+    const app = express();
+    await initRoutes(app);
+    await request(app).get('/api/resource-templates').expect(403);
+    await request(app).post('/api/resource-templates/read').expect(403);
+  } finally {
+    unregister();
+  }
 });
 
 it('enforces audit.read, audit.export, and audit.manage independently on mounted production audit routes', async () => {

@@ -55,12 +55,23 @@ Lấy tất cả nhật ký đã lưu, hoặc nhật ký của một máy chủ 
         "message": "Successfully connected client for server: github",
         "processId": "12345",
         "serverName": "github"
+      },
+      {
+        "timestamp": 1698400802000,
+        "type": "info",
+        "source": "main",
+        "message": "Upstream server stderr {\"serverName\":\"github\",\"message\":\"rate limit reached\"}",
+        "processId": "12345",
+        "serverName": "github",
+        "toolName": "search_issues"
       }
     ]
   }
   ```
 
   `serverName` chỉ xuất hiện trên các mục được ghi cho một máy chủ upstream.
+
+  `toolName` chỉ xuất hiện trên các mục được ghi trong khi một công cụ của máy chủ đó đang được gọi, và là tên công cụ ở upstream, không có tiền tố máy chủ. Stderr của máy chủ `stdio` không cho biết một dòng thuộc về lệnh gọi nào, nên các dòng đó chỉ có `toolName` khi công cụ ấy là công cụ duy nhất đang chạy trên kết nối.
 
 ---
 

@@ -2,6 +2,10 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import multer from 'multer';
 import config from '../config/index.js';
 import { getBrandingAssetDao } from '../dao/DaoFactory.js';
+import { getAppDataSource } from '../db/connection.js';
+import { runInDatabaseTransaction } from '../db/transactionContext.js';
+import { recordAuditEvent } from '../services/auditService.js';
+import { isDatabaseModeEnabled } from '../utils/systemConfigCache.js';
 import {
   BRANDING_LIMITS,
   BrandingImageValidationError,
@@ -19,8 +23,18 @@ const receiveBrandingUpload = multer({
     // can be reported with precise messages while still bounding memory usage.
     fileSize: MAX_BRANDING_UPLOAD_BYTES + 1024,
     files: 1,
+    fields: 0,
+    parts: 1,
   },
 }).single('file');
+
+const withBrandingTransaction = async <T>(work: () => Promise<T>): Promise<T> => {
+  if (!isDatabaseModeEnabled()) return work();
+  return getAppDataSource().transaction(async (manager) => {
+    if (!manager.queryRunner) throw new Error('Missing branding transaction runner');
+    return runInDatabaseTransaction(manager.queryRunner, work).result;
+  });
+};
 
 export const brandingUploadMiddleware: RequestHandler = (req, res, next) => {
   receiveBrandingUpload(req, res, (error) => {
@@ -141,9 +155,13 @@ export const uploadBrandingAsset = async (req: Request, res: Response): Promise<
 
   try {
     const validated = validateBrandingImage(kind, req.file.buffer);
-    const metadata = await getBrandingAssetDao().upsert({
-      ...validated,
-      updatedAt: new Date().toISOString(),
+    const metadata = await withBrandingTransaction(async () => {
+      const saved = await getBrandingAssetDao().upsert({
+        ...validated,
+        updatedAt: new Date().toISOString(),
+      });
+      await recordAuditEvent(req, { action: 'branding.upload', targetType: 'system_config', targetId: kind });
+      return saved;
     });
 
     res.status(200).json({
@@ -184,7 +202,11 @@ export const deleteBrandingAsset = async (req: Request, res: Response): Promise<
   }
 
   try {
-    const deleted = await getBrandingAssetDao().delete(kind);
+    const deleted = await withBrandingTransaction(async () => {
+      const removed = await getBrandingAssetDao().delete(kind);
+      if (removed) await recordAuditEvent(req, { action: 'branding.reset', targetType: 'system_config', targetId: kind });
+      return removed;
+    });
     res.status(200).json({
       success: true,
       data: {

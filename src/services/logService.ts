@@ -3,7 +3,7 @@ import { EventEmitter } from 'events';
 import * as os from 'os';
 import * as process from 'process';
 import { safeStringify } from '../utils/serialization.js';
-import { getServerLogContext } from '../utils/serverLogContext.js';
+import { getServerLogContext, getToolLogContext } from '../utils/serverLogContext.js';
 
 interface LogEntry {
   timestamp: number;
@@ -13,6 +13,8 @@ interface LogEntry {
   processId?: string;
   // Upstream server the entry was written for; absent for hub-wide entries.
   serverName?: string;
+  // Upstream tool the entry was written for; absent outside tool calls.
+  toolName?: string;
 }
 
 export interface EmbeddingSyncProgressPayload {
@@ -251,6 +253,7 @@ class LogService {
     processId?: string,
   ) {
     const serverName = getServerLogContext();
+    const toolName = getToolLogContext();
     const log: LogEntry = {
       timestamp: Date.now(),
       type,
@@ -258,6 +261,7 @@ class LogService {
       message,
       processId: processId || this.mainProcessId,
       ...(serverName ? { serverName } : {}),
+      ...(toolName ? { toolName } : {}),
     };
 
     this.logs.push(log);

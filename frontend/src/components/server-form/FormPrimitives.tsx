@@ -1,10 +1,11 @@
-import { Switch } from '@/components/ui/ToggleGroup';
+import { Switch } from '../ui/ToggleGroup';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Eye,
   EyeOff,
   FileCode2,
+  GitBranch,
   Globe,
   Plus,
   Radio,
@@ -12,7 +13,7 @@ import {
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { EnvVar } from '@/types';
+import type { EnvVar } from '../../types';
 import type { ServerType } from '../../utils/serverFormUi';
 
 export const FORM_CONTROL_CLASS =
@@ -92,6 +93,7 @@ interface PasswordInputProps extends Omit<React.InputHTMLAttributes<HTMLInputEle
 export const PasswordInput: React.FC<PasswordInputProps> = ({
   inputClassName = FORM_CONTROL_CLASS,
   className = '',
+  autoComplete = 'new-password',
   ...props
 }) => {
   const { t } = useTranslation();
@@ -101,6 +103,7 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
     <div className={`relative ${className}`}>
       <input
         {...props}
+        autoComplete={autoComplete}
         type={visible ? 'text' : 'password'}
         className={`${inputClassName} pr-9`}
       />
@@ -165,6 +168,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
           >
             <input
               type="text"
+              autoComplete="off"
               value={item.key}
               readOnly={item.retain && item.hidden}
               onChange={(e) => onChange(index, 'key', e.target.value)}
@@ -202,7 +206,7 @@ export const KeyValueListEditor: React.FC<KeyValueListEditorProps> = ({
               type="button"
               onClick={() => onRemove(index)}
               aria-label={getRemoveAriaLabel(index + 1)}
-              className="hub-icon-btn sm col-start-3 row-start-2 justify-self-end hover:text-[var(--hub-err)] sm:col-start-5 sm:row-start-1"
+              className="hub-icon-btn sm danger col-start-3 row-start-2 justify-self-end sm:col-start-5 sm:row-start-1"
             >
               <Trash2 size={14} />
             </button>
@@ -260,7 +264,7 @@ export const ArgumentListEditor: React.FC<ArgumentListEditorProps> = ({
               type="button"
               aria-label={getRemoveAriaLabel(index + 1)}
               onClick={() => onRemove(index)}
-              className="hub-icon-btn sm flex-shrink-0 hover:text-[var(--hub-err)]"
+              className="hub-icon-btn sm danger flex-shrink-0"
             >
               <Trash2 size={14} />
             </button>
@@ -325,6 +329,14 @@ const SERVER_TYPE_OPTIONS: Array<{
     fallbackHint: 'Predefined queries',
     icon: Share2,
   },
+  {
+    type: 'route',
+    id: 'server-type-route',
+    labelKey: 'server.typeRoute',
+    hintKey: 'server.typeRouteHint',
+    fallbackHint: 'X-MCP-Route pool',
+    icon: GitBranch,
+  },
 ];
 
 export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
@@ -335,7 +347,7 @@ export const ServerTypeSelector: React.FC<ServerTypeSelectorProps> = ({
   const { t } = useTranslation();
 
   return (
-    <div role="radiogroup" aria-label={t('server.type')} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+    <div role="radiogroup" aria-label={t('server.type')} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
       {SERVER_TYPE_OPTIONS.map(({ type, id, labelKey, hintKey, fallbackHint, icon: Icon }) => {
         const selected = value === type;
         const disabled = type === 'stdio' && !canInstallStdio;

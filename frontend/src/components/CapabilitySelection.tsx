@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Select } from '@/components/ui/Select';
 import {
   AnnotationFilter,
   applyVisibleSelection,
@@ -65,19 +66,19 @@ export const CapabilitySelection = <T extends SelectableCapability>({
         />
         {tools && (
           <>
-            <select
+            <Select
               aria-label={t('groups.annotationFilter')}
               value={annotation}
-              onChange={(event) => setAnnotation(event.target.value as AnnotationFilter)}
-              className="max-w-full rounded border border-gray-300 bg-white dark:bg-gray-800 px-2 py-1 text-sm"
-            >
-              <option value="all">{t('groups.allAnnotations')}</option>
-              {(['readOnlyHint', 'destructiveHint', 'idempotentHint'] as const).map((hint) => (
-                <option key={hint} value={hint}>
-                  {t(`groups.${hint}`)}
-                </option>
-              ))}
-            </select>
+              onChange={(nextValue) => setAnnotation(nextValue as AnnotationFilter)}
+              size="sm"
+              options={[
+                { value: 'all', label: t('groups.allAnnotations') },
+                ...(['readOnlyHint', 'destructiveHint', 'idempotentHint'] as const).map((hint) => ({
+                  value: hint,
+                  label: t(`groups.${hint}`),
+                })),
+              ]}
+            />
             <button
               type="button"
               aria-pressed={grouped}

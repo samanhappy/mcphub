@@ -1,25 +1,37 @@
+import { validPluginName } from './marketplaceBase.js';
 import { assertSmartRoutingNameAvailable } from './smartRoutingPath.js';
 import fs from 'node:fs';
 import { pbkdf2, randomBytes, randomUUID } from 'node:crypto';
 import { promisify, isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { getSettingsPath } from '../config/index.js';
+import { getUserGroupDao } from '../dao/index.js';
 import { getAppDataSource } from '../db/connection.js';
 import { Server } from '../db/entities/Server.js';
 import { CredentialBinding } from '../db/entities/CredentialBinding.js';
 import { Group } from '../db/entities/Group.js';
 import { SystemConfig } from '../db/entities/SystemConfig.js';
+import { runInDatabaseTransaction } from '../db/transactionContext.js';
 import {
   createDefaultSystemConfigFields,
   SYSTEM_CONFIG_ROW_ID,
 } from '../db/repositories/SystemConfigRepository.js';
 import { expandServerConfig } from '../services/serverConfigEnvironment.js';
+import {
+  ensureUserGroupsBackfilled,
+  MAX_USER_GROUP_DESCRIPTION_LENGTH,
+  MAX_USER_GROUP_NAME_LENGTH,
+  setUserGroupMembersForSource,
+} from '../services/userGroupService.js';
 import { SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
-import { ServerConfig } from '../types/index.js';
+import { ServerConfig, SETTINGS_SYNC_USER_GROUP_SOURCE } from '../types/index.js';
 import type { ToolPolicyRule } from '../types/toolPolicy.js';
 import { remapServerIdReferences } from './serverIdReferences.js';
 import { normalizeServerConfigForPersistence } from './serverConfigPersistence.js';
 import {
+  hasPlaintextOAuthSecrets,
+  decryptServerOAuth,
+  encryptServerOAuth,
   decryptServerSecretRecord,
   encryptServerSecretRecord,
   getServerSecretEncryptionKey,
@@ -27,6 +39,7 @@ import {
 } from './serverSecretEncryption.js';
 import { logger } from './logger.js';
 import { isLegacyServerId } from './serverIdentity.js';
+import { validateAllowedCidrs } from './ssrf.js';
 import { validateToolPolicies } from './toolPolicy.js';
 
 const deriveFingerprint = promisify(pbkdf2);
@@ -55,7 +68,9 @@ const declarationSchema = z.object({
       z
         .object({
           id: z.string().uuid().optional(),
-          type: z.enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql']).optional(),
+          type: z
+            .enum(['stdio', 'sse', 'streamable-http', 'openapi', 'graphql', 'route'])
+            .optional(),
           url: z.string().optional(),
           command: z.string().optional(),
           args: z.array(z.string()).optional(),
@@ -116,6 +131,14 @@ const declarationSchema = z.object({
           enabled: z.boolean().optional(),
           visibility: z.enum(['private', 'group', 'public']).optional(),
           oauth: z.record(z.string(), z.unknown()).optional(),
+          route: z
+            .object({
+              primary: z.string().min(1),
+              requireIdentical: z.boolean().optional(),
+              defaultRoute: z.string().optional(),
+              members: z.record(z.string(), z.string()),
+            })
+            .optional(),
         })
         .passthrough(),
     )
@@ -127,6 +150,7 @@ const declarationSchema = z.object({
         description: z.string().optional(),
         instructions: z.string().optional(),
         skillsDelivery: z.enum(SKILLS_DELIVERY_MODES).optional(),
+        pluginName: z.string().refine(validPluginName).optional(),
         owner: z.string().optional(),
         visibility: z.enum(['private', 'group', 'public']).optional(),
         sharedWithUserGroups: z.array(z.string()).optional(),
@@ -150,7 +174,18 @@ const declarationSchema = z.object({
       }),
     )
     .optional(),
-  // Only `toolPolicies` is reconciled; other systemConfig sections stay seed-only.
+  userGroups: z
+    .array(
+      z.object({
+        name: name.max(MAX_USER_GROUP_NAME_LENGTH),
+        description: z.string().max(MAX_USER_GROUP_DESCRIPTION_LENGTH).optional(),
+        // Omitted members are managed elsewhere; [] revokes every synced membership.
+        members: z.array(name).optional(),
+      }),
+    )
+    .optional(),
+  // Only `toolPolicies` and, when opted in, `network.allowedCidrs` are reconciled;
+  // everything else in systemConfig stays seed-only.
   systemConfig: z.object({ toolPolicies: z.unknown().optional() }).passthrough().optional(),
 });
 
@@ -179,6 +214,34 @@ const declaredToolPolicies = (
     );
   }
   return value;
+};
+
+/**
+ * The allowlist relaxes SSRF protection for every upstream, so a range left in
+ * an existing settings file must not take effect without a separate opt-in.
+ */
+export const isAllowedCidrsSyncEnabled = (): boolean =>
+  process.env.MCPHUB_SETTINGS_SYNC_ALLOWED_CIDRS === 'true';
+
+/**
+ * The declared upstream CIDR allowlist, or `undefined` when its sync is not
+ * enabled or the file does not declare it. Invalid values, including `null`,
+ * reject the whole sync before the transaction starts; `[]` clears the list.
+ */
+const declaredAllowedCidrs = (
+  systemConfig: Record<string, unknown> | undefined,
+): string[] | undefined => {
+  if (!isAllowedCidrsSyncEnabled()) return undefined;
+  const { network } = z
+    .object({ network: z.object({ allowedCidrs: z.unknown().optional() }).optional() })
+    .parse(systemConfig ?? {});
+  const value = network?.allowedCidrs;
+  if (value === undefined) return undefined;
+  if (!validateAllowedCidrs(value))
+    throw new Error(
+      'Settings sync: systemConfig.network.allowedCidrs must be an array of CIDR ranges such as 10.40.2.10/32; use [] to clear it or omit the key to keep the stored list',
+    );
+  return [...new Set(value)];
 };
 
 // Stable object ordering makes a formatting-only Git change harmless to authorization.
@@ -216,6 +279,41 @@ export const resolveSyncedServerId = (
   return randomUUID();
 };
 
+/** Runs inside the sync transaction: the DAOs used here must see the ambient query runner. */
+const reconcileUserGroups = async (
+  userGroups: NonNullable<z.infer<typeof declarationSchema>['userGroups']>,
+  counts: { created: number; updated: number; unchanged: number },
+): Promise<void> => {
+  const userGroupDao = getUserGroupDao();
+  const groupIds = new Map<string, string>();
+  for (const { name, description = '' } of userGroups) {
+    const existing = await userGroupDao.findByName(name);
+    const unchanged = existing && (existing.description ?? '') === description;
+    counts[!existing ? 'created' : unchanged ? 'unchanged' : 'updated']++;
+    const group = existing ?? (await userGroupDao.create({ name, description }));
+    if (existing && !unchanged) await userGroupDao.update(existing.id, { description });
+    groupIds.set(name, group.id);
+  }
+  // Startup backfills legacy `users.userGroups` only after sync. Do it before touching
+  // members, or the recomputed projection would drop groups without a membership row.
+  await ensureUserGroupsBackfilled();
+  for (const { name, members } of userGroups) {
+    if (members === undefined) continue;
+    try {
+      await setUserGroupMembersForSource(
+        groupIds.get(name)!,
+        SETTINGS_SYNC_USER_GROUP_SOURCE,
+        members,
+      );
+    } catch (error) {
+      throw new Error(
+        `Settings sync: could not set members of user group ${name}: ${(error as Error).message}`,
+        { cause: error },
+      );
+    }
+  }
+};
+
 /** Startup-only reconciliation. Never use loadOriginalSettings: it can write defaults. */
 export async function syncSettingsToDatabase(): Promise<void> {
   const mode = process.env.MCPHUB_SETTINGS_SYNC;
@@ -231,7 +329,11 @@ export async function syncSettingsToDatabase(): Promise<void> {
   for (const group of declaration.groups ?? []) assertSmartRoutingNameAvailable(group.name);
   const names = declaration.groups?.map((group) => group.name) ?? [];
   if (new Set(names).size !== names.length) throw new Error('Duplicate group names in settings');
+  const { userGroups } = declaration;
+  if (userGroups && new Set(userGroups.map((group) => group.name)).size !== userGroups.length)
+    throw new Error('Duplicate user group names in settings');
   const toolPolicies = declaredToolPolicies(declaration.systemConfig);
+  const allowedCidrs = declaredAllowedCidrs(declaration.systemConfig);
 
   // Normalize before opening a transaction so invalid declarations cannot partially apply.
   const servers = await Promise.all(
@@ -242,9 +344,25 @@ export async function syncSettingsToDatabase(): Promise<void> {
         (config.type === 'stdio' && !config.command) ||
         ((config.type === 'sse' || config.type === 'streamable-http') && !config.url) ||
         (config.type === 'openapi' && !config.openapi?.url && !config.openapi?.schema) ||
-        (config.type === 'graphql' && !config.url)
+        (config.type === 'graphql' && !config.url) ||
+        (config.type === 'route' && !config.route?.primary)
       ) {
         throw new Error(`Server ${serverName} has no connection configuration`);
+      }
+      if (config.type === 'route' && config.route) {
+        for (const [synonym, targetName] of Object.entries(config.route.members)) {
+          if (targetName === serverName) {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference itself`,
+            );
+          }
+          const targetDecl = declaration.mcpServers?.[targetName];
+          if (targetDecl?.type === 'route') {
+            throw new Error(
+              `Route server ${serverName} member '${synonym}' cannot reference another route server '${targetName}'`,
+            );
+          }
+        }
       }
       const oauth = config.oauth ? { ...config.oauth } : undefined;
       // Tokens and pending authorization are runtime state, never declarations.
@@ -254,8 +372,12 @@ export async function syncSettingsToDatabase(): Promise<void> {
         delete oauth.refreshToken;
         delete oauth.pendingAuthorization;
       }
-      config.oauth = oauth;
-      const expanded = await expandServerConfig(config);
+      config.oauth = decryptServerOAuth(oauth);
+      // Encrypting the declaration file must not change the OAuth fingerprint.
+      const expanded = await expandServerConfig({
+        ...config,
+        env: decryptServerSecretRecord('env', config.env),
+      });
       const signature = JSON.stringify(
         canonical({
           type: expanded.type,
@@ -271,8 +393,10 @@ export async function syncSettingsToDatabase(): Promise<void> {
   const counts = {
     servers: { created: 0, updated: 0, unchanged: 0, deleted: 0 },
     groups: { created: 0, updated: 0, unchanged: 0, deleted: 0 },
+    userGroups: { created: 0, updated: 0, unchanged: 0 },
   };
   let toolPoliciesResult = '';
+  let allowedCidrsResult = '';
 
   await getAppDataSource().transaction(async (manager) => {
     const serverRepo = manager.getRepository(Server);
@@ -294,16 +418,16 @@ export async function syncSettingsToDatabase(): Promise<void> {
         normalizeServerConfigForPersistence(existing as ServerConfig).type === config.type &&
         existing.url === config.url &&
         (existing.owner ?? null) === (config.owner ?? null);
+      const existingOAuth: Server['oauth'] = decryptServerOAuth(existing?.oauth);
       const declaredOAuthMatches = Object.entries(config.oauth ?? {}).every(([key, value]) =>
-        isDeepStrictEqual(value, existing?.oauth?.[key]),
+        isDeepStrictEqual(value, existingOAuth?.[key]),
       );
       const sameOAuth = existing?.settingsSyncHash
         ? existing.settingsSyncHash === hash
         : declaredOAuthMatches;
       // Runtime registration may refine scopes/endpoints. Restore declared fields
       // missing after a disconnect, but retain the upstream's existing values.
-      const oauth =
-        sameTarget && sameOAuth ? { ...config.oauth, ...existing?.oauth } : config.oauth;
+      const oauth = sameTarget && sameOAuth ? { ...config.oauth, ...existingOAuth } : config.oauth;
       const data: Record<string, unknown> = {
         id: resolveSyncedServerId(existing?.id, config.id, serverName),
         name: serverName,
@@ -338,6 +462,12 @@ export async function syncSettingsToDatabase(): Promise<void> {
       const unchanged =
         existing &&
         Object.entries(data).every(([key, value]) => {
+          if (key === 'oauth') {
+            return (
+              isDeepStrictEqual(existingOAuth ?? null, value) &&
+              !(encryptionEnabled && hasPlaintextOAuthSecrets(existing.oauth))
+            );
+          }
           if (key === 'env' || key === 'headers') {
             const existingRaw = existing[key];
             const existingPlain =
@@ -355,6 +485,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
       if (!unchanged) {
         const persistedData: Record<string, unknown> = {
           ...data,
+          oauth: encryptServerOAuth(data.oauth as ServerConfig['oauth']) ?? null,
           env:
             data.env === null
               ? null
@@ -394,6 +525,7 @@ export async function syncSettingsToDatabase(): Promise<void> {
         description: group.description ?? null,
         instructions: group.instructions ?? null,
         skillsDelivery: group.skillsDelivery ?? null,
+        pluginName: group.pluginName ?? null,
         owner: group.owner ?? null,
         visibility: group.visibility ?? null,
         sharedWithUserGroups: group.sharedWithUserGroups ?? null,
@@ -463,29 +595,53 @@ export async function syncSettingsToDatabase(): Promise<void> {
         }
       }
     }
-    if (toolPolicies !== undefined) {
-      // Last, after any server id rotation has remapped the stored rules: the
-      // declared array replaces them as a whole, in upsert and prune mode alike.
+    if (toolPolicies !== undefined || allowedCidrs !== undefined) {
+      // Last, after any server id rotation has remapped the stored rules and
+      // fake-IP exceptions: the declared arrays replace the stored ones as a
+      // whole, in upsert and prune mode alike.
       const configRepo = manager.getRepository(SystemConfig);
-      const existing = await configRepo.findOne({ where: { id: SYSTEM_CONFIG_ROW_ID } });
+      const existing = await configRepo.findOne({
+        where: { id: SYSTEM_CONFIG_ROW_ID },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const patch: Partial<SystemConfig> = {};
+      if (toolPolicies !== undefined) {
+        const unchanged =
+          existing && isDeepStrictEqual(existing.toolPolicies ?? null, toolPolicies);
+        if (!unchanged) patch.toolPolicies = toolPolicies;
+        toolPoliciesResult = `${unchanged ? 'unchanged' : 'replaced'} (${toolPolicies.length} rules)`;
+      }
+      if (allowedCidrs !== undefined) {
+        const unchanged =
+          existing && isDeepStrictEqual(existing.network?.allowedCidrs ?? null, allowedCidrs);
+        // Only the allowlist is declared; keep the other network settings.
+        if (!unchanged) patch.network = { ...existing?.network, allowedCidrs };
+        allowedCidrsResult = `${unchanged ? 'unchanged' : 'replaced'} (${allowedCidrs.length} ranges)`;
+      }
       if (!existing) {
         await configRepo.save(
-          configRepo.create({ ...createDefaultSystemConfigFields(), toolPolicies }),
+          configRepo.create({ ...createDefaultSystemConfigFields(), ...patch }),
         );
-        toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
-      } else if (isDeepStrictEqual(existing.toolPolicies ?? null, toolPolicies)) {
-        toolPoliciesResult = `unchanged (${toolPolicies.length} rules)`;
-      } else {
-        await configRepo.update({ id: existing.id ?? SYSTEM_CONFIG_ROW_ID }, {
-          toolPolicies,
-        } as never);
-        toolPoliciesResult = `replaced (${toolPolicies.length} rules)`;
+      } else if (Object.keys(patch).length > 0) {
+        await configRepo.update({ id: existing.id ?? SYSTEM_CONFIG_ROW_ID }, patch as never);
       }
+    }
+    if (userGroups !== undefined) {
+      if (!manager.queryRunner) throw new Error('Missing settings sync transaction runner');
+      await runInDatabaseTransaction(manager.queryRunner, () =>
+        reconcileUserGroups(userGroups, counts.userGroups),
+      ).result;
     }
   });
   logger.log(
     `Settings sync completed: servers (${counts.servers.created} created, ${counts.servers.updated} updated, ${counts.servers.unchanged} unchanged, ${counts.servers.deleted} deleted); groups (${counts.groups.created} created, ${counts.groups.updated} updated, ${counts.groups.unchanged} unchanged, ${counts.groups.deleted} deleted)`,
   );
+  if (userGroups !== undefined)
+    logger.log(
+      `Settings sync: user groups (${counts.userGroups.created} created, ${counts.userGroups.updated} updated, ${counts.userGroups.unchanged} unchanged)`,
+    );
   if (toolPolicies !== undefined)
     logger.log(`Settings sync: systemConfig.toolPolicies ${toolPoliciesResult}`);
+  if (allowedCidrs !== undefined)
+    logger.log(`Settings sync: systemConfig.network.allowedCidrs ${allowedCidrsResult}`);
 }

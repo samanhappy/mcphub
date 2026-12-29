@@ -1,0 +1,1081 @@
+{
+  "name": "martllm",
+  "display_name": "MartLLM",
+  "description": "Hosted MCP server for one MartLLM account, in two halves. Media: list models and their prices, price a request for free before it runs (quote), make and edit pictures, start videos and music, make speech, and wait for the files. Beyond media it also touches the outside world, which is worth knowing before enabling it for a group: publish_to posts a finished file where other people see it (a public link or a connected service), vault_call sends a request to another service such as Shopify, Slack or Notion with a saved key filled in on MartLLM's side, save_kit stores a character or product so later pictures keep it the same, and the studio_* tools make finished ads; studio_schedule_ads goes further and runs new paid ads on a schedule, and meta_ads_launch builds a Facebook campaign from work made here (created paused). Sign in with your account (or send an API key). Anything it makes or runs is paid from that account's prepaid balance, failed requests cost nothing, and the prices-only endpoint makes nothing at all.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AL-Global-Org/martllm"
+  },
+  "homepage": "https://martllm.com/docs/mcp",
+  "author": {
+    "name": "MartLLM",
+    "url": "https://martllm.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation",
+    "AI Systems"
+  ],
+  "tags": [
+    "video-generation",
+    "image-generation",
+    "music",
+    "text-to-speech",
+    "media"
+  ],
+  "arguments": {
+    "MARTLLM_API_KEY": {
+      "description": "API key from https://martllm.com/dashboard/keys (only for the API-key installation)",
+      "required": false,
+      "example": "mart_..."
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://api.martllm.com/mcp/connect",
+      "description": "Hosted Streamable HTTP with OAuth sign-in. Use an OAuth-capable MCP client, sign in to MartLLM in the browser and press Allow; there is no key to paste. Tool calls are paid from that account's balance.",
+      "recommended": true
+    },
+    "http-api-key": {
+      "type": "http",
+      "url": "https://api.martllm.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MARTLLM_API_KEY}"
+      },
+      "description": "The same tools with an API key instead of a sign-in: open Dashboard > Add Server, choose Streamable HTTP, enter https://api.martllm.com/mcp and add the header Authorization: Bearer YOUR_MARTLLM_API_KEY."
+    },
+    "http-prices": {
+      "type": "http",
+      "url": "https://api.martllm.com/mcp/public",
+      "description": "Prices only, no key and no account: three read-only tools (list_models, get_model, quote) that look up models and price a request. It cannot make anything or spend money."
+    }
+  },
+  "examples": [
+    {
+      "title": "Price a video first",
+      "description": "Check what a request would cost without making anything.",
+      "prompt": "Use MartLLM to quote a 5 second 720p video of a paper boat on a rainy street, and tell me the price before starting it."
+    },
+    {
+      "title": "Make a product picture",
+      "description": "Make a picture from a prompt and get its link.",
+      "prompt": "Use MartLLM to make a square product photo of a ceramic mug on a wooden table in morning light."
+    },
+    {
+      "title": "Check the balance",
+      "description": "Read what you can spend, without spending anything.",
+      "prompt": "Use MartLLM to show my balance."
+    }
+  ],
+  "tools": [
+    {
+      "name": "quote",
+      "description": "Check a request against a model and price it without making anything.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model id."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to make."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "A video's first frame or the picture to edit (https:// link or data: URI), as start_video and edit_image take it."
+          },
+          "end_image_url": {
+            "type": "string",
+            "description": "The last frame, for models that make a transition."
+          },
+          "duration_seconds": {
+            "type": "number",
+            "description": "Length in seconds, as start_video and start_music take it."
+          },
+          "resolution": {
+            "type": "string",
+            "description": "e.g. 720p, when the model lists resolutions."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "e.g. 16:9, when the model lists aspect ratios."
+          },
+          "size": {
+            "type": "string",
+            "description": "Width x height, e.g. 1024x1024, when an image model lists sizes."
+          },
+          "n": {
+            "type": "integer",
+            "description": "How many pictures, 1 to 10."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional: the budget the request will be sent with; the answer's within_max_cost says whether it fits."
+          },
+          "options": {
+            "type": "object",
+            "description": "Any other option from get_model's parameters schema.",
+            "additionalProperties": true
+          },
+          "input_images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures to work from (https:// links, data: URIs or picture links from generate_image): the pictures to edit, or a video's reference pictures. One first frame can go in image_url instead."
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The same as input_images, under the name some other media APIs use."
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "list_models",
+      "description": "Models you can call now, with their price.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "Only models of this type: chat, image, video, music, speech or transcription.",
+            "enum": [
+              "chat",
+              "image",
+              "video",
+              "music",
+              "speech",
+              "transcription"
+            ]
+          },
+          "search": {
+            "type": "string",
+            "description": "Only models whose id or name contains these words, e.g. seedance or kling."
+          },
+          "query": {
+            "type": "string",
+            "description": "The same as search: agents often send it under this name."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "How many models to return, 1 to 200. Default 50."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Skip this many models: the next_offset of the previous answer."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_model",
+      "description": "One model: its price, what it makes and the options it takes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The model id, e.g. bytedance/seedance-2-0-fast-image-to-video."
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "generate_image",
+      "description": "Make one picture from a prompt and get its file link.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "An image model id. Leave it out when the user has not named a model and has a usual one (my_setup); if they have none, the call says so."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to make."
+          },
+          "n": {
+            "type": "integer",
+            "description": "How many pictures, 1 to 10. Default 1."
+          },
+          "size": {
+            "type": "string",
+            "description": "Width x height, e.g. 1024x1024, when the model lists sizes."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "Shape, e.g. 16:9, when the model lists aspect ratios."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional: leave it out unless the user set a budget. To cap the cost, send quote's max_cost_usd (what is held while it runs), never its cost_usd: a max_cost below what can be held is refused before anything is spent."
+          },
+          "return_image": {
+            "type": "boolean",
+            "description": "Also return the pictures themselves in the answer, so you can look at them."
+          },
+          "kit": {
+            "type": "string",
+            "description": "The id (kit_...) or name of one of your brand kits (list_kits): its pictures, style notes and voice go into this request, so the same character, product or look comes back from any model."
+          },
+          "options": {
+            "type": "object",
+            "description": "Any other option from get_model's parameters schema.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "edit_image",
+      "description": "Edit or restyle a picture with a prompt and get the result link.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "An image model id. Leave it out when the user has not named a model and has a usual one (my_setup); if they have none, the call says so."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to make."
+          },
+          "n": {
+            "type": "integer",
+            "description": "How many pictures, 1 to 10. Default 1."
+          },
+          "size": {
+            "type": "string",
+            "description": "Width x height, e.g. 1024x1024, when the model lists sizes."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "Shape, e.g. 16:9, when the model lists aspect ratios."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional: leave it out unless the user set a budget. To cap the cost, send quote's max_cost_usd (what is held while it runs), never its cost_usd: a max_cost below what can be held is refused before anything is spent."
+          },
+          "return_image": {
+            "type": "boolean",
+            "description": "Also return the pictures themselves in the answer, so you can look at them."
+          },
+          "kit": {
+            "type": "string",
+            "description": "The id (kit_...) or name of one of your brand kits (list_kits): its pictures, style notes and voice go into this request, so the same character, product or look comes back from any model."
+          },
+          "options": {
+            "type": "object",
+            "description": "Any other option from get_model's parameters schema.",
+            "additionalProperties": true
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The picture to change: an https:// link or a data: URI."
+          },
+          "input_images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures to work from (https:// links, data: URIs or picture links from generate_image): the pictures to edit, or a video's reference pictures. One first frame can go in image_url instead."
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The same as input_images, under the name some other media APIs use."
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "start_video",
+      "description": "Start a video job from a prompt and poll the job for its files.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "A video model id. Leave it out when the user has not named a model and has a usual one (my_setup); if they have none, the call says so."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to make."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "The first frame (https:// link or data: URI); needed by image-to-video models."
+          },
+          "end_image_url": {
+            "type": "string",
+            "description": "The last frame, for models that make a transition."
+          },
+          "duration_seconds": {
+            "type": "number",
+            "description": "Length in seconds; one of the lengths get_model lists."
+          },
+          "resolution": {
+            "type": "string",
+            "description": "e.g. 720p, when the model lists resolutions."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "e.g. 16:9, when the model lists aspect ratios."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional: leave it out unless the user set a budget. To cap the cost, send quote's max_cost_usd (what is held while it runs), never its cost_usd: a max_cost below what can be held is refused before anything is spent."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Send the same key when you retry, so a retry never starts or pays for a second video."
+          },
+          "kit": {
+            "type": "string",
+            "description": "The id (kit_...) or name of one of your brand kits (list_kits): its pictures, style notes and voice go into this request, so the same character, product or look comes back from any model."
+          },
+          "options": {
+            "type": "object",
+            "description": "Any other option from get_model's parameters schema.",
+            "additionalProperties": true
+          },
+          "input_images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures to work from (https:// links, data: URIs or picture links from generate_image): the pictures to edit, or a video's reference pictures. One first frame can go in image_url instead."
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The same as input_images, under the name some other media APIs use."
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "image_to_video",
+      "description": "Turn a still picture into a video job and poll it for its files.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "The video model id: one that takes a first frame (image-to-video) or reference pictures (reference-to-video). Leave it out when the user has not named a model and has a usual one (my_setup)."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What happens in the video: motion, camera, sound."
+          },
+          "image_model": {
+            "type": "string",
+            "description": "The image model that makes the picture(s). Leave it out when you send image_url, or to use the usual picture model (my_setup)."
+          },
+          "image_prompt": {
+            "type": "string",
+            "description": "What the picture shows. Default: prompt."
+          },
+          "image_url": {
+            "type": "string",
+            "description": "Use this picture instead of making one: https:// link, data: URI or a picture link from generate_image."
+          },
+          "pictures": {
+            "type": "integer",
+            "description": "How many pictures to make, 1 to 4. As first frames: one video from each. As references: one video from all of them. Default 1."
+          },
+          "use_as": {
+            "type": "string",
+            "description": "first_frame (each picture starts its own video) or reference (every picture goes into one video as a reference: character, product, style). Default: what the video model takes: reference for a reference-to-video model, else first_frame when it takes a first frame."
+          },
+          "image_options": {
+            "type": "object",
+            "description": "Other options for the image model (get_model's parameters schema).",
+            "additionalProperties": true
+          },
+          "duration_seconds": {
+            "type": "number",
+            "description": "Video length in seconds; one of the lengths get_model lists."
+          },
+          "resolution": {
+            "type": "string",
+            "description": "Video resolution, e.g. 720p."
+          },
+          "aspect_ratio": {
+            "type": "string",
+            "description": "Shape of the picture AND the video, e.g. 9:16, so the first frame fits the video."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional cap for EACH video: leave it out unless the user set a budget. Send a quote's max_cost_usd, never its cost_usd."
+          },
+          "kit": {
+            "type": "string",
+            "description": "The id (kit_...) or name of one of your brand kits (list_kits), for the picture and the video."
+          },
+          "options": {
+            "type": "object",
+            "description": "Other options for the video model (get_model's parameters schema).",
+            "additionalProperties": true
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Send the same key when you retry, so a retry never starts or pays for a video twice (the picture step is made again)."
+          },
+          "input_images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures to work from (https:// links, data: URIs or picture links from generate_image): the pictures to edit, or a video's reference pictures. One first frame can go in image_url instead."
+          },
+          "images": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The same as input_images, under the name some other media APIs use."
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "start_music",
+      "description": "Start a music or sound job and poll it for its file.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "A music model id."
+          },
+          "prompt": {
+            "type": "string",
+            "description": "What to make."
+          },
+          "duration_seconds": {
+            "type": "number",
+            "description": "Length in seconds, when get_model lists lengths."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional: leave it out unless the user set a budget. To cap the cost, send quote's max_cost_usd (what is held while it runs), never its cost_usd: a max_cost below what can be held is refused before anything is spent."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Send the same key when you retry, so a retry never starts or pays for a second track."
+          },
+          "kit": {
+            "type": "string",
+            "description": "The id (kit_...) or name of one of your brand kits (list_kits): its style notes (and voice, where the model has it) go into this request."
+          },
+          "options": {
+            "type": "object",
+            "description": "Any other option from get_model's parameters schema.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "model",
+          "prompt"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "make_speech",
+      "description": "Make a spoken clip from text and get its file link.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "A text-to-speech model id (list_models type speech)."
+          },
+          "input": {
+            "type": "string",
+            "description": "The words to say."
+          },
+          "voice": {
+            "type": "string",
+            "description": "A voice from get_model's parameters (voice.enum). Left out: the model's first voice."
+          },
+          "speed": {
+            "type": "number",
+            "description": "1 is normal, when get_model lists speed."
+          },
+          "response_format": {
+            "type": "string",
+            "description": "mp3 (default) or another format get_model lists."
+          },
+          "max_cost": {
+            "type": "number",
+            "description": "Optional: leave it out unless the user set a budget. To cap the cost, send quote's max_cost_usd."
+          },
+          "kit": {
+            "type": "string",
+            "description": "The id (kit_...) or name of one of your brand kits whose voice to use."
+          },
+          "options": {
+            "type": "object",
+            "description": "Any other option from get_model's parameters schema.",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "model",
+          "input"
+        ],
+        "additionalProperties": true
+      }
+    },
+    {
+      "name": "publish_to",
+      "description": "Post a finished file where other people see it: a public link or a connected service.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "link_id": {
+            "type": "string",
+            "description": "The connection (from list_connections). Or say provider when the account has one connection to it."
+          },
+          "provider": {
+            "type": "string",
+            "description": "The service id, e.g. gdrive, bucket, woocommerce (from list_connections)."
+          },
+          "job_id": {
+            "type": "string",
+            "description": "A finished job: all its files are sent."
+          },
+          "file_id": {
+            "type": "string",
+            "description": "One library file (file_...)."
+          },
+          "studio_item": {
+            "type": "string",
+            "description": "One Ads Studio file by its id from studio_list_media (<run id>:<step key>, or upload:<id>)."
+          },
+          "target_id": {
+            "type": "string",
+            "description": "Where it goes (a place id from list_connection_items); leave out for the service's MartLLM folder or default."
+          },
+          "target_name": {
+            "type": "string",
+            "description": "The place's name, shown in the history."
+          },
+          "title": {
+            "type": "string",
+            "description": "A video's title, a post's or photo's alt text."
+          },
+          "caption": {
+            "type": "string",
+            "description": "The post's text or description, as the user wants it."
+          },
+          "visibility": {
+            "type": "string",
+            "description": "Who sees it: one of the service's visibilities (e.g. private, unlisted, public)."
+          },
+          "post_options": {
+            "type": "object",
+            "description": "The service's own post choices (GET /v1/connections/links/{link_id}/send-options), as text.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "vault_call",
+      "description": "Send one request to another service (Shopify, Slack, Notion) with a saved key filled in by MartLLM.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "description": "GET, POST, PUT, PATCH, DELETE or HEAD (default GET)."
+          },
+          "url": {
+            "type": "string",
+            "description": "The full https:// link; may hold {{vault:NAME}}."
+          },
+          "headers": {
+            "type": "object",
+            "description": "Header name to value; a value may hold {{vault:NAME}} (like Authorization: Bearer {{vault:notion}}).",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "body": {
+            "description": "A text body sent as is, or a JSON object sent as JSON; may hold {{vault:NAME}}."
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "save_kit",
+      "description": "Save a character, product or look as a kit so later pictures keep it the same.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The kit's name, 1 to 60 characters, e.g. Mia or Summer campaign."
+          },
+          "style": {
+            "type": "string",
+            "description": "The look in words, added to every prompt made with the kit, e.g. warm film look, soft window light. Up to 1000 characters."
+          },
+          "voice": {
+            "type": "string",
+            "description": "A voice name for voice-overs, as the speech model lists it."
+          },
+          "pictures": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Pictures of the character or product, the most important first."
+          },
+          "label": {
+            "type": "string",
+            "description": "What the pictures show, e.g. face or bottle front."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_make_ad",
+      "description": "Make a finished ad from a template, a product and optional characters.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "description": "The template id from studio_list_templates."
+          },
+          "changes": {
+            "type": "string",
+            "description": "Optional changes in plain words: a different setting, tone or ending, the offer to mention."
+          },
+          "products": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Product ids from studio_add_product or studio_import_brand (usually one)."
+          },
+          "characters": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional character ids from studio_list_characters or studio_make_avatar. Leave out to have the characters cast by AI."
+          },
+          "brand_id": {
+            "type": "string",
+            "description": "Optional brand kit id from studio_list_brands: the ad follows its voice, colors and audience."
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Optional project id from studio_list_projects: the ad is filed in it."
+          },
+          "aspect": {
+            "type": "string",
+            "description": "Optional shape: 9:16 (default for video), 4:5, 1:1 or 16:9."
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional spoken and caption language, e.g. Spanish. Default English."
+          },
+          "variants": {
+            "type": "integer",
+            "description": "How many different ads to make, 1 to 4. Default 1. Each is billed on its own."
+          },
+          "brief": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "character": {
+                "type": "string",
+                "description": "Who is in it: look, age, energy, how they talk."
+              },
+              "hook": {
+                "type": "string",
+                "description": "The idea for the first seconds."
+              },
+              "details": {
+                "type": "string",
+                "description": "The small things that matter to the user."
+              },
+              "keep_script": {
+                "type": "boolean",
+                "description": "studio_remake_ad: the same words and beats as the reference ad, only the product changes."
+              },
+              "doc": {
+                "type": "string",
+                "description": "A longer brief in the user's words (up to 20,000 characters)."
+              }
+            },
+            "description": "Optional brief, like a senior editor's: only what the user said.",
+            "additionalProperties": false
+          },
+          "quality": {
+            "type": "string",
+            "description": "Optional video quality: 480p (a cheaper draft), 720p (default) or 1080p (sharper, costs more). dry_run shows each price."
+          },
+          "finish": {
+            "type": "string",
+            "description": "Optional edit: tight (a tighter cut, no music), music (a tighter cut plus a music score) or join (the clips joined as made). Default: the style's own."
+          },
+          "step_by_step": {
+            "type": "boolean",
+            "description": "The ad stops for the user's yes after its plan (with the full price) and after its pictures (before any clip): status waiting; studio_continue_ad goes on. Default false: made in one go."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Only price it: nothing is made or charged."
+          }
+        },
+        "required": [
+          "template_id",
+          "products"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "studio_schedule_ads",
+      "description": "Make new paid ads on a schedule, for example every Monday.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "description": "The ad style id from studio_list_templates, or drama-script for a drama from the script."
+          },
+          "changes": {
+            "type": "string",
+            "description": "What each run's ads should say or change, in plain words (a new hook each time, this week's offer...)."
+          },
+          "script": {
+            "type": "string",
+            "description": "With template_id drama-script: the script or story idea."
+          },
+          "ads": {
+            "type": "integer",
+            "description": "How many different ads each run makes, 1 to 4. Default 1."
+          },
+          "every": {
+            "type": "string",
+            "description": "How often: daily, weekly, monthly or hours.",
+            "enum": [
+              "daily",
+              "weekly",
+              "monthly",
+              "hours"
+            ]
+          },
+          "at_time": {
+            "type": "string",
+            "description": "Time of day, HH:MM (24 h), in timezone. With hours: the first run of the day."
+          },
+          "weekdays": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "description": "With weekly: the days, 0 = Sunday, 1 = Monday ... 6 = Saturday."
+          },
+          "month_day": {
+            "type": "integer",
+            "description": "With monthly: the day of the month, 1 to 31."
+          },
+          "every_hours": {
+            "type": "integer",
+            "description": "With hours: every 1 to 72 hours."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone, e.g. America/New_York."
+          },
+          "max_runs_per_month": {
+            "type": "integer",
+            "description": "Optional limit on runs in a month."
+          },
+          "name": {
+            "type": "string",
+            "description": "Optional name, e.g. Monday ads."
+          },
+          "products": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Product ids the ads are for."
+          },
+          "characters": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional character ids."
+          },
+          "brand_id": {
+            "type": "string",
+            "description": "Optional brand kit id."
+          },
+          "project_id": {
+            "type": "string",
+            "description": "Optional project id the ads are filed in."
+          },
+          "aspect": {
+            "type": "string",
+            "description": "Optional shape: 9:16, 4:5, 1:1 or 16:9."
+          },
+          "language": {
+            "type": "string",
+            "description": "Optional spoken and caption language."
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Only price it (per run and per month) and say when it would first run: nothing is saved."
+          }
+        },
+        "required": [
+          "template_id",
+          "every",
+          "products"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "meta_ads_launch",
+      "description": "Build a whole paused Facebook sales campaign from work made here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account_id": {
+            "type": "string",
+            "description": "The ad account (act_...); leave it out when the Facebook login has one."
+          },
+          "name": {
+            "type": "string",
+            "description": "Campaign name."
+          },
+          "link": {
+            "type": "string",
+            "description": "The full https:// page the ads open."
+          },
+          "daily_budget": {
+            "type": "string",
+            "description": "Daily budget in the ad account's currency, e.g. \"50\" for 50.00 a day. Only a number the user gave."
+          },
+          "audience": {
+            "type": "object",
+            "properties": {
+              "worldwide": {
+                "type": "boolean",
+                "description": "true = every country."
+              },
+              "countries": {
+                "type": [
+                  "null",
+                  "array"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "description": "Two-letter country codes, when not worldwide, e.g. [\"US\"]."
+              },
+              "age_min": {
+                "type": "integer",
+                "description": "Default 18."
+              },
+              "age_max": {
+                "type": "integer",
+                "description": "Default 65 (65 and older)."
+              }
+            },
+            "description": "Who sees the ads.",
+            "additionalProperties": false
+          },
+          "page_id": {
+            "type": "string",
+            "description": "The Facebook Page the ads run on (meta_ads_account); optional when only one Page can advertise."
+          },
+          "pixel_id": {
+            "type": "string",
+            "description": "The pixel that tracks purchases (meta_ads_account); optional when the account clearly uses one."
+          },
+          "primary_text": {
+            "type": "string",
+            "description": "The ad's main text, for every ad without its own."
+          },
+          "headline": {
+            "type": "string",
+            "description": "Short headline."
+          },
+          "description": {
+            "type": "string",
+            "description": "Optional line under the headline."
+          },
+          "bid": {
+            "type": "object",
+            "description": "Optional bid strategy, default lowest cost: {\"strategy\": \"COST_CAP\" or \"BID_CAP\", \"amount\": \"45\"} or {\"strategy\": \"MIN_ROAS\", \"roas_floor\": 1.2}.",
+            "additionalProperties": true
+          },
+          "creatives": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "job_id": {
+                  "type": "string",
+                  "description": "A finished video job from start_video."
+                },
+                "file_id": {
+                  "type": "string",
+                  "description": "A library file (file_...) from list_library."
+                },
+                "url": {
+                  "type": "string",
+                  "description": "A picture link from generate_image or edit_image, or any public https:// link to a picture or video."
+                },
+                "index": {
+                  "type": "integer",
+                  "description": "Which file of the job, 0 for the first (default)."
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "image or video, only when a link does not show which."
+                },
+                "creative_id": {
+                  "type": "string",
+                  "description": "Reuse an ad creative already on the ad account instead (keeps its likes and comments)."
+                },
+                "primary_text": {
+                  "type": "string",
+                  "description": "Text for this ad only."
+                },
+                "headline": {
+                  "type": "string",
+                  "description": "Headline for this ad only."
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "1 to 10 pictures or videos, one ad each."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "description": "Send the same key when you retry, so a retry never builds a second campaign."
+          }
+        },
+        "required": [
+          "link",
+          "daily_budget",
+          "audience",
+          "primary_text",
+          "creatives"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}

@@ -1,3 +1,5 @@
+import { requireAdmin } from '../utils/requireAdmin.js';
+import { marketplacePluginName, validPluginName } from '../utils/marketplaceBase.js';
 import { isSkillsDeliveryMode, SKILLS_DELIVERY_MODES } from '../types/hostedSkill.js';
 import { getSmartRoutingNameError } from '../utils/smartRoutingPath.js';
 import { getGroupDao, getUserDao } from '../dao/index.js';
@@ -12,6 +14,7 @@ const GROUP_AUDIT_FIELDS = new Set([
   'description',
   'instructions',
   'skillsDelivery',
+  'pluginName',
   'servers',
   'visibility',
   'sharedWithUsers',
@@ -77,6 +80,9 @@ const validateGroupServersConfig = (servers: unknown): string | null => {
 
   for (const server of servers) {
     if (typeof server === 'string') {
+      if (server.length === 0) {
+        return 'Server name must be a non-empty string';
+      }
       continue;
     }
 
@@ -472,6 +478,20 @@ export const updateExistingGroup = async (req: Request, res: Response): Promise<
 
     // Allow updating servers along with other fields
     const updateData: Partial<IGroup> = {};
+    const { pluginName } = req.body;
+    if (pluginName !== undefined) {
+      if (!(await requireAdmin(req, res))) return;
+      if (!validPluginName(pluginName)) {
+        res.status(400).json({ success: false, message: 'Invalid plugin name' });
+        return;
+      }
+      const groups = await getGroupDao().findAll();
+      if (groups.some((g) => g.id !== id && marketplacePluginName(g) === pluginName)) {
+        res.status(409).json({ success: false, message: 'Plugin name already in use' });
+        return;
+      }
+      updateData.pluginName = pluginName;
+    }
     if (visibility !== undefined) updateData.visibility = visibility;
     if (sharedWithUserGroups !== undefined)
       updateData.sharedWithUserGroups = [
@@ -562,49 +582,13 @@ export const updateGroupServersBatch = async (req: Request, res: Response): Prom
       return;
     }
 
-    // Validate server configurations if provided in new format
-    for (const server of servers) {
-      if (typeof server === 'object' && server !== null) {
-        if (!server.name || typeof server.name !== 'string') {
-          res.status(400).json({
-            success: false,
-            message: 'Each server configuration must have a valid name',
-          });
-          return;
-        }
-        if (!isValidPreserveToolNames(server.preserveToolNames)) {
-          res
-            .status(400)
-            .json({
-              success: false,
-              message: 'Server preserveToolNames must be a boolean when provided',
-            });
-          return;
-        }
-
-        if (!isValidServerAlias(server.alias)) {
-          res.status(400).json({
-            success: false,
-            message: 'Server alias must be a string when provided',
-          });
-          return;
-        }
-        if (!isValidPinnedTools(server.pinnedTools)) {
-          res.status(400).json({ success: false, message: PINNED_TOOLS_MESSAGE });
-          return;
-        }
-        if (
-          !isValidCapabilitySelection(server.tools) ||
-          !isValidCapabilitySelection(server.prompts) ||
-          !isValidCapabilitySelection(server.resources)
-        ) {
-          res.status(400).json({
-            success: false,
-            message: 'Tools, prompts, and resources must each be "all" or an array of strings',
-          });
-          return;
-        }
-      }
+    const validationError = validateGroupServersConfig(servers);
+    if (validationError) {
+      res.status(400).json({
+        success: false,
+        message: validationError,
+      });
+      return;
     }
 
     const updatedGroup = await updateGroupServers(id, servers);

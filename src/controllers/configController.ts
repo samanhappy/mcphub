@@ -236,8 +236,14 @@ export const getMcpSettingsJson = async (req: Request, res: Response): Promise<v
         groups,
         systemConfig,
         userConfigs,
-        oauthClients: omitSensitiveFields(oauthClients, ['clientSecret']),
-        oauthTokens: omitSensitiveFields(oauthTokens, ['accessToken', 'refreshToken']),
+        oauthClients: omitSensitiveFields(oauthClients, ['clientSecret', 'clientSecretHash']),
+        oauthTokens: omitSensitiveFields(oauthTokens, [
+          'accessToken',
+          'accessTokenHash',
+          'refreshToken',
+          'refreshTokenHash',
+          'rotatedRefreshTokenHash',
+        ]),
         bearerKeys: omitSensitiveFields(bearerKeys, ['token', 'tokenHash', 'lastUsedAt']),
       };
 

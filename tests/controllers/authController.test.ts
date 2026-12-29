@@ -204,6 +204,20 @@ describe('authController.getCurrentUser', () => {
   });
 });
 
+describe('authController.getCurrentUser auth method', () => {
+  it('reports how the current request authenticated', () => {
+    const json = jest.fn();
+    getCurrentUser(
+      { user: { username: 'alice', isAdmin: true }, authVia: 'sso' } as unknown as Request,
+      { json, status: jest.fn(() => ({ json })) } as unknown as Response,
+    );
+
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({ user: expect.objectContaining({ authVia: 'sso' }) }),
+    );
+  });
+});
+
 describe('authController.login audit trail', () => {
   const callLoginWithBody = async (body: Record<string, unknown>) => {
     const req = {

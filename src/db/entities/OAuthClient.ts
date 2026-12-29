@@ -18,8 +18,12 @@ export class OAuthClient {
   @Column({ name: 'client_id', type: 'varchar', length: 255, unique: true })
   clientId: string;
 
+  // Raw value: empty once hashed storage is enabled (shouldStoreHashedOAuthCredentials)
   @Column({ name: 'client_secret', type: 'varchar', length: 255, nullable: true })
-  clientSecret?: string;
+  clientSecret?: string | null;
+
+  @Column({ name: 'client_secret_hash', type: 'varchar', length: 64, nullable: true })
+  clientSecretHash?: string | null;
 
   @Column({ type: 'varchar', length: 255 })
   name: string;

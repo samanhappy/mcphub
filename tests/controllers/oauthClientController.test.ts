@@ -16,6 +16,7 @@ jest.mock('../../src/models/OAuth.js', () => ({
 }));
 
 import {
+  createClient,
   getAllClients,
   getClient,
   updateClient,
@@ -159,5 +160,32 @@ describe('oauthClientController authorization', () => {
     expect(updateOAuthClientMock).not.toHaveBeenCalled();
     expect(status).toHaveBeenCalledWith(403);
     expect(json).toHaveBeenCalledWith({ success: false, message: 'Forbidden' });
+  });
+
+  it('returns the raw clientSecret once on createClient even if DAO returns only clientSecretHash', async () => {
+    createOAuthClientMock.mockImplementation(async (client: Record<string, unknown>) => ({
+      ...client,
+      clientSecret: undefined,
+      clientSecretHash: 'f'.repeat(64),
+    }));
+
+    const { json, status, response } = createResponse();
+    const req = {
+      body: {
+        name: 'Hashed Client',
+        redirectUris: ['https://app.example/cb'],
+      },
+      user: { username: 'alice', isAdmin: false },
+    } as unknown as Request;
+
+    await createClient(req, response);
+
+    expect(status).toHaveBeenCalledWith(201);
+    const payload = json.mock.calls[0][0] as {
+      client: { clientSecret?: string; clientSecretHash?: string };
+    };
+    expect(payload.client.clientSecret).toMatch(/^[0-9a-f]{64}$/);
+    expect(payload.client.clientSecret).not.toBe('f'.repeat(64));
+    expect(payload.client.clientSecretHash).toBeUndefined();
   });
 });

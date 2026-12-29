@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   Activity,
@@ -19,6 +20,7 @@ import {
 } from '@/services/activityService';
 import Pagination from '@/components/ui/Pagination';
 import AppLoading from '@/components/ui/AppLoading';
+import { Select } from '@/components/ui/Select';
 
 // Pagination info type
 interface PaginationInfo {
@@ -31,6 +33,16 @@ interface PaginationInfo {
 }
 
 const STATUS_OPTIONS: ActivityStatus[] = ['success', 'error'];
+
+const TH_STYLE: React.CSSProperties = {
+  padding: '9px 12px',
+  textAlign: 'left',
+  fontSize: 11,
+  color: 'var(--hub-ink-3)',
+  textTransform: 'uppercase',
+  letterSpacing: '0.08em',
+  fontWeight: 500,
+};
 
 const isValidStatus = (value: string): value is ActivityStatus =>
   STATUS_OPTIONS.includes(value as ActivityStatus);
@@ -564,102 +576,129 @@ const ActivityView: React.FC = () => {
 
     return (
       <div className="hub-card overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full">
-            <thead style={{ background: 'var(--hub-bg-2)' }}>
-              <tr>
-                {[
-                  t('activity.timestamp'),
-                  t('activity.server'),
-                  t('activity.tool'),
-                  t('activity.duration'),
-                  t('activity.status'),
-                  t('activity.group'),
-                  t('activity.user'),
-                  t('activity.key'),
-                  t('activity.sourceIp'),
-                  t('common.actions'),
-                ].map((label) => (
-                  <th
-                    key={label}
-                    className="hub-mono"
-                    style={{
-                      padding: '9px 14px',
-                      textAlign: 'left',
-                      fontSize: 11,
-                      color: 'var(--hub-ink-3)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.08em',
-                      fontWeight: 500,
-                    }}
-                  >
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {activities.map((activity) => (
+        <table className="w-full table-fixed">
+          <thead style={{ background: 'var(--hub-bg-2)' }}>
+            <tr>
+              <th className="hub-mono w-[104px] md:w-[128px]" style={TH_STYLE}>
+                {t('activity.timestamp')}
+              </th>
+              <th className="hub-mono" style={TH_STYLE}>
+                {t('activity.call')}
+              </th>
+              <th
+                className="hub-mono hidden w-[88px] md:table-cell"
+                style={{ ...TH_STYLE, textAlign: 'right' }}
+              >
+                {t('activity.duration')}
+              </th>
+              <th className="hub-mono w-[92px] md:w-[104px]" style={TH_STYLE}>
+                {t('activity.status')}
+              </th>
+              <th className="hub-mono hidden w-[200px] lg:table-cell xl:w-[240px]" style={TH_STYLE}>
+                {t('activity.source')}
+              </th>
+              <th className="w-[52px]" style={TH_STYLE}>
+                <span className="sr-only">{t('common.actions')}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {activities.map((activity) => {
+              const time = new Date(activity.timestamp);
+              const sourceMeta = [activity.group, activity.keyName, activity.sourceIp]
+                .filter(Boolean)
+                .join(' · ');
+              return (
                 <tr
                   key={activity.id}
-                  className="transition-colors hover:bg-[var(--hub-surface-hover)]"
+                  onClick={() => handleViewDetails(activity)}
+                  className="cursor-pointer transition-colors hover:bg-[var(--hub-surface-hover)]"
                   style={{ borderTop: '1px solid var(--hub-line-2)' }}
                 >
                   <td
-                    className="hub-mono whitespace-nowrap"
-                    style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-2)' }}
+                    className="hub-mono hub-num px-3 py-2.5"
+                    title={formatTimestamp(activity.timestamp)}
                   >
-                    {formatTimestamp(activity.timestamp)}
+                    <div
+                      className="whitespace-nowrap text-[12px]"
+                      style={{ color: 'var(--hub-ink-2)' }}
+                    >
+                      {time.toLocaleTimeString()}
+                    </div>
+                    <div
+                      className="whitespace-nowrap text-[11px]"
+                      style={{ color: 'var(--hub-ink-3)' }}
+                    >
+                      {time.toLocaleDateString()}
+                    </div>
                   </td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <span className="hub-tag">{activity.server}</span>
-                  </td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <span className="hub-tag accent">{activity.tool}</span>
+                  <td className="px-3 py-2.5">
+                    <div>
+                      <span className="hub-tag accent max-w-full" title={activity.tool}>
+                        <span className="truncate">{activity.tool}</span>
+                      </span>
+                    </div>
+                    <div className="mt-1">
+                      <span className="hub-tag max-w-full" title={activity.server}>
+                        <span className="truncate">{activity.server}</span>
+                      </span>
+                    </div>
                   </td>
                   <td
-                    className="hub-mono hub-num whitespace-nowrap"
-                    style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-2)' }}
+                    className="hub-mono hub-num hidden whitespace-nowrap px-3 py-2.5 text-right text-[12px] md:table-cell"
+                    style={{ color: 'var(--hub-ink-2)' }}
                   >
                     {formatDuration(activity.duration)}
                   </td>
-                  <td style={{ padding: '10px 14px' }} className="whitespace-nowrap">
-                    <span className={`hub-status ${activity.status === 'success' ? 'ok' : 'err'}`}>
+                  <td className="px-3 py-2.5">
+                    <span
+                      className={`hub-status max-w-full ${activity.status === 'success' ? 'ok' : 'err'}`}
+                    >
                       <span className="hub-dot" />
-                      {activity.status === 'success'
-                        ? t('activity.statusSuccess')
-                        : t('activity.statusError')}
+                      <span className="hub-status-label">
+                        {activity.status === 'success'
+                          ? t('activity.statusSuccess')
+                          : t('activity.statusError')}
+                      </span>
                     </span>
                   </td>
-                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}>
-                    {activity.group || '—'}
-                  </td>
-                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}>
-                    {activity.username || '—'}
-                  </td>
-                  <td style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}>
-                    {activity.keyName || '—'}
-                  </td>
-                  <td
-                    className="hub-mono whitespace-nowrap"
-                    style={{ padding: '10px 14px', fontSize: 12, color: 'var(--hub-ink-3)' }}
-                  >
-                    {activity.sourceIp || '—'}
-                  </td>
-                  <td style={{ padding: '10px 14px' }}>
-                    <button
-                      onClick={() => handleViewDetails(activity)}
-                      className="hub-btn ghost sm"
-                      style={{ color: 'var(--hub-accent)' }}
+                  <td className="hidden px-3 py-2.5 lg:table-cell">
+                    <div
+                      className="truncate text-[12px]"
+                      style={{ color: 'var(--hub-ink-2)' }}
+                      title={activity.username || undefined}
                     >
-                      {t('common.view')}
+                      {activity.username || '—'}
+                    </div>
+                    {sourceMeta && (
+                      <div
+                        className="hub-mono truncate text-[11px]"
+                        style={{ color: 'var(--hub-ink-3)' }}
+                        title={sourceMeta}
+                      >
+                        {sourceMeta}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-2 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleViewDetails(activity);
+                      }}
+                      className="hub-icon-btn sm"
+                      aria-label={t('common.view')}
+                      title={t('common.view')}
+                    >
+                      <Eye size={14} aria-hidden="true" />
                     </button>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     );
   };
@@ -908,21 +947,23 @@ const ActivityView: React.FC = () => {
               <label htmlFor="perPage" className="text-sm text-gray-500 dark:text-gray-400">
                 {t('common.itemsPerPage')}:
               </label>
-              <select
+              <Select
                 id="perPage"
-                value={itemsPerPage}
-                onChange={(e) => {
-                  setItemsPerPage(Number(e.target.value));
+                value={String(itemsPerPage)}
+                onChange={(nextValue) => {
+                  setItemsPerPage(Number(nextValue));
                   setCurrentPage(1);
                 }}
                 disabled={isLoading}
-                className="border border-gray-300 dark:border-gray-600 rounded p-1 text-sm dark:bg-gray-700 dark:text-white outline-none disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <option value={10}>10</option>
-                <option value={20}>20</option>
-                <option value={50}>50</option>
-                <option value={100}>100</option>
-              </select>
+                size="sm"
+                className="w-20"
+                options={[
+                  { value: '10', label: '10' },
+                  { value: '20', label: '20' },
+                  { value: '50', label: '50' },
+                  { value: '100', label: '100' },
+                ]}
+              />
             </div>
           </div>
         </>

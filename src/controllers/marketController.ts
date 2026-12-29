@@ -29,7 +29,7 @@ export const getHostedMarketCatalog = async (req: Request, res: Response): Promi
       : /\/categories\/?$/i.test(req.path) ? 'categories' : 'servers';
   const url = new URL(path, HOSTED_REGISTRY_URL);
   if (path === 'servers') {
-    for (const key of ['q', 'category', 'transport', 'page', 'pageSize']) {
+    for (const key of ['q', 'category', 'transport', 'capability', 'page', 'pageSize']) {
       const value = req.query[key];
       if (typeof value === 'string') url.searchParams.set(key, value.slice(0, 128));
     }

@@ -823,3 +823,15 @@ describe('copying personal credentials', () => {
     }
   });
 });
+
+test('suspends file bindings during a destination change and restores the original ciphertext', async () => {
+  const dao = new CredentialBindingDaoImpl();
+  await saveCredentialBinding('shared', 'alice', stdio, { 'env.PERSONAL_KEY': 'value' });
+  const original = await dao.get('shared', 'alice');
+  const restore = dao.suspendForUpdate('shared');
+  await expect(resolveCredentialBinding('shared', 'alice', stdio)).rejects.toThrow();
+  await saveCredentialBinding('other', 'bob', stdio, { 'env.PERSONAL_KEY': 'other' });
+  restore();
+  expect(await dao.get('shared', 'alice')).toEqual(original);
+  expect(await dao.get('other', 'bob')).not.toBeNull();
+});

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { BuiltinPrompt, PromptArgument } from '@/types';
 import { useBuiltinPromptData } from '@/hooks/useBuiltinPromptData';
 import { useAuth } from '@/contexts/AuthContext';
-import { Edit, Trash, Plus, MessageSquare, X, ChevronDown } from 'lucide-react';
+import { Edit3, Trash2, Plus, MessageSquare, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
 import { Switch } from '@/components/ui/ToggleGroup';
@@ -444,18 +444,17 @@ const PromptsPage: React.FC = () => {
                         className="hub-icon-btn sm"
                         title={t('builtinPrompts.edit')}
                       >
-                        <Edit size={13} />
+                        <Edit3 size={13} />
                       </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
                           setPromptToDelete(prompt);
                         }}
-                        className="hub-icon-btn sm"
+                        className="hub-icon-btn sm danger"
                         title={t('builtinPrompts.delete')}
-                        style={{ color: 'var(--hub-err)' }}
                       >
-                        <Trash size={13} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                   )}

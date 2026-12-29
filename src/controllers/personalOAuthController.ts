@@ -1,3 +1,7 @@
+import {
+  createBrowserNonce,
+  setBrowserNonceCookie,
+} from '../services/personalOAuthContinuationService.js';
 import type { Request, Response } from 'express';
 import { getServerDao } from '../dao/DaoFactory.js';
 import { authorizationService, type RequestPrincipal } from '../services/authorizationService.js';
@@ -5,12 +9,12 @@ import {
   PersonalOAuthContext,
   PERSONAL_OAUTH_FLOW_TTL_MS,
   hasPersonalOAuth,
+  hasUsablePersonalOAuthGrant,
   findPersonalOAuthFlowRecord,
   disconnectPersonalOAuth,
 } from '../services/personalOAuthService.js';
 import { withOAuthPendingAuthLock } from '../services/replicaLock.js';
 import {
-  buildPersonalOAuthAuthorizationUrl,
   finishPersonalOAuthExchange,
   startPersonalOAuthFlow,
 } from '../services/personalOAuthFlowService.js';
@@ -76,20 +80,24 @@ export const managePersonalOAuth = async (req: Request, res: Response): Promise<
     let context: PersonalOAuthContext;
     let authorizationUrl: string | undefined;
     if (req.method === 'POST') {
-      const started = await startPersonalOAuthFlow(definition, user.username);
+      const { hash, nonce, cookieId } = createBrowserNonce();
+      const started = await startPersonalOAuthFlow(definition, user.username, {
+        browserNonceHash: hash,
+      });
+      setBrowserNonceCookie(req, res, nonce, cookieId);
       context = started.context;
       authorizationUrl = started.authorizationUrl;
     } else {
       context = await PersonalOAuthContext.load(definition.name, user.username, definition);
-      authorizationUrl = buildPersonalOAuthAuthorizationUrl(definition.name, context);
     }
 
+    const connected = hasUsablePersonalOAuthGrant(context);
     res.json({
       success: true,
       data: {
-        connected: Boolean(context.config.oauth.accessToken),
+        connected,
         authorizationUrl,
-        status: context.config.oauth.accessToken ? 'connected' : 'oauth_required',
+        status: connected ? 'connected' : 'oauth_required',
       },
     });
   } catch (error) {

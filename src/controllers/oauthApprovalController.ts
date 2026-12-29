@@ -52,10 +52,7 @@ export const revokeMyOAuthApproval = async (req: Request, res: Response): Promis
     // Delete grants first: racing exchanges/refreshes cannot resurrect access.
     await dao.deleteByUserAndClient(user.username, approval.clientId);
     await revokeUserClientAuthorizationCodes(user.username, approval.clientId);
-    const tokenDao = getOAuthTokenDao();
-    for (const token of await tokenDao.findByUsername(user.username)) {
-      if (token.clientId === approval.clientId) await tokenDao.revokeToken(token.accessToken);
-    }
+    await getOAuthTokenDao().revokeUserClientTokens(user.username, approval.clientId);
     res.json({ success: true });
   } catch (error) {
     logger.error('Failed to revoke OAuth approval:', error);

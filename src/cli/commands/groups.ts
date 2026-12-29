@@ -31,11 +31,11 @@ export async function run(
     case 'add':
       return add(client, args, globals);
     case 'remove':
-      return remove(client, args);
+      return remove(client, args, globals);
     case 'add-server':
-      return addServer(client, args);
+      return addServer(client, args, globals);
     case 'remove-server':
-      return removeServer(client, args);
+      return removeServer(client, args, globals);
     default:
       throw new CliUsageError(`Unknown groups subcommand: ${sub}`);
   }
@@ -101,32 +101,39 @@ async function add(client: ApiClient, args: string[], globals: GlobalFlags): Pro
   printLine(green(`Created group "${name}" (id: ${res.data?.id ?? 'unknown'}).`));
 }
 
-async function remove(client: ApiClient, args: string[]): Promise<void> {
+async function remove(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const ref = args[0];
   if (!ref) throw new CliUsageError('Usage: mcphub groups remove <id|name>');
   const id = await resolveGroupId(client, ref);
-  await client.delete(`/api/groups/${encodeURIComponent(id)}`);
+  const res = await client.delete(`/api/groups/${encodeURIComponent(id)}`);
+  if (globals.json) return printJson(res);
   printLine(green(`Removed group "${ref}".`));
 }
 
-async function addServer(client: ApiClient, args: string[]): Promise<void> {
+async function addServer(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const [groupRef, serverName] = args;
   if (!groupRef || !serverName) {
     throw new CliUsageError('Usage: mcphub groups add-server <group> <server>');
   }
   const id = await resolveGroupId(client, groupRef);
-  await client.post(`/api/groups/${encodeURIComponent(id)}/servers`, { serverName });
+  const res = await client.post(`/api/groups/${encodeURIComponent(id)}/servers`, { serverName });
+  if (globals.json) return printJson(res);
   printLine(green(`Added "${serverName}" to group "${groupRef}".`));
 }
 
-async function removeServer(client: ApiClient, args: string[]): Promise<void> {
+async function removeServer(
+  client: ApiClient,
+  args: string[],
+  globals: GlobalFlags,
+): Promise<void> {
   const [groupRef, serverName] = args;
   if (!groupRef || !serverName) {
     throw new CliUsageError('Usage: mcphub groups remove-server <group> <server>');
   }
   const id = await resolveGroupId(client, groupRef);
-  await client.delete(
+  const res = await client.delete(
     `/api/groups/${encodeURIComponent(id)}/servers/${encodeURIComponent(serverName)}`,
   );
+  if (globals.json) return printJson(res);
   printLine(green(`Removed "${serverName}" from group "${groupRef}".`));
 }

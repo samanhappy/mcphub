@@ -40,6 +40,30 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(selection?.contentType).toBe('application/json');
     });
 
+    test('accepts +json types only when no other supported type is declared', () => {
+      const requestBody = {
+        content: {
+          'application/json-patch+json': { schema: { type: 'array' } },
+          'application/Merge-Patch+json; charset=utf-8': { schema: { type: 'object' } },
+          'multipart/form-data': { schema: { type: 'object' } },
+        },
+      } as OpenAPIV3.RequestBodyObject;
+
+      expect(selectRequestBodyContent(requestBody)?.contentType).toBe('multipart/form-data');
+
+      delete requestBody.content['multipart/form-data'];
+      expect(selectRequestBodyContent(requestBody)).toEqual({
+        contentType: 'application/json',
+        jsonContentType: 'application/Merge-Patch+json; charset=utf-8',
+        mediaType: { schema: { type: 'object' } },
+      });
+
+      delete requestBody.content['application/Merge-Patch+json; charset=utf-8'];
+      expect(selectRequestBodyContent(requestBody)?.jsonContentType).toBe(
+        'application/json-patch+json',
+      );
+    });
+
     test('returns null when nothing is supported', () => {
       expect(selectRequestBodyContent(undefined)).toBeNull();
       expect(selectRequestBodyContent({} as OpenAPIV3.RequestBodyObject)).toBeNull();
@@ -72,6 +96,18 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(result.properties.meta.items.format).toBeUndefined();
       expect(result.properties.meta.items.description).toContain('base64');
       expect(result.properties.union.anyOf[0].format).toBeUndefined();
+    });
+
+    test('rewrites a nullable binary type list', () => {
+      const transformed = makeMultipartBodySchemaModelFriendly({
+        type: 'object',
+        properties: { file: { type: ['string', 'null'], format: 'binary' } },
+      }) as any;
+
+      expect(transformed.properties.file).toEqual({
+        type: ['string', 'null'],
+        description: expect.stringMatching(/base64/i),
+      });
     });
 
     test('terminates on circular schemas left behind by dereference (#959)', () => {
@@ -118,6 +154,94 @@ describe('openApiRequestBody utils (#1078)', () => {
       expect(parts.map((p) => p.value)).toEqual(['a', 'b']);
 
       expect(() => buildMultipartParts({ file: '!!' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'abcde' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'YWJj=' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'YWJj==' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'YQ=' }, schema)).toThrow(/'file'.*base64/i);
+      expect(() => buildMultipartParts({ file: 'ab+c-d==' }, schema)).toThrow(/'file'.*base64/i);
+    });
+
+    test('decodes valid standard and URL-safe base64 values', () => {
+      const bytes = Buffer.from([0x3c, 0x3f, 0x3e, 0xff]);
+      const standard = bytes.toString('base64');
+      const urlSafe = bytes.toString('base64url');
+      expect(standard).toContain('+');
+      expect(urlSafe).toContain('-');
+
+      expect(buildMultipartParts({ file: standard }, schema)[0].value).toEqual(bytes);
+      expect(buildMultipartParts({ file: urlSafe }, schema)[0].value).toEqual(bytes);
+    });
+
+    test('ignores inherited prototype properties when checking schema properties', () => {
+      const inheritedSchema = {
+        type: 'object',
+        properties: Object.create({
+          file: { type: 'string', format: 'binary' },
+        }),
+      };
+
+      const parts = buildMultipartParts({ file: 'hello' }, inheritedSchema);
+      expect(parts).toEqual([{ name: 'file', value: 'hello' }]);
+    });
+
+    const file = { type: 'string', format: 'binary' };
+    const files = { type: 'array', items: file };
+    const nullType = { type: 'null' };
+
+    test.each([
+      ['anyOf with null', { anyOf: [file, nullType] }],
+      ['oneOf with null', { oneOf: [file, nullType] }],
+      ['a type list with null', { type: ['string', 'null'], format: 'binary' }],
+      ['an allOf wrapper', { description: 'Avatar', allOf: [file] }],
+      ['a union of one or several files', { anyOf: [file, files] }],
+      ['an optional array', { anyOf: [files, nullType] }],
+      ['an array with nullable items', { type: 'array', items: { anyOf: [file, nullType] } }],
+    ])('decodes a file field declared as %s', (_name, upload) => {
+      const bodySchema = { type: 'object', properties: { upload } } as OpenAPIV3.SchemaObject;
+
+      expect(buildMultipartParts({ upload: 'aGk=' }, bodySchema)).toEqual([
+        {
+          name: 'upload',
+          value: Buffer.from('hi'),
+          filename: 'upload',
+          contentType: 'application/octet-stream',
+        },
+      ]);
+    });
+
+    test('decodes file fields that the body takes from an allOf part', () => {
+      const parts = buildMultipartParts({ file: 'aGk=', comment: 'aGk=', name: 'aGk=' }, {
+        allOf: [schema, { type: 'object', properties: { name: { type: 'string' } } }],
+      } as OpenAPIV3.SchemaObject);
+
+      expect(parts.map((part) => part.value)).toEqual([Buffer.from('hi'), 'aGk=', 'aGk=']);
+    });
+
+    test('keeps the text of a field that accepts plain strings next to files', () => {
+      const parts = buildMultipartParts({ image: 'https://example.com/a.png', note: 'hi' }, {
+        type: 'object',
+        properties: {
+          image: { anyOf: [{ type: 'string' }, file] },
+          note: { anyOf: [{ type: 'string' }, nullType] },
+        },
+      } as OpenAPIV3.SchemaObject);
+
+      expect(parts).toEqual([
+        { name: 'image', value: 'https://example.com/a.png' },
+        { name: 'note', value: 'hi' },
+      ]);
+    });
+
+    test('terminates on circular schemas left behind by dereference (#959)', () => {
+      const node: Record<string, unknown> = { type: 'object' };
+      node.properties = { child: { anyOf: [node, nullType] }, self: { allOf: [] } };
+      node.allOf = [node];
+      (node.properties as Record<string, { allOf: unknown[] }>).self.allOf.push(
+        (node.properties as Record<string, unknown>).self,
+      );
+
+      const parts = buildMultipartParts({ child: 'a', self: 'b' }, node as OpenAPIV3.SchemaObject);
+      expect(parts.map((part) => part.value)).toEqual(['a', 'b']);
     });
 
     test('requires an object body', () => {
@@ -128,13 +252,18 @@ describe('openApiRequestBody utils (#1078)', () => {
   describe('serializeMultipartBody', () => {
     test('frames parts between the boundaries and sanitizes header tokens', () => {
       const parts: MultipartPart[] = [
-        { name: 'file', value: Buffer.from('x'), filename: 'a"b\nc.png', contentType: 'image/png' },
+        {
+          name: 'file\\',
+          value: Buffer.from('x'),
+          filename: 'a"b\nc\\d.png\\',
+          contentType: 'image/png',
+        },
         { name: 'comment', value: 'hello' },
       ];
 
       const body = serializeMultipartBody(parts, 'BOUNDARY').toString('utf8');
       expect(body.startsWith('--BOUNDARY\r\n')).toBe(true);
-      expect(body).toContain('name="file"; filename="a_b_c.png"');
+      expect(body).toContain('name="file_"; filename="a_b_c_d.png_"');
       expect(body).toContain('Content-Type: image/png');
       expect(body).toContain('\r\n\r\nhello\r\n');
       expect(body.trimEnd().endsWith('--BOUNDARY--')).toBe(true);

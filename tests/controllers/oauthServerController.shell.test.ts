@@ -16,8 +16,9 @@ jest.mock('../../src/utils/frontendShell.js', () => ({
   injectOAuthConsentShell: jest.fn(),
 }));
 
+const mockGetSystemConfig = jest.fn();
 jest.mock('../../src/dao/index.js', () => ({
-  getSystemConfigDao: () => ({ get: async () => ({}) }),
+  getSystemConfigDao: () => ({ get: mockGetSystemConfig }),
   getGroupDao: jest.fn(),
   getServerDao: jest.fn(),
 }));
@@ -68,6 +69,7 @@ const createRequest = (overrides: Record<string, unknown> = {}) => ({
 describe('oauthServerController getAuthorize consent shell', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetSystemConfig.mockResolvedValue({});
 
     (getOAuthServer as jest.Mock).mockReturnValue({});
 
@@ -124,6 +126,25 @@ describe('oauthServerController getAuthorize consent shell', () => {
       '<html><body data-test="shell">SPA consent shell</body></html>',
     );
   });
+
+  it.each(['/proxy/mcp-admin', '/proxy/MCP-ADMIN'])(
+    'labels %s as the admin endpoint behind a public URL path prefix',
+    async (path) => {
+      mockGetSystemConfig.mockResolvedValue({
+        install: { baseUrl: 'https://mcphub.example.com/proxy' },
+      });
+      (injectOAuthConsentShell as jest.Mock).mockReturnValue('<html>shell</html>');
+      const base = createRequest();
+      const req = createRequest({
+        query: { ...base.query, resource: `https://mcphub.example.com${path}` },
+      });
+
+      await getAuthorize(req as any, createResponse() as any);
+
+      const context = (injectOAuthConsentShell as jest.Mock).mock.calls[0][0];
+      expect(context.resource).toMatchObject({ kind: 'admin', path });
+    },
+  );
 
   it('includes state, PKCE and token fields in the injected consent context when present', async () => {
     (injectOAuthConsentShell as jest.Mock).mockReturnValue('<html>shell</html>');

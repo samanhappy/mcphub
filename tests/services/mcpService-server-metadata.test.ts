@@ -1,4 +1,6 @@
 const mockClient = {
+  registerCapabilities: jest.fn(),
+  setRequestHandler: jest.fn(),
   connect: jest.fn().mockResolvedValue(undefined),
   close: jest.fn(),
   getServerCapabilities: jest.fn(() => ({ tools: {}, prompts: {}, resources: {} })),
@@ -121,6 +123,7 @@ jest.mock('../../src/config/index.js', () => ({
   expandEnvVars: jest.fn((value: string) => value),
   replaceEnvVars: jest.fn((value: any) => value),
   getNameSeparator: jest.fn(() => '::'),
+  getSettingsPath: jest.fn(() => `${process.env.TEMP || process.env.TMPDIR || '/tmp'}/mcphub-test-${process.pid}.json`),
   default: {
     mcpHubName: 'test-hub',
     mcpHubVersion: '1.0.0',
@@ -387,6 +390,35 @@ describe('mcpService initialize metadata', () => {
       expect((server as any)._instructions).toBeUndefined();
     });
 
+    it('advertises resources.subscribe on bare $smart and $smart/<group> when a visible upstream supports it', async () => {
+      mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
+      mockClient.getServerCapabilities.mockReturnValue({
+        tools: {},
+        prompts: {},
+        resources: { subscribe: true },
+      });
+      mockFindAll.mockResolvedValue(twoServers);
+      mockGetServerConfigsInGroup.mockResolvedValue([
+        { name: 'weather-server', tools: 'all', prompts: 'all', resources: 'all' },
+      ]);
+      mockFindGroupByName.mockResolvedValue(groupWith('Search first.', ['weather-server']));
+      await initUpstreamServers();
+
+      const bareSmart = await getMcpServer('smart-sub-bare', '$smart');
+      expect(mockFindGroupByName).not.toHaveBeenCalled();
+      expect(bareSmart.getCapabilities().resources).toEqual({
+        listChanged: true,
+        subscribe: true,
+      });
+
+      const groupSmart = await getMcpServer('smart-sub-group', '$smart/team-a');
+      expect(mockFindGroupByName).toHaveBeenCalledWith('team-a');
+      expect(groupSmart.getCapabilities().resources).toEqual({
+        listChanged: true,
+        subscribe: true,
+      });
+    });
+
     it('sends no group instructions to a caller who cannot access the group', async () => {
       mockIsSmartRoutingGroup.mockImplementation((group?: string) => !!group?.startsWith('$smart'));
       mockFindGroupByName.mockResolvedValue({
@@ -643,7 +675,37 @@ describe('mcpService initialize metadata', () => {
         name: 'notion',
         oauth: {
           connected: true,
+          // Connected with stored credentials but no tool call has verified
+          // them yet (#1801): the state starts as unknown, never a re-auth prompt.
+          authorizationState: 'unknown',
         },
+      }),
+    ]);
+  });
+
+  it('hides the authorization badge when shared OAuth is disabled for the server (#1801)', async () => {
+    // With oauth.enabled: false the authorization endpoint answers 409, so a
+    // badge inviting a click would desync the card from the endpoint: no
+    // authorizationState is exposed even with stored credentials.
+    mockFindAll.mockResolvedValue([
+      {
+        name: 'local-oauth-off',
+        type: 'streamable-http',
+        url: 'https://mcp.example.com/mcp',
+        enabled: true,
+        oauth: {
+          enabled: false,
+          accessToken: 'access-token',
+        },
+      },
+    ]);
+
+    const result = await getServersInfo();
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        name: 'local-oauth-off',
+        oauth: { connected: true },
       }),
     ]);
   });

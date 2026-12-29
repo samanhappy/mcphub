@@ -24,8 +24,10 @@ const controllerServerDao = {
 const liveServer: any = { name: 'sftp', tools: [], config: {} };
 const mockGetServerByName = jest.fn((name: string) => (name === 'sftp' ? liveServer : undefined));
 const mockBroadcastToolListChanged = jest.fn();
+const mockSuspendForUpdate = jest.fn(() => jest.fn());
 
 jest.mock('../../src/dao/DaoFactory.js', () => ({
+  getCredentialBindingDao: () => ({ suspendForUpdate: mockSuspendForUpdate }),
   getServerDao: jest.fn(() => controllerServerDao),
   getBearerKeyDao: jest.fn(),
   getGroupDao: jest.fn(() => ({ findByName: jest.fn(async () => undefined) })),
@@ -588,6 +590,7 @@ describe('updateServer (PUT /servers/:name) explicit staging removal', () => {
       res,
     );
 
+    expect(mockSuspendForUpdate).toHaveBeenCalledWith('sftp');
     expect(addOrUpdateServer).toHaveBeenCalledTimes(1);
     const savedConfig = (addOrUpdateServer as jest.Mock).mock.calls[0][1] as Record<
       string,

@@ -1,13 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AlertCircle,
-  Edit3,
-  Plus,
-  Trash2,
-  Users as UsersIcon,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Edit3, Plus, Trash2, Users as UsersIcon, X } from 'lucide-react';
 import { ApiResponse, User, UserGroupMemberSummary, UserGroupSummary } from '@/types';
 import { apiDelete, apiGet, apiPost, apiPut } from '@/utils/fetchInterceptor';
 
@@ -18,8 +11,6 @@ interface UserGroupsPanelProps {
   onCountChange?: (count: number) => void;
   onMembershipChanged?: () => void;
 }
-
-const GROUP_ROW_GRID = 'minmax(160px, 1.4fr) minmax(180px, 1.6fr) 100px 180px';
 
 const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({
   users,
@@ -262,78 +253,80 @@ const UserGroupsPanel: React.FC<UserGroupsPanelProps> = ({
           </div>
         </div>
       ) : (
-        <div className="hub-card overflow-x-auto">
-          <div className="min-w-[680px]">
-            <div
-              className="hub-row head hub-mono"
-              style={{ gridTemplateColumns: GROUP_ROW_GRID }}
-            >
-              <div>{t('userGroups.name')}</div>
-              <div>{t('userGroups.description')}</div>
-              <div>{t('userGroups.members')}</div>
-              <div className="text-right">{t('users.actions')}</div>
-            </div>
-            {groups.map((group) => (
+        <div className="hub-card @container">
+          <div className="hub-row head hub-mono hub-grid-groups">
+            <div>{t('userGroups.name')}</div>
+            <div className="hidden @[700px]:block">{t('userGroups.description')}</div>
+            <div>{t('userGroups.members')}</div>
+            <div className="text-right">{t('users.actions')}</div>
+          </div>
+          {groups.map((group) => (
+            <div key={group.id} className="hub-row hover hub-grid-groups">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className="grid place-items-center flex-shrink-0"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 7,
+                    background: 'var(--hub-bg-2)',
+                    border: '1px solid var(--hub-line)',
+                    color: 'var(--hub-ink-2)',
+                  }}
+                >
+                  <UsersIcon size={13} />
+                </div>
+                <span
+                  className="truncate font-medium"
+                  style={{ color: 'var(--hub-ink)', fontSize: 13 }}
+                >
+                  {group.name}
+                </span>
+              </div>
               <div
-                key={group.id}
-                className="hub-row hover"
-                style={{ gridTemplateColumns: GROUP_ROW_GRID }}
+                className="hidden @[700px]:block truncate"
+                style={{ color: 'var(--hub-ink-3)', fontSize: 13 }}
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className="grid place-items-center flex-shrink-0"
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 7,
-                      background: 'var(--hub-bg-2)',
-                      border: '1px solid var(--hub-line)',
-                      color: 'var(--hub-ink-2)',
-                    }}
-                  >
-                    <UsersIcon size={13} />
-                  </div>
-                  <span
-                    className="truncate font-medium"
-                    style={{ color: 'var(--hub-ink)', fontSize: 13 }}
-                  >
-                    {group.name}
-                  </span>
-                </div>
-                <div className="truncate" style={{ color: 'var(--hub-ink-3)', fontSize: 13 }}>
-                  {group.description || '—'}
-                </div>
-                <div className="hub-mono" style={{ color: 'var(--hub-ink-2)', fontSize: 13 }}>
-                  <span className="hub-num">{group.memberCount}</span>
-                </div>
-                <div className="flex items-center justify-end gap-1.5">
-                  <button
-                    className="hub-btn sm"
-                    onClick={() => void openMembersModal(group)}
-                  >
+                {group.description || '—'}
+              </div>
+              <div className="hub-mono" style={{ color: 'var(--hub-ink-2)', fontSize: 13 }}>
+                <span className="hub-num">{group.memberCount}</span>
+              </div>
+              <div className="flex items-center justify-end gap-1.5">
+                <span className="hidden @[700px]:inline-flex">
+                  <button className="hub-btn sm" onClick={() => void openMembersModal(group)}>
                     <UsersIcon size={12} /> {t('userGroups.manageMembers')}
                   </button>
+                </span>
+                <span className="@[700px]:hidden">
                   <button
                     className="hub-icon-btn sm"
-                    onClick={() => openEditModal(group)}
-                    aria-label={t('users.edit')}
-                    title={t('users.edit')}
+                    onClick={() => void openMembersModal(group)}
+                    aria-label={t('userGroups.manageMembers')}
+                    title={t('userGroups.manageMembers')}
                   >
-                    <Edit3 size={13} />
+                    <UsersIcon size={13} />
                   </button>
-                  <button
-                    className="hub-icon-btn sm"
-                    onClick={() => setGroupToDelete(group)}
-                    aria-label={t('common.delete')}
-                    title={t('common.delete')}
-                    style={{ color: 'var(--hub-err)' }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
+                </span>
+                <button
+                  className="hub-icon-btn sm"
+                  onClick={() => openEditModal(group)}
+                  aria-label={t('users.edit')}
+                  title={t('users.edit')}
+                >
+                  <Edit3 size={13} />
+                </button>
+                <button
+                  className="hub-icon-btn sm danger"
+                  onClick={() => setGroupToDelete(group)}
+                  aria-label={t('common.delete')}
+                  title={t('common.delete')}
+                >
+                  <Trash2 size={13} />
+                </button>
               </div>
-            ))}
-          </div>
+            </div>
+          ))}
         </div>
       )}
 

@@ -77,6 +77,7 @@ const getDefaultBetterAuthConfig = (): BetterAuthConfig => ({
   basePath: '/api/auth/better',
   trustedOrigins: [],
   disablePasswordLogin: false,
+  allowedEmailDomains: [],
   providers: {
     google: {
       enabled: true,
@@ -116,6 +117,10 @@ const normalizeBetterAuthConfig = (config?: Partial<BetterAuthConfig>): BetterAu
     basePath: config?.basePath?.trim() || defaults.basePath,
     trustedOrigins: normalizeStringArray(config?.trustedOrigins, defaults.trustedOrigins),
     disablePasswordLogin: config?.disablePasswordLogin ?? defaults.disablePasswordLogin,
+    allowedEmailDomains: normalizeStringArray(
+      config?.allowedEmailDomains,
+      defaults.allowedEmailDomains,
+    ),
     providers: {
       google: {
         enabled: config?.providers?.google?.enabled ?? defaults.providers.google.enabled,
@@ -147,6 +152,7 @@ const mergeBetterAuthConfig = (
     ...updates,
     baseUrl: updates.baseUrl ?? current.baseUrl,
     trustedOrigins: updates.trustedOrigins ?? current.trustedOrigins,
+    allowedEmailDomains: updates.allowedEmailDomains ?? current.allowedEmailDomains,
     providers: {
       ...current.providers,
       ...updates.providers,
@@ -216,6 +222,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [routingConfig, setRoutingConfig] = useState<RoutingConfig>({
     enableGlobalRoute: true,
     enableGroupNameRoute: true,
+    groupServerNameConflict: 'deny',
     enableBearerAuth: true,
     bearerAuthKey: '',
     bearerAuthHeaderName: 'Authorization',
@@ -261,15 +268,16 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     codeMode: {
       enabled: false,
       readOnlyVariantEnabled: true,
-      timeoutMs: 30000,
+      timeoutMs: 55000,
       cpuTimeoutMs: 5000,
       memoryLimitMb: 32,
-      maxToolCalls: 20,
+      maxToolCalls: 50,
+      maxSearchCalls: 10,
       maxSourceBytes: 32768,
       maxLogBytes: 16384,
       maxToolResultBytes: 524288,
       maxOutputBytes: 65536,
-      maxConcurrentRuns: 4,
+      maxConcurrentRuns: 8,
     },
   });
 
@@ -307,6 +315,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const [normalizeToolNames, setNormalizeToolNames] = useState(false);
   const [nameSeparator, setNameSeparator] = useState<string>('-');
   const [skillImportProxy, setSkillImportProxy] = useState('server');
+  const [gitMarketplaceProxy, setGitMarketplaceProxy] = useState('server');
   const [allowUserSkillImport, setAllowUserSkillImport] = useState(false);
   const [enableSessionRebuild, setEnableSessionRebuild] = useState<boolean>(false);
   const [fakeIpExceptions, setFakeIpExceptions] = useState<FakeIpException[]>([]);
@@ -372,6 +381,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setRoutingConfig({
           enableGlobalRoute: routing.enableGlobalRoute ?? true,
           enableGroupNameRoute: routing.enableGroupNameRoute ?? true,
+          groupServerNameConflict:
+            routing.groupServerNameConflict === 'prefer-group' ? 'prefer-group' : 'deny',
           enableBearerAuth: routing.enableBearerAuth ?? true,
           bearerAuthKey: routing.bearerAuthKey || '',
           bearerAuthHeaderName: routing.bearerAuthHeaderName || 'Authorization',
@@ -383,9 +394,11 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       if (data.success && data.data?.systemConfig?.install) {
         const install = data.data.systemConfig.install;
         setInstallConfig({
+          marketplaceOAuth: install.marketplaceOAuth,
           pythonIndexUrl: install.pythonIndexUrl || '',
           npmRegistry: install.npmRegistry || '',
           baseUrl: install.baseUrl || 'http://localhost:3000',
+          baseUrlConfigured: install.baseUrlConfigured,
         });
       }
       if (data.success && data.data?.systemConfig?.smartRouting) {
@@ -423,15 +436,16 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           codeMode: {
             enabled: sr.codeMode?.enabled ?? false,
             readOnlyVariantEnabled: sr.codeMode?.readOnlyVariantEnabled ?? true,
-            timeoutMs: sr.codeMode?.timeoutMs ?? 30000,
+            timeoutMs: sr.codeMode?.timeoutMs ?? 55000,
             cpuTimeoutMs: sr.codeMode?.cpuTimeoutMs ?? 5000,
             memoryLimitMb: sr.codeMode?.memoryLimitMb ?? 32,
-            maxToolCalls: sr.codeMode?.maxToolCalls ?? 20,
+            maxToolCalls: sr.codeMode?.maxToolCalls ?? 50,
+            maxSearchCalls: sr.codeMode?.maxSearchCalls ?? 10,
             maxSourceBytes: sr.codeMode?.maxSourceBytes ?? 32768,
             maxLogBytes: sr.codeMode?.maxLogBytes ?? 16384,
             maxToolResultBytes: sr.codeMode?.maxToolResultBytes ?? 524288,
             maxOutputBytes: sr.codeMode?.maxOutputBytes ?? 65536,
-            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 4,
+            maxConcurrentRuns: sr.codeMode?.maxConcurrentRuns ?? 8,
           },
           envOverriddenFields: sr.envOverriddenFields ?? [],
         });
@@ -496,7 +510,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
             requireState: oauth.requireState ?? defaultOauthConfig.requireState,
             allowedScopes,
             dynamicRegistration: {
-              enabled: oauth.dynamicRegistration?.enabled ?? defaultDynamic.enabled,
+              enabled: oauth.dynamicRegistration?.enabled ?? false,
               allowedGrantTypes: dynamicAllowedGrantTypes,
               requiresAuthentication:
                 oauth.dynamicRegistration?.requiresAuthentication ??
@@ -514,6 +528,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setAllowedCidrs(data.data?.systemConfig?.network?.allowedCidrs ?? []);
         setNormalizeToolNames(data.data?.systemConfig?.normalizeToolNames === true);
         setSkillImportProxy(data.data?.systemConfig?.install?.skillImportProxy ?? 'server');
+        setGitMarketplaceProxy(data.data?.systemConfig?.install?.gitMarketplaceProxy ?? 'server');
         setAllowUserSkillImport(data.data?.systemConfig?.install?.allowUserSkillImport === true);
       }
       if (data.success && data.data?.systemConfig?.nameSeparator !== undefined) {
@@ -630,7 +645,11 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   const updateInstallConfigBatch = useCallback(
     async (
       updates: Partial<
-        InstallConfig & { skillImportProxy?: string; allowUserSkillImport?: boolean }
+        InstallConfig & {
+          skillImportProxy?: string;
+          gitMarketplaceProxy?: string;
+          allowUserSkillImport?: boolean;
+        }
       >,
     ) =>
       runSystemConfigUpdate(
@@ -639,14 +658,24 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         () => {
           const {
             skillImportProxy: nextProxy,
+            gitMarketplaceProxy: nextGitProxy,
             allowUserSkillImport: nextAllowImport,
             ...installFields
           } = updates;
           if (Object.keys(installFields).length > 0) {
-            setInstallConfig((prev) => ({ ...prev, ...installFields }));
+            setInstallConfig((prev) => ({
+              ...prev,
+              ...installFields,
+              ...(installFields.baseUrl !== undefined
+                ? { baseUrlConfigured: Boolean(installFields.baseUrl.trim()) }
+                : {}),
+            }));
           }
           if (nextProxy !== undefined) {
             setSkillImportProxy(nextProxy);
+          }
+          if (nextGitProxy !== undefined) {
+            setGitMarketplaceProxy(nextGitProxy);
           }
           if (nextAllowImport !== undefined) {
             setAllowUserSkillImport(nextAllowImport);
@@ -1043,6 +1072,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      gitMarketplaceProxy,
       allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,
@@ -1066,6 +1096,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
       normalizeToolNames,
       nameSeparator,
       skillImportProxy,
+      gitMarketplaceProxy,
       allowUserSkillImport,
       enableSessionRebuild,
       fakeIpExceptions,

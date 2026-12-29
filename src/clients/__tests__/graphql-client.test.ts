@@ -269,6 +269,26 @@ describe('GraphQLClient - execution', () => {
     });
   });
 
+  it('keeps 64-bit integers in the response body unchanged', async () => {
+    const client = new GraphQLClient(buildConfig());
+    await client.initialize();
+    const raw = '{"data":{"customer":{"id":"1","accountNumber":1867425398122405890,"visits":3}}}';
+    // Swap only the transport so axios still runs its own response transforms.
+    (client as TestClient).httpClient.defaults.adapter = async (config: any) => ({
+      data: raw,
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'application/json' },
+      config,
+      request: {},
+    });
+
+    const result = await client.callTool('FindCustomer', { id: '1' });
+
+    expect(JSON.stringify(result.body)).toBe(raw);
+    expect(result.hasErrors).toBe(false);
+  });
+
   it('flags GraphQL errors returned with HTTP 200', async () => {
     const client = new GraphQLClient(buildConfig());
     await client.initialize();
@@ -293,6 +313,35 @@ describe('GraphQLClient - execution', () => {
 
     await expect(client.callTool('FindCustomer', { id: '1' })).rejects.toThrow(
       /GraphQL request failed: 400 Bad Request/,
+    );
+  });
+
+  it('returns GraphQL errors sent with a 4xx status', async () => {
+    const client = new GraphQLClient(buildConfig());
+    await client.initialize();
+    const body = {
+      errors: [
+        {
+          message: 'Variable "$id" got invalid value 1; ID cannot represent value: 1',
+          extensions: { code: 'BAD_USER_INPUT' },
+        },
+      ],
+    };
+    stubHttpClient(client, body, 400);
+
+    const result = await client.callTool('FindCustomer', { id: '1' });
+
+    expect(result.hasErrors).toBe(true);
+    expect(result.body).toEqual(body);
+  });
+
+  it('includes the response body when a non-2xx status carries no GraphQL errors', async () => {
+    const client = new GraphQLClient(buildConfig());
+    await client.initialize();
+    stubHttpClient(client, { message: 'nope' }, 400);
+
+    await expect(client.callTool('FindCustomer', { id: '1' })).rejects.toThrow(
+      'GraphQL request failed: 400 Bad Request {"message":"nope"}',
     );
   });
 

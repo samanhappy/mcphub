@@ -80,11 +80,14 @@ export const listDiscoveryServers = (req: Request, res: Response): void => {
         ? searchMarketServers(search)
         : Object.values(getMarketServers());
 
-    const limitNum = typeof limit === 'string' ? parseInt(limit, 10) : NaN;
+    // parseInt would turn "1.5" into 1 and "1abc" into 1, and Number alone
+    // accepts "0x10" or rounds "1.0000000000000001" to 1. Require decimal
+    // digits before converting and ignore anything that is not a positive integer.
+    const limitNum = typeof limit === 'string' && /^[0-9]+$/.test(limit) ? Number(limit) : NaN;
     const { results, total } = applyFilters(base, {
       category: typeof category === 'string' && category ? category : undefined,
       tag: typeof tag === 'string' && tag ? tag : undefined,
-      limit: !Number.isNaN(limitNum) ? limitNum : undefined,
+      limit: Number.isSafeInteger(limitNum) && limitNum > 0 ? limitNum : undefined,
     });
 
     const response: ApiResponse = {
@@ -137,29 +140,36 @@ export const getDiscoveryServerInstall = (req: Request, res: Response): void => 
     }
     const preferred = typeof req.query.type === 'string' ? req.query.type : undefined;
     const picked = pickInstallation(server.installations, preferred);
+    const availableTypes = Object.keys(server.installations || {});
     if (!picked) {
       res.status(404).json({
         success: false,
-        message: preferred
-          ? `Server has no '${preferred}' installation method`
-          : 'Server has no installation method',
+        message:
+          preferred && availableTypes.length > 0
+            ? `Server has no '${preferred}' installation method. Available types: ${availableTypes.join(', ')}.`
+            : 'Server has no installation method',
       });
       return;
     }
     const { installation, type } = picked;
-    const snippet: Record<string, unknown> = {
-      command: installation.command,
-      args: installation.args,
-    };
-    if (installation.env && Object.keys(installation.env).length > 0) {
-      snippet.env = installation.env;
+    let snippet: Record<string, unknown>;
+    if (installation.type === 'http') {
+      snippet = { type: 'http', url: installation.url };
+      if (installation.headers && Object.keys(installation.headers).length > 0) {
+        snippet.headers = installation.headers;
+      }
+    } else {
+      snippet = { command: installation.command, args: installation.args };
+      if (installation.env && Object.keys(installation.env).length > 0) {
+        snippet.env = installation.env;
+      }
     }
     const response: ApiResponse = {
       success: true,
       data: {
         name: server.name,
         installationType: type,
-        availableTypes: Object.keys(server.installations || {}),
+        availableTypes,
         mcpServers: { [server.name]: snippet },
         arguments: server.arguments || {},
       },
