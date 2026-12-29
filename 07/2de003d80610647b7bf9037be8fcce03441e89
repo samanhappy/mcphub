@@ -1,0 +1,363 @@
+docs/vi/api-reference/servers.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 34-35,396-403
+  s_832352ce132c2d::t_527c58d0f32ced 404
+src/services/personalOAuthService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 13,204-207
+tests/utils/serverConfigPersistence.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 571,580-581
+src/utils/routeGroup.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-2,12-25
+  s_832352ce132c2d::t_89aa9c5e98d7d5 26
+locales/en.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,905-909,1326-1327,1430-1435,2025-2040
+  s_832352ce132c2d::t_220962deaa6f67 2041
+src/utils/ssrf.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 286-289,297-301,311,354
+src/utils/openApiRequestBody.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 80-85,110,250-296,305-306
+tests/controllers/serverController-connections.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 20-21
+docs/zh/api-reference/servers.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 77-78,339-346
+  s_832352ce132c2d::t_c3831001bbbb23 347
+docs/vi/api-reference/mcp-http.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 54,70-81,100
+tests/services/mcpService-serverLogContext.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 16-17
+src/utils/userSession.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 29-55,64-65
+tests/utils/passthroughHeaders.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-5,81-124
+  s_832352ce132c2d::t_671728428b6010 125
+tests/integration/better-auth-email-domain.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-11
+tests/integration/mcpService-reconnect.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 853-912
+src/types/resourceTemplate.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-12
+tests/integration/claude-marketplace.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 37-44,92-96,137-149
+scripts/sync-issue-labels.sh
+  s_832352ce132c2d::t_1e6cf6d39f5320 2-3,11-14,16,20,29-39
+src/utils/passthroughHeaders.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 13-43,45-52
+tests/utils/mcpProtocol.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 13-26
+tests/frontend/marketInstallation.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 48-58
+locales/ar.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,915-919,1348-1349,1452-1457,2047-2062
+  s_832352ce132c2d::t_012510ad65f859 2063
+docs/agents/issue-tracker.md
+  s_832352ce132c2d::t_1e6cf6d39f5320 23,41
+src/utils/mcpProtocol.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 25,35-42
+tests/controllers/authController.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 207-220
+locales/fr.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,906-910,1330-1331,1434-1439,2028-2043
+  s_832352ce132c2d::t_ee0f44660a009c 2044
+docs/zh/configuration/mcp-settings.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 111,156,290-295
+frontend/src/components/LogViewer.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 2,6,13,15-20,23-31,87-90,92-94,97-127,170-171,182-191,211-213,234-251
+docs/agents/github-coordination.md
+  s_832352ce132c2d::t_1e6cf6d39f5320 8,76
+docs/configuration/mcp-settings.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 106,116,161,303-310
+src/utils/cacheUtils.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 248-281
+tests/services/betterAuth.bootstrap.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 143,172,277
+tests/controllers/openApiController.routeNames.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 18
+frontend/src/services/logService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 12-13,16-25,27-29,57-60,68-72,85,101,182-200,207-211,216,248,254
+jest.config.cjs
+  s_832352ce132c2d::t_1e6cf6d39f5320 48
+src/routes/index.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 152,975-985
+  s_832352ce132c2d::t_fbe1df48d5e63e 986
+src/services/sseService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,72,991,1375,1566-1571
+tests/services/mcpResourceSubscriptions.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 23-24
+docs/api-reference/mcp-http.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 67,100-111,134
+tests/services/ssoEmailDomain.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-143
+servers/grades-com.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-41
+docs/features/authentication.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 238,273-283,289-291
+tests/services/mcpService-per-session-client.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 603-604
+tests/services/mcpService-passthrough-headers.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 549-643
+frontend/src/pages/LogsPage.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,3,6-8,12-39,48-49,53-62
+locales/uk.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 200-201,283-284,421,905-909,1292-1293,1395-1400,2031-2046
+  s_832352ce132c2d::t_f89d1de6b2fab9 2047
+src/services/mcpPrompts.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 34,62,65-72,78,108,228-230,298,307,329-334,338
+tests/services/groupService-connections.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 7-8
+tests/services/userService.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 44-50,52-60,74-109,281-283
+src/services/betterAuthConfig.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 13,50-62,235-255,263-264
+tests/routes/index.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 135-139,584-597
+  s_832352ce132c2d::t_4691b42d2579df 598-599
+tests/controllers/userController.ssoAdmin.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-47
+docs/agents/triage-labels.md
+  s_832352ce132c2d::t_1e6cf6d39f5320 3-13,17-18,20,22,28-36,42-47,57,70-76,78,82
+frontend/src/contexts/settingsTypes.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 40,187
+src/services/openApiGeneratorService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 6,245,250,272,346-356
+tests/services/ssoAdminGuard.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-180
+src/clients/taskWire.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-83
+frontend/src/components/ui/DynamicForm.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 33-41,222,270,328,413
+tests/services/mcpService-prompts.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 102,223-333
+tests/integration/upstream-negotiation-fallback.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 203-244
+src/betterAuth.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,7,12-21,44-50,62,74,99,185-192,212-233,237-240
+frontend/src/components/server-form/RuntimeSection.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 357-360
+frontend/src/services/configService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 45
+tests/controllers/groupController.name.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 16,24,26,165-221
+servers/nano-currency.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-192
+docs/vi/configuration/environment-variables.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 77
+frontend/src/components/ServerCard.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 34-35,74,80-81,84-86,183,196,198-205,629-637,648,696,935-937,946-947,954,1182,1194,1533-1543
+  s_832352ce132c2d::t_80141abe7ad82d 1544
+src/services/ssoEmailDomain.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-103
+docs/zh/configuration/environment-variables.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 82
+src/clients/openapi.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,911-914
+frontend/src/types/index.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 284,444-445,728-729,1009
+locales/ko.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,618-619,905-909,1326-1327,1430-1435,2025-2040
+  s_832352ce132c2d::t_eef8de3501d533 2041
+frontend/src/components/ResourceTemplates.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-283
+src/services/adminMcp/projections.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 212-213
+frontend/src/utils/passwordLoginLock.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-8
+docs/vi/features/authentication.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 210,245-255,261-263
+src/services/upstreamCapabilities.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,38,40
+scripts/inspect-github-queue.js
+  s_832352ce132c2d::t_1e6cf6d39f5320 146
+src/controllers/openApiController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 26,192,332-342,396
+tests/services/mcpService-startup-concurrency.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 12-13
+tests/services/mcpService-stdio-permission.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 167-171
+tests/integration/server-config-persistence.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 7,63,67,83,101-121
+  s_832352ce132c2d::t_690543f43c6596 122-123
+tests/services/mcpService-transport-error.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 12-13
+tests/services/betterAuthSession.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 48-105
+src/controllers/serverController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 2-10,35-36,118,130-132,398-407,422-423,435,1537-1541,3196-3204,3208,3337,3380-3420,3572,4086-4089,4217-4234,4237-4251,4282-4289
+tests/services/openApiGeneratorService.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 416-419,429-431,448
+tests/frontend/jsonImport.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 52-57,62-63
+frontend/src/utils/jsonImport.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 118-121,125-126
+src/services/ssoAdminGuard.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-66
+locales/zh.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,907-911,1325-1326,1429-1434,2024-2039
+  s_832352ce132c2d::t_7a637265cc29c7 2040
+tests/scripts/inspect-github-queue.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 62
+src/services/mcpTasks.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-165
+src/controllers/resourceTemplateController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-82
+docs/api-reference/servers.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 34-35,396-403
+  s_832352ce132c2d::t_2d568ae78970ed 404
+frontend/src/contexts/SettingsContext.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 80,120-123,155,225,384-385
+src/clients/graphql.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 16,167-170
+src/services/mcpService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 36,77-81,672,718,720,726,730-731,744,772,787-820,1902,1928-1938,2549-2551,2694-2695,2698,2700,2703,2878,2932,3052,3058-3061,3072,3074-3077,3253-3259,3413-3414,3432-3433,4339,4354,4356-4361,4625,4755-4786,4855,4857-4862,4917,5287-5290,5390-5391,5427,6110,6114,6383,6402-6406,6619-6627,6636-6637,6692,6799-6801,7370,7375,7424-7434,7441,7459-7462
+tests/frontend/logServerFilter.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-130
+tests/services/mcpService-reinit-race.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 12-13
+src/services/oidcSignInReconciler.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 183,187
+.agents/skills/github-coordinator/SKILL.md
+  s_832352ce132c2d::t_1e6cf6d39f5320 20
+frontend/src/components/settings/BetterAuthSection.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,5-7,59,71-75,95,111-116,185-188,190-198,252-267,463-474
+src/services/mcpTools.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 29,1408-1410,1503-1505,1651,1797-1799,1890-1892,2024
+tests/frontend/dynamicForm.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 48-52,54-55,62,64,223-321
+  s_832352ce132c2d::t_a46ce9f435928d 322
+src/services/betterAuthEmailDomainHooks.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-151
+tests/services/mcpService-route.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 8-9
+src/types/index.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,252,356,763,978,1034,1122
+tests/frontend/serverResourceTemplates.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-69
+tests/integration/mcp-tasks.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-212
+src/controllers/userController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 350-353
+tests/services/betterAuthConfig.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 19,137-166,200-201,248-249,299-300,462-463,513-514,577-578,601-645
+  s_832352ce132c2d::t_35bda3fd09a295 646-647
+tests/services/mcpService-stdio-cleanup.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 37-38,141
+locales/tr.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,906-910,1324-1325,1428-1433,2022-2037
+  s_832352ce132c2d::t_7c7800ce8f00c2 2038
+tests/integration/personal-credentials.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 2010-2011,2033,2036,2043,2074,2081,2086,2094,2097
+tests/services/upstreamCapabilities.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 30-38
+tests/frontend/resourceTemplateExpansion.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-77
+tests/utils/userSession.emailDomain.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-91
+src/controllers/claudeMarketplaceController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 15,31
+frontend/src/index.css
+  s_832352ce132c2d::t_1e6cf6d39f5320 659,889,1615
+src/clients/legacyMcpClient.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1,283,299,341
+frontend/src/components/settings/RoutingNetworkSection.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 118-127
+  s_832352ce132c2d::t_573bb8e23bd941 117
+tests/frontend/passwordLoginLock.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-24
+locales/es.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,905-909,1329-1330,1433-1438,2028-2043
+  s_832352ce132c2d::t_0ce54bf5459679 2044
+tests/services/betterAuthEmailDomainHooks.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-143
+docs/zh/api-reference/mcp-http.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 62,87-98,120
+tests/services/mcpService-apps.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 8-9
+tests/controllers/serverController.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 32,151-157,1090-1105,2124,2145-2354,4984,5021
+tests/frontend/serverFormPayload.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 724,744
+tests/services/mcpService-toggle.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 12-13
+src/controllers/groupController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 83-85,585-591
+servers/stripe.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 7,9,24-28,35,38-40,44-45,48-50,53-55
+src/services/passwordLoginLock.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-36
+docs/zh/features/authentication.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 133,176-186,192-194
+src/controllers/betterAuthController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 26
+tests/services/mcpTasks.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-122
+frontend/src/components/CapabilityBadges.tsx
+  s_832352ce132c2d::t_1e6cf6d39f5320 3,11,20,28,68-77
+  s_832352ce132c2d::t_d19d30f0d3deb5 78-79
+src/utils/resourceTemplateExpansion.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-144
+tests/services/mcpService-capability-display.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 282,291
+tests/integration/sse-service-real-client.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 139-141,144-147,149-154,159-185,187
+src/controllers/authController.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 263-265
+src/services/mcpResources.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 6,179-198,238,241,243-246,249,252-254,258-262,306-307,336,339-345,360-370,386-388,412,467,530,533,569,584
+src/utils/cacheUtils.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 145-158,594,629-640
+tests/services/mcpService-resource-templates.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 2-3,43-44,135-141,628-950
+  s_832352ce132c2d::t_bbce9e0fea1fc5 951-952
+tests/services/mcpService-server-metadata.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 2-3
+tests/fixtures/better-auth-email-domain.mts
+  s_832352ce132c2d::t_1e6cf6d39f5320 1-181
+tests/services/mcpService-onDemand.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 20-21,854-938
+  s_832352ce132c2d::t_3f5d4ed4e691a4 939-940
+locales/ru.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,389-393,816-817,920-925,1316-1317,1454,2072-2087
+  s_832352ce132c2d::t_28fabce7c001c7 2088
+docs/adr/0003-mcp-2026-07-28-staged-upgrade-path.md
+  s_832352ce132c2d::t_1e6cf6d39f5320 89-90,92
+src/services/userService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 13,86,186-191,295-300,373-374
+tests/services/mcpService-smart-routing-pinned-tools.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 93-94
+docs/configuration/environment-variables.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 77
+frontend/src/utils/serverFormPayload.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 426
+src/utils/openApiRequestBody.test.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 101-112,187-245
+  s_832352ce132c2d::t_2705a099179909 246
+locales/pt-BR.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 187-188,268-269,397,892-896,1274-1275,1375-1380,2014-2029
+  s_832352ce132c2d::t_823996a6114e33 2030
+locales/vi.json
+  s_832352ce132c2d::t_1e6cf6d39f5320 201-202,283-284,421,905-909,1323-1324,1427-1432,2022-2037
+  s_832352ce132c2d::t_6b679c5cbcfe4f 2038
+src/server.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 183,188-201
+src/services/betterAuthSession.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 14,51,76-83,166-200
+  s_832352ce132c2d::t_91ab3bee8446de 201
+src/services/credentialBindingService.ts
+  s_832352ce132c2d::t_1e6cf6d39f5320 13,367,373,380
+docs/vi/configuration/mcp-settings.mdx
+  s_832352ce132c2d::t_1e6cf6d39f5320 106,116,161,303-306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "072de003d80610647b7bf9037be8fcce03441e89",
+  "prompts": {},
+  "sessions": {
+    "s_832352ce132c2d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c21e-68fe-7810-b67b-3fecd882879f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
