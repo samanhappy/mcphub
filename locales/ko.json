@@ -278,6 +278,8 @@
     "skillsCapabilityHint": "Skills over MCP — 이 서버는 재사용 가능한 스킬 제공",
     "eventsCapability": "이벤트",
     "eventsCapabilityHint": "MCP Events — 이 서버는 업스트림 이벤트 전달 가능",
+    "tasksCapability": "작업",
+    "tasksCapabilityHint": "MCP Tasks — 이 서버는 비동기 작업을 지원합니다",
     "upstreamSkillsHint": "업스트림 서버가 알리는 스킬의 읽기 전용 미리 보기",
     "upstreamEventsHint": "업스트림 서버가 알리는 이벤트 유형",
     "visibility": "공개 범위",
