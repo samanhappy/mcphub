@@ -295,6 +295,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
 
         // Filter prompts based on server configuration
         const serverConfig = await getServerDao().findById(serverInfo.name);
+        const runtimeNames = serverInfo.prompts.map((item) => item.name);
 
         let enabledPrompts = serverInfo.prompts;
         if (serverConfig && serverConfig.prompts) {
@@ -303,7 +304,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
               serverConfig.prompts,
               serverInfo.name,
               prompt.name,
-              serverInfo.prompts.map((item) => item.name),
+              runtimeNames,
             );
             // If prompt is not in config, it's enabled by default
             return promptConfig?.enabled !== false;
@@ -325,11 +326,16 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
 
         // Apply custom descriptions from server configuration
         const promptsWithCustomDescriptions = enabledPrompts.map((prompt: any) => {
-          const promptConfig = serverConfig?.prompts?.[prompt.name];
+          const promptConfig = findToolConfig(
+            serverConfig?.prompts,
+            serverInfo.name,
+            prompt.name,
+            runtimeNames,
+          );
           return normalizePromptForList({
             ...prompt,
             name: projectNameForGroup(prompt.name, serverInfo.name, groupServerConfig),
-            description: promptConfig?.description || prompt.description, // Use custom description if available
+            description: promptConfig?.description ?? prompt.description, // Use custom description if available
           });
         });
 
