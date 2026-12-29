@@ -370,6 +370,7 @@
     "argumentsPlaceholder": "Introduce los argumentos",
     "errorDetails": "Detalles del error",
     "viewErrorDetails": "Ver detalles del error",
+    "viewLogs": "Ver registros",
     "copyConfig": "Copiar configuración",
     "confirmVariables": "Confirmar configuración de variables",
     "variablesDetected": "Se han detectado variables en la configuración. Confirma que estas variables están correctamente configuradas:",

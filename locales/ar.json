@@ -370,6 +370,7 @@
     "argumentsPlaceholder": "أدخل الوسائط",
     "errorDetails": "تفاصيل الخطأ",
     "viewErrorDetails": "عرض تفاصيل الخطأ",
+    "viewLogs": "عرض السجلات",
     "copyConfig": "نسخ التكوين",
     "confirmVariables": "تأكيد تكوين المتغيرات",
     "variablesDetected": "تم اكتشاف متغيرات في التكوين. يرجى التأكد من إعداد هذه المتغيرات بشكل صحيح:",

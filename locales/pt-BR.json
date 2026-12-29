@@ -346,6 +346,7 @@
     "argumentsPlaceholder": "Digite os argumentos",
     "errorDetails": "Detalhes do erro",
     "viewErrorDetails": "Ver detalhes do erro",
+    "viewLogs": "Ver logs",
     "copyConfig": "Copiar configuração",
     "confirmVariables": "Confirmar configuração das variáveis",
     "variablesDetected": "A configuração contém variáveis. Confira se as variáveis a seguir estão definidas corretamente.",
