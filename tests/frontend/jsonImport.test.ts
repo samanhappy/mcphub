@@ -49,12 +49,18 @@ describe('protocol negotiation JSON import', () => {
     expect(result.issues).toEqual([]);
     expect(result.servers[0].config.protocolNegotiation).toBe(mode);
   });
+  it('accepts automatic negotiation for command-based servers', () => {
+    const result = normalizeImportedServers({
+      mcpServers: { local: { command: 'node', protocolNegotiation: 'auto' } },
+    });
+    expect(result.servers[0].config.protocolNegotiation).toBe('auto');
+  });
   it('reports auto on a legacy-only transport', () => {
     const result = normalizeImportedServers({
       mcpServers: {
         local: {
-          type: 'stdio',
-          command: 'node',
+          type: 'sse',
+          url: 'https://example.com/sse',
           protocolNegotiation: 'auto',
         },
       },
@@ -177,6 +183,23 @@ describe('normalizeImportedServers accepted fields', () => {
           prompts: { summarize: { enabled: false, description: 'Short summary' } },
         },
       },
+    ]);
+  });
+
+  it('keeps the description, resource settings and on-demand options of a stdio server', () => {
+    const fields = {
+      description: 'Local notes',
+      startOnDemand: true,
+      idleTimeoutMs: 60000,
+      resources: { 'file:///notes.md': { enabled: false } },
+    };
+    const { servers, issues } = normalizeImportedServers({
+      mcpServers: { local: { command: 'npx', ...fields } },
+    });
+
+    expect(issues).toEqual([]);
+    expect(servers).toEqual([
+      { name: 'local', config: { type: 'stdio', command: 'npx', args: [], ...fields } },
     ]);
   });
 

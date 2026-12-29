@@ -142,6 +142,20 @@ export const packageNameFromSpec = (spec: string): string => {
   return separator > 0 ? spec.slice(0, separator) : spec;
 };
 
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/**
+ * Return the exact version a package spec pins, if there is one:
+ * `cowsay@1.6.0` -> `1.6.0`; unpinned names, tags and ranges -> undefined.
+ */
+const exactVersionFromSpec = (spec: string): string | undefined => {
+  const name = packageNameFromSpec(spec);
+  if (spec.length <= name.length + 1) return undefined;
+  const version = spec.slice(name.length + 1);
+  const normalized = version.startsWith('v') ? version.slice(1) : version;
+  return EXACT_VERSION.test(normalized) ? normalized : undefined;
+};
+
 /**
  * Strip the constraint/extras/marker/direct-reference or uv `@version` suffix
  * from a uvx package spec: `cowsay==1.2` -> `cowsay`, `cowsay@6.1` -> `cowsay`,
@@ -577,6 +591,7 @@ export const resolveNpxPackageVersion = async (args: string[]): Promise<string |
   if (specs.length === 0) return undefined;
   const primaryName = packageNameFromSpec(specs[0]);
   if (!primaryName || !isValidPackageName(primaryName)) return undefined;
+  const pinnedVersion = exactVersionFromSpec(specs[0]);
   const cacheDir = getNpxCacheDir();
 
   let entries: string[];
@@ -611,7 +626,18 @@ export const resolveNpxPackageVersion = async (args: string[]): Promise<string |
     }
     if (!entryMatchesSpecs(manifest, specs)) continue;
     const version = await readInstalledPackageVersion(entryDir, primaryName);
-    if (version) return version;
+    if (!version) continue;
+    // npm <= 10.9 leaves no _npx.packages, so name-only matching returns the newest entry
+    // for every pinned version of the same package. When the spec pins an exact version,
+    // require the installed version to match it so each server resolves its own entry.
+    if (
+      pinnedVersion !== undefined &&
+      !Array.isArray(manifest._npx?.packages) &&
+      version !== pinnedVersion
+    ) {
+      continue;
+    }
+    return version;
   }
 
   return undefined;

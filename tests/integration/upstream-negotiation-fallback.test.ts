@@ -200,3 +200,45 @@ it('falls back to the legacy handshake for per-session isolated clients', async 
     await teardown(helper, upstream, env);
   }
 }, 20000);
+
+it('prefers modern STDIO and initializes a fresh session when a legacy probe exits', async () => {
+  const helper = new TestServerHelper();
+  const env = jest.replaceProperty(process, 'env', { ...process.env, USE_DB: 'false' });
+  const modern = `
+    import { McpServer } from '@modelcontextprotocol/server';
+    import { serveStdio } from '@modelcontextprotocol/server/stdio';
+    serveStdio(() => new McpServer({ name: 'modern', version: '1' }));
+  `;
+  const legacy = `
+    require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+      const { id, method } = JSON.parse(line);
+      if (method === 'server/discover') process.exit(1);
+      if (method === 'initialize') console.log(JSON.stringify({
+        jsonrpc: '2.0', id, result: {
+          protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'old', version: '1' }
+        }
+      }));
+    });
+  `;
+  try {
+    await helper.createTestServer({
+      mcpServers: {
+        modern: {
+          type: 'stdio',
+          command: process.execPath,
+          args: ['--input-type=module', '-e', modern],
+        },
+        old: { command: process.execPath, args: ['-e', legacy] },
+      },
+      users: [{ username: 'admin', password: 'unused', isAdmin: true }],
+    });
+    for (const [name, version] of [['modern', '2026-07-28'], ['old', '2025-11-25']]) {
+      await waitUntil(() => getServerByName(name)?.status === 'connected');
+      expect(getServerByName(name)?.client?.getNegotiatedProtocolVersion?.()).toBe(version);
+    }
+  } finally {
+    cleanupAllServers();
+    await helper.closeTestServer();
+    env.restore();
+  }
+});

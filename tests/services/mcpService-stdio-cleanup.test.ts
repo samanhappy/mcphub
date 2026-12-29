@@ -34,6 +34,8 @@ let currentTestPid: number | null = 12345;
 jest.mock('@modelcontextprotocol/client', () => ({
   ...jest.requireActual('@modelcontextprotocol/client'),
   Client: jest.fn().mockImplementation(() => ({
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: mockClientConnect,
     close: mockClientClose,
     getServerCapabilities: jest.fn(() => ({})),
@@ -136,7 +138,7 @@ jest.mock('../../src/dao/index.js', () => ({
   getSystemConfigDao: jest.fn(() => ({
     get: jest.fn(),
   })),
-  getGroupDao: jest.fn(),
+  getGroupDao: jest.fn(() => ({ findByName: async () => null })),
   getBuiltinPromptDao: jest.fn(),
   getBuiltinResourceDao: jest.fn(),
 }));

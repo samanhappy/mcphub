@@ -143,7 +143,7 @@ function inspect(repository) {
   const queue = readQueue(repository);
   const candidates = [];
   const open = new Map();
-  const triage = { untriaged: [], pendingWithoutPriority: [], workflowConflicts: [] };
+  const triage = { untriaged: [], workflowConflicts: [] };
   for (const [type, fields] of [
     ['issue', issueFields],
     ['pr', prFields],
@@ -164,13 +164,6 @@ function inspect(repository) {
       });
 
       if (!workflow.includes('agent:pending')) continue;
-      if (
-        type === 'issue' &&
-        workflow.length === 1 &&
-        !item.labels.some((label) => /^priority:p[0-3]$/.test(label))
-      ) {
-        triage.pendingWithoutPriority.push(key);
-      }
       const excludedBy = [];
       if (queue.status === 'invalid') excludedBy.push('invalid-queue');
       if (workflow.length > 1) excludedBy.push('workflow-label-conflict');

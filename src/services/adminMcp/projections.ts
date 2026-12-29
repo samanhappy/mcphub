@@ -209,6 +209,8 @@ export const projectSystemConfig = (config: Json | undefined) => {
     routing: compact({
       enableGlobalRoute: routing.enableGlobalRoute ?? true,
       enableGroupNameRoute: routing.enableGroupNameRoute ?? true,
+      groupServerNameConflict:
+        routing.groupServerNameConflict === 'prefer-group' ? 'prefer-group' : 'deny',
       enableBearerAuth: routing.enableBearerAuth ?? true,
       skipAuth: routing.skipAuth === true,
       bearerAuthHeaderName: stringOrUndefined(routing.bearerAuthHeaderName),

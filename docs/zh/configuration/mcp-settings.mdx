@@ -108,7 +108,7 @@ MCPHub 使用几个配置文件：
 | `openapi.schema` | object | `url`/`schema` 二选一 | 内联的 OpenAPI 文档。 |
 | `openapi.specSecurity` | object | 否 | 下载规范文档时使用的认证。省略时沿用 API 认证，公开文档可设置为 `{ "type": "none" }`。 |
 | `headers` | object | 否 | 应用于出站请求的静态请求头。设置 `specSecurity.type: "none"` 时，下载规范文档会跳过这些请求头。 |
-| `openapi.passthroughHeaders` | string[] | 否 | 从调用方转发到上游的请求头名称。 |
+| `openapi.passthroughHeaders` | string[] | 否 | 从调用方转发到上游的请求头名称。也支持 `Source -> Target` 条目，以其他名称转发，例如 `Authorization -> OAI-Sites-Authorization`。 |
 
 每个字段的权威定义见 [src/types/index.ts](src/types/index.ts) 中的 `ServerConfig` 类型；如需此处未描述的行为，请查阅该类型。
 
@@ -117,6 +117,8 @@ MCPHub 使用几个配置文件：
 </Note>
 
 对于采用 `form` 样式的查询参数 `color`，MCPHub 默认将 `["red", "blue"]` 发送为 `color=red&color=blue`。如果 OpenAPI 文档为该参数设置了 `explode: false`，MCPHub 会发送 `color=red,blue`。元素内部的逗号会编码为 `%2C`。对于采用 `pipeDelimited` 或 `spaceDelimited` 样式的数组，除非 `explode` 为 `true`，否则同样会合并为一个值：`color=red%7Cblue` 或 `color=red%20blue`。
+
+对象默认按属性展开：对于名为 `pageable` 的参数，MCPHub 将 `{"page": 0, "size": 20}` 发送为 `page=0&size=20`。如果设置了 `explode: false`，则发送 `pageable=page,0,size,20`；采用 `deepObject` 样式时，则发送 `pageable[page]=0&pageable[size]=20`。按属性展开时，如果某个属性与其他查询参数或已配置的 API 密钥同名，MCPHub 不会发送该属性。
 
 #### OpenAPI 个人 OAuth
 
@@ -151,7 +153,7 @@ MCPHub 按用户保存令牌，在令牌过期时刷新，或在上游返回 401
 | `graphql.root` | string | 使用任一 `path` 时必需 | `schemaPath` 与操作路径的目录边界。通过 `..` 或符号链接解析到该目录之外的路径会被拒绝。 |
 | `graphql.operations` | object[] | 是 | 预定义操作。每个条目在 `document`（内联）与 `path`（`graphql.root` 内的文件）中二选一，并可附加 `description`。 |
 | `graphql.security` | object | 否 | 端点认证：`none`、`apiKey`、`http`、`oauth2` 或 `openIdConnect`，结构与 `openapi.security` 相同。 |
-| `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。仅管理员可用。 |
+| `graphql.passthroughHeaders` | string[] | 否 | 从调用方转发的请求头名称。也支持 `Source -> Target` 条目，以其他名称转发，例如 `Authorization -> OAI-Sites-Authorization`。仅管理员可用。 |
 | `headers` | object | 否 | 应用于出站请求的静态请求头。 |
 
 每个操作必须是具名查询，mutation 与 subscription 会被拒绝。操作名即工具名，`graphql.operations[].description` 可覆盖生成的描述。变量类型、可空性与默认值由操作和 schema 推导：可空变量生成 `anyOf: [T, { "type": "null" }]`，枚举与输入对象会被内联，工具 schema 无需解析 `$ref`，无法用 JSON Schema 表达的输入类型会让服务器失败并提示 `Unsupported input type '<name>'`。自定义标量没有 JSON Schema 表示，因此接受任意值并产生一条警告。递归输入类型无法有限展开，因此其递归成员会变成接受任意值的无约束 schema。
@@ -285,8 +287,12 @@ HTTP 探测超时仍会使连接失败，因为 SDK 将超时报告为请求超�
 }
 ```
 
-该可选字段接受 `"auto"` 和 `"legacy"`。`"auto"` 要求
-`type: "streamable-http"`；stdio 和旧 SSE 保持旧版协商。
+STDIO 上游也默认使用 `"auto"`，包括省略 `type` 的命令配置。SDK 先启动临时进程探测
+`server/discover`，再启动正式进程，优先使用 `2026-07-28`。旧服务不支持探测或探测时退出，
+则回退到 `initialize`。在服务器运行时设置中选择 `"legacy"` 可跳过额外启动。SSE 仍使用旧版协商。
+
+已有的 STDIO 命令也会采用这一默认值。如果启动有副作用或每次连接只能启动一次，请在升级前设置 `protocolNegotiation: "legacy"`。若要回滚到不接受 STDIO 显式 `"auto"` 的版本，请先移除该覆盖值。
+
 可通过配置 JSON、JSON 导入或服务器 API 设置；表单编辑和复制会保留该字段。
 文件、数据库、模板及声明式配置同步均支持，修改会重连服务器。
 共享、隔离和个人连接使用相同策略。向旧版客户端转发 elicitation 的隔离连接默认使用旧版协议。将其设为 `"auto"` 也可以探测新版上游。

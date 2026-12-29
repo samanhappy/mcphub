@@ -50,6 +50,32 @@ describe('servers command', () => {
     });
   });
 
+  it('add --from-file --disabled creates the server disabled', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    const fakeFs = {
+      readFileSync: () => JSON.stringify({ type: 'stdio', command: 'npx', enabled: true }),
+    } as any;
+    await servers.run(['add', 'foo', '--from-file', '/tmp/foo.json', '--disabled'], {}, {
+      client,
+      fs: fakeFs,
+    });
+    expect(calls[0].body.config).toMatchObject({ command: 'npx', enabled: false });
+  });
+
+  it('add inline treats --enabled=false as disabled', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(['add', 'foo', '--command', 'npx', '--enabled=false'], {}, { client });
+    expect(calls[0].body.config).toMatchObject({ command: 'npx', enabled: false });
+  });
+
+  it('add rejects --enabled and --disabled together', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await expect(
+      servers.run(['add', 'foo', '--command', 'npx', '--enabled', '--disabled'], {}, { client }),
+    ).rejects.toThrow(/--enabled and --disabled cannot be used together/);
+    expect(calls).toEqual([]);
+  });
+
   it('add inline collects repeated --arg and --env entries', async () => {
     const { client, calls } = makeClient(() => ({ success: true, data: {} }));
     await servers.run(
