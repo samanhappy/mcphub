@@ -31,6 +31,7 @@ interface PromptRoutingDependencies {
   ): Promise<Array<{ name: string }>>;
   classifyUnavailableReason(name: string): string;
   beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
+  ensureServerReady(info: ServerInfo): Promise<void>;
 }
 
 // Normalize prompt payload to satisfy MCP ListPrompts response schema
@@ -58,14 +59,23 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
     filterPromptsByGroup,
     classifyUnavailableReason,
     beginOnDemandToolCall,
+    ensureServerReady,
   } = dependencies;
+
+  // Idle on-demand servers keep their cached prompts; prompts/get wakes them.
+  const canServePrompts = (serverInfo: ServerInfo): boolean =>
+    serverInfo.enabled !== false &&
+    (serverInfo.status === 'connected' ||
+      (serverInfo.config?.startOnDemand === true &&
+        serverInfo.status === 'disconnected' &&
+        !serverInfo.client));
 
   const findEnabledPromptOnServer = async (
     serverInfo: ServerInfo,
     name: string,
     allowRawName = false,
   ) => {
-    if (serverInfo.status !== 'connected' || serverInfo.enabled === false) return undefined;
+    if (!canServePrompts(serverInfo)) return undefined;
     const prompt = serverInfo.prompts.find(
       (item) =>
         item.name === name ||
@@ -95,7 +105,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
       await getFilteredServerInfosForGroup(lookupGroup);
 
     for (const serverInfo of filteredServerInfos) {
-      if (serverInfo.status !== 'connected' || serverInfo.enabled === false) {
+      if (!canServePrompts(serverInfo)) {
         continue;
       }
 
@@ -215,6 +225,9 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
       });
       const releaseOnDemandPrompt = beginOnDemandToolCall(server);
       try {
+        if (server.config?.startOnDemand && !server.client) {
+          await ensureServerReady(server);
+        }
         const prompt = await server.client?.getPrompt(promptParams);
         logger.log('Received prompt', summarizePromptForLogging(prompt));
         if (!prompt) {
