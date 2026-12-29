@@ -60,14 +60,14 @@
       "type": "custom",
       "command": "node",
       "args": [
-        "nano-currency.js"
+        "/path/to/nano-currency-mcp-server/nano-currency.js"
       ],
       "env": {
         "NANO_RPC_URL": "${NANO_RPC_URL}",
         "NANO_PRIVATE_KEY": "${NANO_PRIVATE_KEY}",
         "NANO_MAX_SEND_AMOUNT": "${NANO_MAX_SEND_AMOUNT}"
       },
-      "description": "Run from a clone of the repository after npm install"
+      "description": "Clone the repository and run npm install in it, then replace /path/to/nano-currency-mcp-server with the clone's absolute path"
     }
   },
   "examples": [
