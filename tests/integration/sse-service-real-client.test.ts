@@ -1245,6 +1245,34 @@ describe('Real Client Transport Integration Tests', () => {
       }
     });
 
+    it('restores a system key session when a GET is first after a restart', async () => {
+      const url = new URL('/mcp/integration-test-group', baseURL);
+      const headers = { Authorization: 'Bearer test-auth-token-123' };
+      const transport = new StreamableHTTPClientTransport(url, { requestInit: { headers } });
+      const client = new Client({ name: 'restart-test', version: '1' }, { capabilities: {} });
+      await client.connect(transport);
+      const id = transport.sessionId!;
+      await client.close();
+      // What a restart does: the hub no longer knows the session.
+      delete transports[id];
+      deleteMcpServer(id);
+
+      const stream = new AbortController();
+      try {
+        const response = await fetch(url, {
+          headers: { ...headers, Accept: 'text/event-stream', 'mcp-session-id': id },
+          signal: stream.signal,
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get('content-type')).toBe('text/event-stream');
+        expect(transports[id]).toBeDefined();
+      } finally {
+        stream.abort();
+        delete transports[id];
+        deleteMcpServer(id);
+      }
+    });
+
     it('continues an existing HTTP session through equivalent group routes', async () => {
       const testGroup = 'integration-test-group';
       const transport = new StreamableHTTPClientTransport(new URL(`${baseURL}/mcp/${testGroup}`), {
