@@ -36,16 +36,19 @@ export const filterCapabilities = <T extends SelectableCapability>(
   );
 };
 
-/** Whether a selection really includes every one of the values. */
-export const selectsAll = (selection: string[] | 'all' | undefined, values: string[]): boolean =>
-  selection === 'all' || values.every((value) => selection?.includes(value));
+/** Whether a selection is "all" or includes every value. With null, only "all" counts. */
+export const selectsAll = (
+  selection: string[] | 'all' | undefined,
+  values: string[] | null,
+): boolean =>
+  selection === 'all' || (values?.every((value) => selection?.includes(value)) ?? false);
 
 /** Toggles one item. The result becomes "all" once it includes every required value. */
 export const toggleSelection = (
   selection: string[] | 'all' | undefined,
   items: string[],
   item: string,
-  required: string[] = items,
+  required: string[] | null = items,
 ): string[] | 'all' => {
   const current = selection === 'all' ? items : (selection ?? []);
   if (current.includes(item)) return current.filter((value) => value !== item);

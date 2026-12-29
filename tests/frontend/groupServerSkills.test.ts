@@ -10,6 +10,7 @@ jest.mock('react-i18next', () => ({
 
 import GroupServerSkills from '../../frontend/src/components/GroupServerSkills';
 import type { IGroupServerConfig, Server } from '../../frontend/src/types';
+import { selectsAll, toggleSelection } from '../../frontend/src/utils/capabilitySelection';
 import {
   activeSkillServer,
   allowSkill,
@@ -107,12 +108,30 @@ describe('Skill selection of a group server', () => {
 
   it('does not count resources as complete while a Skill is blocked', () => {
     // Storing "all" would allow the blocked Skill without a confirmation.
-    expect(requiredForAllResources(alpha, ['docs://alpha/notes', deploy])).toEqual([
-      'docs://alpha/notes',
-      deploy,
-      release,
+    const notes = 'docs://alpha/notes';
+    const server = { ...alpha, resources: [{ uri: notes, name: 'notes' }] } as Server;
+    expect(requiredForAllResources(server, [notes])).toEqual([notes, deploy, release]);
+    expect(requiredForAllResources({ ...server, upstreamSkills: undefined }, [notes])).toEqual([
+      notes,
     ]);
-    expect(requiredForAllResources({ ...alpha, upstreamSkills: undefined }, ['a'])).toEqual(['a']);
+  });
+
+  it('never completes a resource selection by selecting an unlisted entry again', () => {
+    // An offline server lists nothing, and one Skill may be all that another one shows.
+    const only = { ...alpha, upstreamSkills: alpha.upstreamSkills?.slice(0, 1) } as Server;
+    for (const [server, shown] of [
+      [{ ...alpha, upstreamSkills: undefined } as Server, ['docs://alpha/a', 'docs://alpha/b']],
+      [only, [deploy]],
+    ] as const) {
+      const items = [...shown];
+      const required = requiredForAllResources(server, items);
+      const without = toggleSelection(items, items, items[0], required);
+      const again = toggleSelection(without, items, items[0], required);
+      expect(again).not.toBe('all');
+      expect([...again].sort()).toEqual(items);
+      expect(selectsAll(again, required)).toBe(false);
+      expect(selectsAll('all', required)).toBe(true);
+    }
   });
 
   it('names the serving server of a Skill that several servers publish', () => {

@@ -63,10 +63,13 @@ export const unlistedResources = (
 /**
  * What a resource selection must include before it may be stored as "all". That would
  * also allow every Skill of the server, so the Skills count even if they are not listed.
+ * Null if an unlisted entry is shown: the list may then be incomplete, for example while
+ * the server is offline, so only an explicit "Select All" may allow everything.
  */
-export const requiredForAllResources = (server: Server, shown: string[]): string[] => [
-  ...new Set([...shown, ...(server.upstreamSkills ?? []).map(({ uri }) => uri)]),
-];
+export const requiredForAllResources = (server: Server, shown: string[]): string[] | null =>
+  unlistedResources(server, shown).length
+    ? null
+    : [...new Set([...shown, ...(server.upstreamSkills ?? []).map(({ uri }) => uri)])];
 
 /** All Skills is the default, so it is stored as no selection at all. */
 export const withSkillSelection = (

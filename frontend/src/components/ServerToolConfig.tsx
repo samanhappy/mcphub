@@ -264,7 +264,8 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
 
     const config = normalizedValue.find(({ name }) => name === server.name);
     const unlisted = config
-      ? unlistedResources(server, config.resources, knownSelections.get(server.name)?.resources)
+      ? // The known ones come first, so that an entry keeps its place when it is deselected.
+        unlistedResources(server, knownSelections.get(server.name)?.resources, config.resources)
       : [];
     return [
       ...(server.resources || [])
@@ -278,7 +279,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
     ];
   };
 
-  // The values a selection must include before it counts as everything.
+  // The values a selection must include before it counts as everything, null if none do.
   const getRequiredValues = (server: Server, capability: CapabilityKey) => {
     const values = getCapabilityItems(server, capability).map((item) => item.value);
     return capability === 'resources' ? requiredForAllResources(server, values) : values;
