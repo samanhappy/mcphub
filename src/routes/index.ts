@@ -267,6 +267,7 @@ import {
   publishHostedSkill,
   requireSkillImportAllowed,
   restoreHostedSkillRevision,
+  getGroupSkills,
   updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
@@ -711,6 +712,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.delete(gitTarget, ...gitAdmin, gitMarketplace('delete'));
   authenticatedRouter.post(gitTarget + '/publish', ...gitAdmin, gitMarketplace('publish'));
   authenticatedRouter.get('/groups/:id', requireManagementPermission('group.read'), getGroup);
+  authenticatedRouter.get(
+    '/groups/:id/skills',
+    requireManagementPermission('group.read'),
+    getGroupSkills,
+  );
   authenticatedRouter.get(
     '/groups/:id/share-candidates',
     requireManagementPermission('group.read'),

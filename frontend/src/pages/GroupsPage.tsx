@@ -155,7 +155,8 @@ const GroupsPage: React.FC = () => {
           {t('groups.noGroups')}
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        // Cards in a row share their height until a preview opens, which must not stretch its neighbor.
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 has-[[data-skill-preview]]:items-start">
           {groups.map((group) => (
             <GroupCard
               key={group.id}

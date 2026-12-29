@@ -8,6 +8,7 @@ import { Card, Cards } from 'mintlify';
 <Card title="GET /api/groups" href="#get-all-groups">Get a list of all groups.</Card>
 <Card title="POST /api/groups" href="#create-a-new-group">Create a new group.</Card>
 <Card title="GET /api/groups/:id" href="#get-a-group">Get details of a specific group.</Card>
+<Card title="GET /api/groups/:id/skills" href="#get-group-skills">List the Skills a group serves.</Card>
 <Card title="PUT /api/groups/:id" href="#update-a-group">Update an existing group.</Card>
 <Card title="DELETE /api/groups/:id" href="#delete-a-group">Delete a group.</Card>
 <Card title="POST /api/groups/:id/servers" href="#add-server-to-group">Add a server to a group.</Card>
@@ -80,6 +81,37 @@ Retrieves details for a specific group by its ID or name.
 - **Method**: `GET`
 - **Parameters**:
   - `:id` (string, required): The ID or name of the group.
+
+---
+
+### Get Group Skills
+
+Lists the Skills that the group's MCP endpoint serves to the current user. The request contacts the member servers and waits up to 10 seconds for each one.
+
+- **Endpoint**: `/api/groups/:id/skills`
+- **Method**: `GET`
+- **Parameters**:
+  - `:id` (string, required): The ID or name of the group.
+- **Success Response**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "skills": [
+        {
+          "uri": "skill://docs/style/SKILL.md",
+          "name": "style",
+          "description": "House writing style",
+          "server": "server1",
+          "alsoProvidedBy": ["server2"]
+        }
+      ],
+      "unavailableServers": ["server3"]
+    }
+  }
+  ```
+
+`server` is absent for Skills hosted on MCPHub. `alsoProvidedBy` lists other member servers that publish the same Skill URI. `unavailableServers` lists member servers that are offline or did not return their Skills. See [Skills over MCP](/features/skills#read-skills-from-an-upstream-server).
 
 ---
 
@@ -190,6 +222,7 @@ Each detailed server object accepts these optional capability selectors:
 - `tools`: `"all"` or an array of tool names.
 - `prompts`: `"all"` or an array of prompt names.
 - `resources`: `"all"` or an array of resource URIs.
+- `skills`: `"all"` or an array of `SKILL.md` URIs. Selects which upstream Skills of the server the group serves. If omitted, all of them are. `resources` must also allow the `SKILL.md` URI. See [Agent Skills](/features/skills#read-skills-from-an-upstream-server).
 - `pinnedTools`: an array of bare tool names listed next to the meta-tools on the group's `$smart/{group}` endpoint (see [Pinned Tools](/features/smart-routing#pinned-tools)). Only pins that are also selected in `tools` take effect.
 
 ---

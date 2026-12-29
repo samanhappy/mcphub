@@ -110,6 +110,14 @@ describe('groupService capability selections', () => {
     ]);
   });
 
+  it('keeps a Skill selection and adds none to groups without one', () => {
+    const base = { name: 'server1', tools: 'all', prompts: 'all', resources: 'all' } as const;
+    const skills = ['skill://alpha/deploy/SKILL.md'];
+    expect(normalizeGroupServers([{ ...base, skills }])).toEqual([{ ...base, skills }]);
+    expect(normalizeGroupServers([{ ...base, skills: [] }])).toEqual([{ ...base, skills: [] }]);
+    expect(normalizeGroupServers([{ name: 'server1' }])).toStrictEqual([base]);
+  });
+
   it('rejects duplicate exposed server names in a group', async () => {
     const result = await createGroup(
       'Duplicate aliases',
