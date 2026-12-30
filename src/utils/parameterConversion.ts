@@ -54,20 +54,53 @@ function schemaAllowsNull(propDef: Record<string, any>): boolean {
   return false;
 }
 
+type JsonReviverContext = { source?: string };
+type FaithfulJsonResult =
+  | { status: 'ok'; value: unknown }
+  | { status: 'unfaithful' }
+  | { status: 'invalid' };
+
+/**
+ * Parse JSON while rejecting values whose numeric literals would lose precision
+ * when converted to IEEE-754 doubles (such as 64-bit snowflake IDs).
+ */
+function parseJsonFaithfully(text: string): FaithfulJsonResult {
+  try {
+    if (!/\d(?:\.?\d){15}|\d[eE]/.test(text)) {
+      return { status: 'ok', value: JSON.parse(text) };
+    }
+    let unfaithful = false;
+    const value = JSON.parse(text, (_key: string, parsedValue: unknown, ...rest: unknown[]) => {
+      if (typeof parsedValue === 'number') {
+        const context = rest[0] as JsonReviverContext | undefined;
+        if (typeof context?.source === 'string' && !isFaithfulNumber(context.source, parsedValue)) {
+          unfaithful = true;
+        }
+      }
+      return parsedValue;
+    });
+    return unfaithful ? { status: 'unfaithful' } : { status: 'ok', value };
+  } catch {
+    return { status: 'invalid' };
+  }
+}
+
 /**
  * Parse a string holding a JSON array, such as `["a","b"]` from a query string.
  * Splitting it on commas instead would keep the brackets and quotes in the items.
- * Returns undefined for anything that is not a JSON array.
+ * Returns `{ status: 'unfaithful' }` if a valid JSON array contains a number
+ * that a double would round, or `{ status: 'invalid' }` for non-array input.
  */
-function parseJsonArray(value: string): unknown[] | undefined {
+function parseJsonArray(
+  value: string,
+): { status: 'ok'; value: unknown[] } | { status: 'unfaithful' } | { status: 'invalid' } {
   const trimmed = value.trim();
-  if (!trimmed.startsWith('[')) return undefined;
-  try {
-    const parsed = JSON.parse(trimmed);
-    return Array.isArray(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
+  if (!trimmed.startsWith('[')) return { status: 'invalid' };
+  const parsed = parseJsonFaithfully(trimmed);
+  if (parsed.status === 'unfaithful') return parsed;
+  return parsed.status === 'ok' && Array.isArray(parsed.value)
+    ? { status: 'ok', value: parsed.value }
+    : { status: 'invalid' };
 }
 
 const NON_STRING_COERCIBLE_TYPES = ['integer', 'number', 'boolean', 'array', 'object'];
@@ -157,6 +190,9 @@ export function convertParametersToTypes(
         case 'array': {
           // Handle array conversion if needed: a JSON array string (as the object
           // case accepts JSON objects) or comma-separated values.
+          const prefixCount = Array.isArray(effectiveDef.prefixItems)
+            ? effectiveDef.prefixItems.length
+            : 0;
           const rawItemsDef =
             effectiveDef.items &&
             typeof effectiveDef.items === 'object' &&
@@ -164,11 +200,18 @@ export function convertParametersToTypes(
               ? effectiveDef.items
               : undefined;
           const itemsDef = rawItemsDef ? resolveEffectiveSchema(rawItemsDef) : undefined;
-          const jsonItems = typeof value === 'string' ? parseJsonArray(value) : undefined;
+          const jsonItems =
+            typeof value === 'string' ? parseJsonArray(value) : ({ status: 'invalid' } as const);
+          if (jsonItems.status === 'unfaithful') {
+            convertedParams[key] = value;
+            break;
+          }
           let items =
-            jsonItems !== undefined
-              ? jsonItems
-              : typeof value === 'string' && value.includes(',') && itemsDef?.type !== 'object'
+            jsonItems.status === 'ok'
+              ? jsonItems.value
+              : typeof value === 'string' &&
+                  value.includes(',') &&
+                  !(prefixCount === 0 && itemsDef?.type === 'object')
                 ? value.split(',').map((item) => item.trim())
                 : value;
           if (
@@ -183,9 +226,10 @@ export function convertParametersToTypes(
             Array.isArray(items) &&
             ['integer', 'number', 'boolean', 'object'].includes(itemsDef?.type)
           ) {
-            convertedParams[key] = items.map(
-              (item) =>
-                convertParametersToTypes({ item }, { properties: { item: rawItemsDef } }).item,
+            convertedParams[key] = items.map((item, index) =>
+              index < prefixCount
+                ? item
+                : convertParametersToTypes({ item }, { properties: { item: rawItemsDef } }).item,
             );
           } else {
             convertedParams[key] = items;
@@ -196,15 +240,15 @@ export function convertParametersToTypes(
         case 'object':
           // Handle object conversion if needed
           if (typeof value === 'string') {
-            try {
-              const parsed = JSON.parse(value);
-              if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-                convertedParams[key] = parsed;
-              } else {
-                convertedParams[key] = value;
-              }
-            } catch {
-              // If parsing fails, keep as is
+            const parsed = parseJsonFaithfully(value);
+            if (
+              parsed.status === 'ok' &&
+              parsed.value !== null &&
+              typeof parsed.value === 'object' &&
+              !Array.isArray(parsed.value)
+            ) {
+              convertedParams[key] = parsed.value;
+            } else {
               convertedParams[key] = value;
             }
           } else {

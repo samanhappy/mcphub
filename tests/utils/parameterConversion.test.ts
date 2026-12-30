@@ -628,6 +628,43 @@ describe('Parameter Conversion Utilities', () => {
         invalidFilter: ['{invalid, json}'],
       });
     });
+
+    it('should leave prefixItems elements untouched and only apply items to trailing elements', () => {
+      const schema = {
+        properties: {
+          tuple: {
+            type: 'array',
+            prefixItems: [{ type: 'string' }],
+            items: { type: 'object' },
+          },
+          nullableTuple: {
+            type: 'array',
+            prefixItems: [{ type: 'string' }],
+            items: { type: ['object', 'null'] },
+          },
+          numericTail: {
+            type: 'array',
+            prefixItems: [{ type: 'string' }, { type: 'string' }],
+            items: { type: 'integer' },
+          },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            tuple: ['{}', {}, '{"a":1}'],
+            nullableTuple: ['null', 'null', '{"a":1}'],
+            numericTail: ['1', '2', '3', '4'],
+          },
+          schema,
+        ),
+      ).toEqual({
+        tuple: ['{}', {}, { a: 1 }],
+        nullableTuple: ['null', null, { a: 1 }],
+        numericTail: ['1', '2', 3, 4],
+      });
+    });
   });
 
   describe('numbers a double would change', () => {
@@ -672,6 +709,34 @@ describe('Parameter Conversion Utilities', () => {
         '9007199254740993',
         42,
       ]);
+    });
+
+    it('keeps JSON object and object-array strings when a number would lose precision', () => {
+      const schema = {
+        properties: {
+          filter: { type: 'object' },
+          filters: { type: 'array', items: { type: 'object' } },
+          exactFilters: { type: 'array', items: { type: 'object' } },
+          jsonArrayFilters: { type: 'array', items: { type: 'object' } },
+        },
+      };
+
+      expect(
+        convertParametersToTypes(
+          {
+            filter: '{"id":9007199254740993}',
+            filters: ['{"id":9007199254740993}', '{"id":9007199254740992}'],
+            exactFilters: ['{"id":"9007199254740993"}', '{"nested":{"id":9007199254740993}}'],
+            jsonArrayFilters: '[{"id":9007199254740993}]',
+          },
+          schema,
+        ),
+      ).toEqual({
+        filter: '{"id":9007199254740993}',
+        filters: ['{"id":9007199254740993}', { id: 9007199254740992 }],
+        exactFilters: [{ id: '9007199254740993' }, '{"nested":{"id":9007199254740993}}'],
+        jsonArrayFilters: '[{"id":9007199254740993}]',
+      });
     });
   });
 });
