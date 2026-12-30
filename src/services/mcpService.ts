@@ -206,6 +206,7 @@ import {
   SSEClientTransport,
   StreamableHTTPClientTransport,
   StreamableHTTPClientTransportOptions,
+  UnauthorizedError,
 } from '../clients/mcpSdkClient.js';
 import { ProtocolError, Server, ServerCapabilities } from '@modelcontextprotocol/server';
 import type {
@@ -2746,6 +2747,31 @@ const rememberUnauthorizedTool = (serverInfo: ServerInfo, toolName: string): voi
   unauthorizedToolNames.set(serverInfo, toolNames);
 };
 
+// The SSE transport reports the status of a failed POST only in the message.
+const getSsePostStatus = (error: unknown): number | undefined => {
+  const match = /^Error POSTing to endpoint \(HTTP (\d{3})/.exec(
+    String((error as { message?: unknown })?.message ?? ''),
+  );
+  return match ? Number(match[1]) : undefined;
+};
+
+/**
+ * True when an SSE upstream cannot have started the tool, so sending the call again is safe.
+ * After a timeout, a lost connection or a 5xx, the first run may be done or still going.
+ */
+const isRejectedSseCall = (error: any): boolean => {
+  if (isRecoverableHttp4xxError(error) || error instanceof UnauthorizedError) return true;
+  const status = getSsePostStatus(error);
+  if (status !== undefined) return status >= 400 && status < 500;
+  const message = String(error?.message ?? '');
+  // The event stream reopens by itself after an upstream restart, on a session that was never
+  // initialized. These two messages are specific to the Python SDK; other SDKs may answer differently.
+  if (error?.code === -32602) {
+    return /^Invalid request parameters$|before initialization was complete/.test(message);
+  }
+  return message === 'Not connected';
+};
+
 export const collectPassthroughHeaders = (
   requestHeaders: Record<string, string | string[] | undefined> | null,
   passthroughHeaderNames?: string[],
@@ -3361,10 +3387,14 @@ const callToolWithReconnectInner = async (
         throw error;
       }
       const isHttp40xError = isRecoverableHttp4xxError(error);
-      // Only retry for StreamableHTTPClientTransport and SSE transports
+      // Only retry for StreamableHTTPClientTransport and SSE transports, and only a rejected call
       const isStreamableHttp = transport instanceof StreamableHTTPClientTransport;
       const isSSE = transport instanceof SSEClientTransport;
-      if (attempt < maxRetries && transport && ((isStreamableHttp && isHttp40xError) || isSSE)) {
+      if (
+        attempt < maxRetries &&
+        transport &&
+        ((isStreamableHttp && isHttp40xError) || (isSSE && isRejectedSseCall(error)))
+      ) {
         logger.warn(
           `${isHttp40xError ? 'HTTP 40x error' : 'error'} detected for ${isStreamableHttp ? 'StreamableHTTP' : 'SSE'} server ${serverInfo.name}${isolated ? ` (isolated session ${isolated.sessionId})` : ''}, attempting reconnection (attempt ${attempt + 1}/${maxRetries + 1})`,
         );
@@ -3501,7 +3531,8 @@ const callToolWithReconnectInner = async (
         // The connection is ready for the next call; repeating this one could duplicate its effects.
         if (error instanceof ToolResultAuthError) throw error;
       } else {
-        const status = error?.status ?? error?.response?.status ?? error?.code;
+        const status =
+          error?.status ?? error?.response?.status ?? error?.code ?? getSsePostStatus(error);
         const connectionFailed =
           isUpstreamConnectionFailure(error) ||
           isUpstreamConnectionFailure(error?.cause) ||
