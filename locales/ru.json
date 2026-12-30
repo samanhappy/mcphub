@@ -1334,6 +1334,7 @@
     "tagFilter": "Фильтр по тегу",
     "allTags": "Все теги",
     "searchPlaceholder": "Поиск по имени, примечанию, тегу или инструменту",
+    "matchedTools": "Совпавшие инструменты: {{tools}}",
     "url": "URL сервера",
     "apiKey": "API key",
     "save": "Сохранить",

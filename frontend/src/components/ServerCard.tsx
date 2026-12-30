@@ -51,6 +51,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { authorizeServerOAuth } from '@/services/serverOAuthService';
 import { canManageServer } from '@/utils/serverPermissions';
 import { getServerTagList } from '@/utils/serverTags';
+import { getToolSearchMatches, matchesVisibleServerFields } from '@/utils/serverFilters';
 import type { ServerFormTab } from '@/utils/serverFormUi';
 import {
   getServerVisibilityDisplay,
@@ -61,6 +62,9 @@ import {
 interface ServerCardProps {
   server: Server;
   cost?: ServerCost;
+  // Active Servers-page search term. Used to explain tool-name matches, which
+  // are invisible on the collapsed card (#2123).
+  searchQuery?: string;
   onRemove: (serverName: string) => void;
   onEdit: (server: Server, initialTab?: ServerFormTab) => void;
   onDuplicate?: (server: Server) => void;
@@ -166,6 +170,7 @@ const serverExposesMcpApp = (server: Server) => {
 const ServerCard = ({
   server,
   cost,
+  searchQuery = '',
   onRemove,
   onEdit,
   onDuplicate,
@@ -236,6 +241,16 @@ const ServerCard = ({
 
   const totalTools = server.tools?.length || 0;
   const enabledTools = server.tools?.filter((tool) => tool.enabled !== false).length || 0;
+  // A server can reach the list through a tool name alone while its name, note
+  // and tags show nothing about the query, which makes the result look wrong
+  // (#2123). Name the matching tools so the hit is explainable without expanding.
+  const matchedTools =
+    searchQuery && !matchesVisibleServerFields(server, searchQuery)
+      ? getToolSearchMatches(server, searchQuery)
+      : [];
+  const matchedToolsPreview = matchedTools.slice(0, 3).join(', ');
+  const matchedToolsHint =
+    matchedTools.length > 3 ? `${matchedToolsPreview} +${matchedTools.length - 3}` : matchedToolsPreview;
   const totalPrompts = server.prompts?.length || 0;
   const enabledPrompts = server.prompts?.filter((p) => p.enabled !== false).length || 0;
   const totalResources = server.resources?.length || 0;
@@ -835,6 +850,18 @@ const ServerCard = ({
                       {tag}
                     </span>
                   ))}
+                </div>
+              )}
+              {matchedTools.length > 0 && (
+                <div
+                  className="flex items-center gap-1 min-w-0 text-[11px]"
+                  style={{ color: 'var(--hub-ink-3)', marginTop: 3 }}
+                  title={matchedTools.join(', ')}
+                >
+                  <Wrench size={11} aria-hidden="true" className="flex-shrink-0" />
+                  <span className="truncate">
+                    {t('server.matchedTools', { tools: matchedToolsHint })}
+                  </span>
                 </div>
               )}
               {serverLinks.length > 0 && (

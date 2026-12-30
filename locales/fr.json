@@ -260,6 +260,7 @@
     "tagFilter": "Filtrer par tag",
     "allTags": "Tous les tags",
     "searchPlaceholder": "Rechercher par nom, note, tag ou outil",
+    "matchedTools": "Outils correspondants : {{tools}}",
     "url": "URL du serveur",
     "apiKey": "Clé API",
     "save": "Enregistrer",

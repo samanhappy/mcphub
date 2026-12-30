@@ -260,6 +260,7 @@
     "tagFilter": "按标签筛选",
     "allTags": "全部标签",
     "searchPlaceholder": "按名称、备注、标签或工具搜索",
+    "matchedTools": "匹配的工具：{{tools}}",
     "url": "服务器 URL",
     "apiKey": "API 密钥",
     "save": "保存",
