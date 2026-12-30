@@ -93,7 +93,7 @@ const GroupServerSkills = ({
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-medium text-[var(--hub-ink-2)]">{label}</span>
         <div className="flex items-center gap-3">
           <span className="text-xs text-green-600 dark:text-green-400">
@@ -110,9 +110,6 @@ const GroupServerSkills = ({
           </button>
         </div>
       </div>
-      <p className="mb-3 text-xs text-[var(--hub-ink-3)]">
-        {t('groups.upstreamSkillSelectionHint')}
-      </p>
       {!served && (
         <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">
           {t('groups.upstreamSkillsNotServed')}
