@@ -1,0 +1,40 @@
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 37,178,199-202,211,222,225,228,232-234,316-323,496-497,504-507,510-513,515-518,532-535,543-546,642-650,672-719
+locales/ar.json
+  h_18676a549cd52a 1071-1072
+locales/en.json
+  h_18676a549cd52a 1049-1050
+locales/es.json
+  h_18676a549cd52a 1052-1053
+locales/fr.json
+  h_18676a549cd52a 1053-1054
+locales/ko.json
+  h_18676a549cd52a 1049-1050
+locales/pt-BR.json
+  h_18676a549cd52a 1036-1037
+locales/ru.json
+  h_18676a549cd52a 542-543
+locales/tr.json
+  h_18676a549cd52a 1049-1050
+locales/uk.json
+  h_18676a549cd52a 1055-1056
+locales/vi.json
+  h_18676a549cd52a 1046-1047
+locales/zh.json
+  h_18676a549cd52a 1048-1049
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 59
+tests/frontend/groupCard.test.ts
+  h_18676a549cd52a 43,121,124,127,143,155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fcc0e7dcafe47642273ce244f23255ad8bd7d4e5",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
