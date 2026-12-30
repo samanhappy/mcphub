@@ -127,10 +127,10 @@ describe('GroupCard 4-layer MCP 2026 IA', () => {
     expect(html).toContain('groups.pausedCount:{"count":1}');
     expect(html).toContain('groups.sourceBreakdown:{"upstream":1,"builtin":1}');
 
-    // Layer 2: Read-only MCP 2026 extension badges (Apps, Tasks, Events)
-    expect(html).toContain('server.mcpAppLabel');
-    expect(html).toContain('server.tasksCapability');
-    expect(html).toContain('server.eventsCapability');
+    // Layer 2: Read-only compact icon MCP 2026 extension badges (Apps, Tasks, Events)
+    expect(html).toContain('aria-label="server.mcpApp"');
+    expect(html).toContain('aria-label="server.tasksCapability"');
+    expect(html).toContain('aria-label="server.eventsCapability"');
 
     // Layer 3: Distinct Disabled vs Offline states & alias
     expect(html).toContain('alpha-prod');

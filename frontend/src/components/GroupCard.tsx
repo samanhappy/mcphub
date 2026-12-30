@@ -327,13 +327,13 @@ const GroupCard = ({
     <div className="hub-card flex flex-col overflow-visible">
       {/* Zone 1: Identity & Governance Header */}
       <div
-        className="flex items-start gap-3 px-4 pt-3.5 pb-3"
+        className="flex items-center gap-3 px-4 py-3"
         style={{ borderBottom: '1px solid var(--hub-line-2)' }}
       >
         <div className="flex-1 min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span
-              title={group.id}
+              title={group.description ? `${group.id} · ${group.description}` : group.id}
               className="wrap-anywhere"
               style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.018em' }}
             >
@@ -371,15 +371,6 @@ const GroupCard = ({
               </span>
             )}
           </div>
-          {group.description && (
-            <div
-              className="line-clamp-2 wrap-anywhere"
-              title={group.description}
-              style={{ fontSize: 12.5, lineHeight: 1.45, color: 'var(--hub-ink-3)', marginTop: 3 }}
-            >
-              {group.description}
-            </div>
-          )}
         </div>
         <div className="flex items-center gap-0.5 shrink-0" ref={dropdownRef}>
           <button
@@ -450,12 +441,12 @@ const GroupCard = ({
         </div>
       </div>
 
-      {/* Zone 2: Unified Capability Surface + Upstream Sources & Endpoints */}
-      <div className="flex flex-1 flex-col gap-3.5 px-4 py-3.5">
+      {/* Zone 2: Unified Capability Surface (Single Row) + Upstream Sources & Endpoints */}
+      <div className="flex flex-1 flex-col gap-3 px-4 py-3">
         {hasAnyCapability && (
-          <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
             {hasCoreSurface && (
-              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 {(totalVisibleTools > 0 || groupServers.length > 0) && (
                   <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums">
                     <Wrench size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
@@ -502,6 +493,13 @@ const GroupCard = ({
               </div>
             )}
 
+            {hasCoreSurface && hasExtensionsSurface && (
+              <span
+                className="h-3.5 w-px bg-[var(--hub-line)] shrink-0"
+                aria-hidden="true"
+              />
+            )}
+
             {hasExtensionsSurface && (
               <div className="group-ext-row flex flex-wrap items-center gap-1.5">
                 {showSkillPill &&
@@ -531,7 +529,7 @@ const GroupCard = ({
                       <span className="tabular-nums">· {skillPillLabel}</span>
                     </span>
                   ))}
-                <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} showLabels />
+                <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} />
               </div>
             )}
           </div>

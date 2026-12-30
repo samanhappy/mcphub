@@ -365,24 +365,6 @@ const GroupForm = ({
               <div>
                 <label
                   className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
-                  htmlFor="description"
-                >
-                  {t('groups.description')}
-                </label>
-                <input
-                  type="text"
-                  id="description"
-                  name="description"
-                  value={formData.description}
-                  onChange={handleChange}
-                  className="hub-input w-full"
-                  placeholder={t('groups.descriptionPlaceholder')}
-                />
-              </div>
-
-              <div>
-                <label
-                  className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
                   htmlFor="instructions"
                 >
                   {t('groups.instructions')}
