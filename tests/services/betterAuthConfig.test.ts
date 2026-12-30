@@ -12,6 +12,7 @@ const BETTER_AUTH_ENV_KEYS = [
   'BETTER_AUTH_OIDC_PROVIDER_ID',
   'BETTER_AUTH_OIDC_DISCOVERY_URL',
   'BETTER_AUTH_OIDC_SCOPES',
+  'BETTER_AUTH_OIDC_EMAIL_CLAIM',
   'BETTER_AUTH_OIDC_PKCE',
   'BETTER_AUTH_OIDC_PROMPT',
   'BETTER_AUTH_OIDC_TRUST_EMAIL',
@@ -35,6 +36,19 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
 }));
 
 describe('betterAuthConfig', () => {
+  it('prefers the OIDC email claim environment override over the saved claim', async () => {
+    const { resolveBetterAuthRuntimeConfig } = await import(
+      '../../src/services/betterAuthConfig.js'
+    );
+    const resolve = () =>
+      resolveBetterAuthRuntimeConfig({
+        auth: { betterAuth: { providers: { oidc: { emailClaim: ' upn ' } } } },
+      }).providers.oidc.emailClaim;
+    expect(resolve()).toBe('upn');
+    process.env.BETTER_AUTH_OIDC_EMAIL_CLAIM = ' preferred_username ';
+    expect(resolve()).toBe('preferred_username');
+  });
+
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
@@ -213,6 +227,7 @@ describe('betterAuthConfig', () => {
           scopes: ['openid', 'profile', 'email'],
           pkce: true,
           prompt: undefined,
+          emailClaim: 'email',
           trustEmail: false,
         },
       },
@@ -261,6 +276,7 @@ describe('betterAuthConfig', () => {
           scopes: ['openid', 'profile', 'email'],
           pkce: true,
           prompt: undefined,
+          emailClaim: 'email',
           trustEmail: false,
         },
       },
@@ -312,6 +328,7 @@ describe('betterAuthConfig', () => {
           scopes: ['openid', 'profile', 'email'],
           pkce: true,
           prompt: undefined,
+          emailClaim: 'email',
           trustEmail: false,
         },
       },
@@ -475,6 +492,7 @@ describe('betterAuthConfig', () => {
           scopes: ['openid', 'profile', 'custom'],
           pkce: false,
           prompt: 'select_account',
+          emailClaim: 'email',
           trustEmail: false,
         },
       },
@@ -526,6 +544,7 @@ describe('betterAuthConfig', () => {
           scopes: ['openid', 'profile', 'email'],
           pkce: true,
           prompt: undefined,
+          emailClaim: 'email',
           trustEmail: false,
         },
       },
@@ -590,6 +609,7 @@ describe('betterAuthConfig', () => {
           scopes: ['openid', 'profile'],
           pkce: false,
           prompt: 'login',
+          emailClaim: 'email',
           trustEmail: false,
         },
       },

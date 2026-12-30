@@ -245,6 +245,7 @@ Provider credentials remain environment-variable only. Required variables (see `
 - `BETTER_AUTH_OIDC_DISCOVERY_URL` — discovery URL for a local issuer.
 - `BETTER_AUTH_OIDC_SCOPES` — optional requested scopes for local OIDC login.
 - `BETTER_AUTH_OIDC_PKCE` — optional PKCE toggle for local OIDC login.
+- `BETTER_AUTH_OIDC_EMAIL_CLAIM` — Top-level ID token claim for the OIDC email (default `email`).
 - `BETTER_AUTH_OIDC_PROMPT` — optional `prompt` parameter for local OIDC login.
 - `BETTER_AUTH_OIDC_TRUST_EMAIL` — optional toggle (default `false`) governing only Better Auth's internal provider account linking; it never links a Better Auth session to an existing local MCPHub account.
 - `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` — for a local OIDC provider.
@@ -257,6 +258,10 @@ For a local issuer (for example Keycloak, Authentik, or Dex), you can either con
 - optional `scopes`, `pkce`, and `prompt`
 
 The `discoveryUrl` should point at the provider's `/.well-known/openid-configuration` endpoint. `OIDC_DISCOVERY_URL` remains supported as a legacy alias for `BETTER_AUTH_OIDC_DISCOVERY_URL`, and it can still be referenced from config files via `${OIDC_DISCOVERY_URL}`. The login page shows a generic **Continue with OIDC** button when this provider is enabled.
+
+For Microsoft Entra accounts without `mail`, set **Email claim** to `preferred_username` under Settings → Access & Auth → Better Auth → OIDC and restart MCPHub. `BETTER_AUTH_OIDC_EMAIL_CLAIM` overrides `systemConfig.auth.betterAuth.providers.oidc.emailClaim`. Leave it at `email` to keep the usual UserInfo fallback. A custom claim must be a nonempty string in a verified ID token with `sub`. Check issuer and JWKS discovery if login fails. Choose a claim suitable for display as an email address. A UPN does not imply a working mailbox.
+
+The provider and `sub` still identify the account. Custom claims disable email-based linking for this provider even with `BETTER_AUTH_OIDC_TRUST_EMAIL=true`. The domain allowlist still requires verification. Only a matching `email` with `email_verified: true` qualifies, so Entra users without that signal cannot sign in when the allowlist is enabled.
 
 To return users to MCPHub after OIDC sign-out, set **OIDC logout redirect URL** in Settings → Better Auth or set `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`. The dashboard suggests the login URL using the public installation base URL, including any deployment subpath. Register the exact absolute HTTP(S) URL with the issuer, which must advertise an `end_session_endpoint`. For Casdoor, add it to the application's Redirect URLs. Save the setting and restart MCPHub to apply it. Leaving the field empty preserves the issuer's usual logout behavior.
 

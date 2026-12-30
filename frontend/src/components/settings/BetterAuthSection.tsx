@@ -60,6 +60,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
       oidcProviderId: betterAuthConfig.providers.oidc.providerId || 'oidc',
       oidcDiscoveryUrl: betterAuthConfig.providers.oidc.discoveryUrl || '',
       oidcLogoutRedirectUrl: betterAuthConfig.providers.oidc.logoutRedirectUrl,
+      oidcEmailClaim: betterAuthConfig.providers.oidc.emailClaim || 'email',
       oidcScopes:
         betterAuthConfig.providers.oidc.scopes?.join(', ') || DEFAULT_OIDC_SCOPES.join(', '),
       oidcPrompt: betterAuthConfig.providers.oidc.prompt || '',
@@ -124,6 +125,10 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
     }
     if ((normalizedLogoutRedirectUrl || '') !== betterAuthConfig.providers.oidc.logoutRedirectUrl) {
       oidcUpdates.logoutRedirectUrl = normalizedLogoutRedirectUrl || '';
+    }
+    const emailClaim = draft.values.oidcEmailClaim.trim() || 'email';
+    if (emailClaim !== betterAuthConfig.providers.oidc.emailClaim) {
+      oidcUpdates.emailClaim = emailClaim;
     }
     if (normalizedScopes.join('|') !== betterAuthConfig.providers.oidc.scopes.join('|')) {
       oidcUpdates.scopes = normalizedScopes;
@@ -372,6 +377,22 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
                   value={draft.values.oidcScopes}
                   onChange={(e) => draft.setField('oidcScopes', e.target.value)}
                   placeholder="openid, profile, email"
+                  className={`${settingsInputClass} mono`}
+                  disabled={busy}
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                htmlFor="better-auth-oidc-email-claim"
+                label={t('settings.betterAuthOidcEmailClaim')}
+                description={t('settings.betterAuthOidcEmailClaimDescription')}
+              >
+                <input
+                  id="better-auth-oidc-email-claim"
+                  type="text"
+                  value={draft.values.oidcEmailClaim}
+                  onChange={(e) => draft.setField('oidcEmailClaim', e.target.value)}
+                  placeholder="email"
                   className={`${settingsInputClass} mono`}
                   disabled={busy}
                 />

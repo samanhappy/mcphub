@@ -85,6 +85,7 @@ Thông tin xác thực client của provider vẫn chỉ dùng biến môi trư�
 | `OIDC_DISCOVERY_URL` | Alias legacy của `BETTER_AUTH_OIDC_DISCOVERY_URL`. Biến này vẫn hữu ích cho việc nội suy `${OIDC_DISCOVERY_URL}` bên trong `mcp_settings.json`. |
 | `BETTER_AUTH_OIDC_SCOPES` | Các scope yêu cầu tùy chọn cho provider OIDC cục bộ. Chấp nhận danh sách phân tách bằng dấu phẩy, danh sách phân tách bằng khoảng trắng hoặc mảng JSON. Mặc định là `openid profile email`. |
 | `BETTER_AUTH_OIDC_PKCE` | Bật hoặc tắt PKCE cho provider OIDC cục bộ. Mặc định là `true`. |
+| `BETTER_AUTH_OIDC_EMAIL_CLAIM` | Trường cấp cao nhất trong ID token dùng làm email OIDC (mặc định `email`). |
 | `BETTER_AUTH_OIDC_PROMPT` | Tham số `prompt` tùy chọn cho provider OIDC cục bộ (`login`, `consent`, `select_account`, v.v.). |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | Thông tin xác thực client cho provider OIDC cục bộ như Keycloak, Authentik hoặc Dex. |
 

@@ -2026,6 +2026,21 @@ describe('serverController - updateSystemConfig', () => {
   });
 
   it.each([
+    [' preferred_username ', 'preferred_username'],
+    ['  ', 'email'],
+  ])('updates just the OIDC email claim %j', async (emailClaim, expected) => {
+    mockRequest.body = { auth: { betterAuth: { providers: { oidc: { emailClaim } } } } };
+    mockSystemConfigDao.get.mockResolvedValue({
+      auth: { betterAuth: { providers: { oidc: { enabled: true } } } },
+    });
+    await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+    expect(mockSystemConfigDao.update.mock.calls[0]?.[0].auth.betterAuth.providers.oidc).toEqual({
+      enabled: true,
+      emailClaim: expected,
+    });
+  });
+
+  it.each([
     [' https://mcp.example.com/signed-out ', 'https://mcp.example.com/signed-out'],
     ['  ', undefined],
   ])(

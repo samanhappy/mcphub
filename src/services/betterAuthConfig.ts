@@ -74,6 +74,7 @@ export interface BetterAuthRuntimeConfig {
       scopes: string[];
       pkce: boolean;
       prompt?: BetterAuthOidcProviderConfig['prompt'];
+      emailClaim: string;
       trustEmail: boolean;
     };
   };
@@ -185,11 +186,14 @@ export const resolveBetterAuthRuntimeConfig = (
     true,
   );
   const oidcPrompt = resolvePromptSetting(process.env.BETTER_AUTH_OIDC_PROMPT, oidcSettings.prompt);
-  const oidcTrustEmail = resolveBooleanSetting(
-    process.env.BETTER_AUTH_OIDC_TRUST_EMAIL,
-    undefined,
-    false,
-  );
+  // Claim names are public, literal keys. Never expand environment placeholders in them.
+  const emailClaim =
+    process.env.BETTER_AUTH_OIDC_EMAIL_CLAIM?.trim() ||
+    (typeof oidcSettings.emailClaim === 'string' && oidcSettings.emailClaim.trim()) ||
+    'email';
+  const oidcTrustEmail =
+    emailClaim === 'email' &&
+    resolveBooleanSetting(process.env.BETTER_AUTH_OIDC_TRUST_EMAIL, undefined, false);
   const oidcEnabledSetting = resolveBooleanSetting(
     process.env.BETTER_AUTH_OIDC_ENABLED,
     oidcSettings.enabled,
@@ -276,6 +280,7 @@ export const resolveBetterAuthRuntimeConfig = (
         scopes: oidcScopes,
         pkce: oidcPkce,
         prompt: oidcPrompt,
+        emailClaim,
         trustEmail: oidcTrustEmail,
       },
     },

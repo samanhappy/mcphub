@@ -3136,6 +3136,11 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
       return;
     }
+    const oidcEmailClaim: unknown = auth?.betterAuth?.providers?.oidc?.emailClaim;
+    if (oidcEmailClaim !== undefined && typeof oidcEmailClaim !== 'string') {
+      res.status(400).json({ success: false, message: 'OIDC email claim must be a string' });
+      return;
+    }
     const rawOidcLogoutRedirect: unknown = auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl;
     const oidcLogoutRedirect =
       typeof rawOidcLogoutRedirect === 'string' ? rawOidcLogoutRedirect.trim() : undefined;
@@ -3343,6 +3348,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
                 typeof auth.betterAuth.providers.oidc.providerId === 'string' ||
                 typeof auth.betterAuth.providers.oidc.discoveryUrl === 'string' ||
                 oidcLogoutRedirect !== undefined ||
+                typeof oidcEmailClaim === 'string' ||
                 Array.isArray(auth.betterAuth.providers.oidc.scopes) ||
                 typeof auth.betterAuth.providers.oidc.pkce === 'boolean' ||
                 typeof auth.betterAuth.providers.oidc.prompt === 'string' ||
@@ -4130,6 +4136,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             oidcTarget.logoutRedirectUrl = normalizedOidcLogoutRedirect;
           }
 
+          if (typeof oidcEmailClaim === 'string') {
+            oidcTarget.emailClaim = oidcEmailClaim.trim() || 'email';
+          }
           if (Array.isArray(auth.betterAuth.providers.oidc.scopes)) {
             oidcTarget.scopes = auth.betterAuth.providers.oidc.scopes
               .filter((scope: any): scope is string => typeof scope === 'string')

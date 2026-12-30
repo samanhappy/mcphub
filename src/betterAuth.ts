@@ -1,5 +1,6 @@
 import { APIError, betterAuth, BetterAuthOptions } from 'better-auth';
 import { genericOAuth } from 'better-auth/plugins';
+import { decodeJwt } from 'jose';
 import { PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import defaultConfig, { loadSettings } from './config/index.js';
@@ -41,6 +42,7 @@ const resolveSystemConfig = () => {
 
 const systemConfig = resolveSystemConfig();
 const runtimeConfig = resolveBetterAuthRuntimeConfig(systemConfig);
+const emailClaim = runtimeConfig.providers.oidc.emailClaim || 'email';
 // Every provider rewrites the stored Better Auth user (email, name, image) from
 // the provider on each sign-in, so the email-domain allowlist, which checks the
 // stored row on later requests, follows the provider's current email.
@@ -97,6 +99,37 @@ if (
           pkce: runtimeConfig.providers.oidc.pkce,
           prompt: runtimeConfig.providers.oidc.prompt,
           overrideUserInfo: true,
+          ...(emailClaim !== 'email' && {
+            // Better Auth verifies the ID token before calling getUserInfo. Its
+            // default resolver discards token claims when email is absent.
+            requireIdTokenVerification: true,
+            getUserInfo: async ({ idToken }) => {
+              if (!idToken) {
+                logger.error('OIDC email claim requires an ID token', { emailClaim });
+                return null;
+              }
+              const claims = decodeJwt(idToken);
+              const value = claims[emailClaim];
+              if (
+                typeof claims.sub !== 'string' ||
+                !claims.sub.trim() ||
+                typeof value !== 'string' ||
+                !value.trim()
+              ) {
+                logger.error('Missing or invalid OIDC subject or email claim', { emailClaim });
+                return null;
+              }
+              const email = value.trim();
+              return {
+                ...claims,
+                id: claims.sub,
+                email,
+                emailVerified: claims.email === email && claims.email_verified === true,
+                name: typeof claims.name === 'string' ? claims.name : '',
+                image: typeof claims.picture === 'string' ? claims.picture : undefined,
+              };
+            },
+          }),
           // Some OIDC issuers (e.g. self-hosted GitLab < 16.0) do not include
           // a `name` claim in the ID token; better-auth only exposes it via
           // the userinfo endpoint, which it skips whenever an id_token is
@@ -231,12 +264,23 @@ const emailDomainDatabaseHooks = createEmailDomainDatabaseHooks({
 
 const databaseHooks = mergeDatabaseHooks(emailDomainDatabaseHooks, oidcDatabaseHooks);
 
+const validateEmailDomain = createEmailDomainUserInfoValidator(getAllowedEmailDomains);
 const authOptions: BetterAuthOptions = {
   baseURL,
   database,
   ...(databaseHooks ? { databaseHooks: databaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
   user: {
-    validateUserInfo: createEmailDomainUserInfoValidator(getAllowedEmailDomains),
+    validateUserInfo: async (input) => {
+      // Even verified emails must not bind a second subject via a mutable claim.
+      if (
+        emailClaim !== 'email' &&
+        input.source.action === 'link-account' &&
+        input.source.oauth?.providerId === runtimeConfig.providers.oidc.providerId
+      ) {
+        return { error: 'account_not_linked', errorDescription: 'OIDC account not linked' };
+      }
+      return validateEmailDomain(input);
+    },
   },
   emailAndPassword: {
     enabled: false,
