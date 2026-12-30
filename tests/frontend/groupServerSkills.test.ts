@@ -180,6 +180,12 @@ describe('Skills tab of a group server', () => {
     expect(html).not.toContain('groups.skillActiveSource');
   });
 
+  it('shows Select None when every listed Skill is selected via array', () => {
+    const html = render({ skills: [deploy, release] });
+    expect(html).toContain('groups.allUpstreamSkills 2/2');
+    expect(html).toContain('>groups.selectNone<');
+  });
+
   it('marks blocked, unlisted and active Skills', () => {
     expect(
       render({ resources: [release] }).match(/groups\.skillBlockedByResources</g),

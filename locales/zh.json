@@ -10,7 +10,8 @@
     "noResults": "没有符合搜索条件的条目。",
     "saveFailed": "无法保存 MCP 发布设置。{{message}}",
     "partialSave": "部分更改已保存。MCP 发布设置未能全部保存。{{message}}",
-    "restrict": "仅发布到此组"
+    "restrict": "仅发布到此组",
+    "paused": "已暂停"
   },
   "skills": {
     "about": "技能简介",
@@ -927,7 +928,7 @@
     "skillsDeliveryNative": "原生（仅 MCP Skills 扩展）",
     "skillsDeliveryTools": "工具（仅 MCP 工具）",
     "skillsDeliveryBoth": "自动兼容",
-    "skillsDeliveryOff": "关闭 Skills",
+    "skillsDeliveryOff": "技能已关闭",
     "skillsDeliveryBothHelp": "连接支持原生 Skills 时使用原生扩展，其余连接使用 MCP 工具。",
     "skillsDeliveryNativeHelp": "客户端需要 MCP Skills 扩展才能发现和读取技能。",
     "skillsDeliveryToolsHelp": "客户端通过 MCP 工具发现和读取技能。",
@@ -1036,7 +1037,16 @@
     "risk_create": "创建",
     "risk_update": "更新",
     "risk_delete": "删除",
-    "risk_other": "其他 / 未分类"
+    "risk_other": "其他 / 未分类",
+    "instructionsBadge": "含指令",
+    "standaloneCapabilitiesOnly": "仅使用内置与托管能力",
+    "noCapabilities": "此分组尚未配置任何能力。",
+    "moreServers": "+{{count}} 个更多",
+    "sourceBreakdown": "{{upstream}} 上游 · {{builtin}} 内置",
+    "pausedCount": "{{count}} 已暂停",
+    "onlineRatio": "{{online}}/{{total}} 在线",
+    "builtinSkills": "内置技能",
+    "builtinSource": "内置"
   },
   "market": {
     "title": "本地安装",

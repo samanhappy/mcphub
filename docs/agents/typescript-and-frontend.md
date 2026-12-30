@@ -33,13 +33,21 @@
 
 Design primarily for desktop. Verify changes in a browser at desktop, short-window, and phone sizes. Check that content remains readable without overlap and that users can reach and operate all controls.
 
+### Design principles
+
+- **Signal over noise**: Every element and line of copy must carry real information. Omit empty categories (unless zero conveys a meaningful state), redundant outer framing around already-carded content, and static prose that merely restates labels, tab names, or obvious control mechanics.
+- **Hierarchy and affordance honesty**: Separate primary metrics, secondary metadata, and interactive actions into distinct visual tiers. Controls that look identical must behave identically; read-only indicators must never mimic interactive buttons. Keep surfaces neutral and reserve accent and semantic colors for primary actions and status.
+- **Single source of truth for numbers**: Summary totals and their breakdowns — across cards, list rows, and configuration dialogs — must share one calculation and reconcile 1:1. Never display an aggregate without accounting for its sources or let overview and edit views disagree.
+- **Canonical home and sibling symmetry**: Keep one primary entry point per task; do not layer read-only preview popovers over items that already have a dedicated management view. Sibling tabs, cards, and checklists performing the same kind of task must share one layout rhythm, container nesting, label weight, and status-badge treatment.
+- **Progressive disclosure and contextual feedback**: Tuck infrequent or advanced options behind disclosures (never nested more than two levels deep). Surface constraints, warnings, and side effects inline where they apply — via row status badges, on-demand alerts, or tooltips — and reserve persistent helper text strictly for non-obvious system behavior or dynamic impact feedback.
+- **Complete states and visual stability**: Account for empty, loading, sparse, dense, disabled/offline, and recoverable error states on every surface. Toggling options or switching states must not cause layout shift or horizontal table scrolling.
+- **Keyboard and accessibility first**: Support full keyboard navigation, visible focus (`:focus-visible`), adequate hit targets, and explicit safeguards for destructive actions. Keep critical information accessible without relying on hover alone.
+
 ### Cards and actions
 
-- Show the information users need to identify and compare items. Omit repeated totals and empty categories unless zero conveys a meaningful state, such as no available tools.
-- Use localized short labels beside the item name for visibility and status when space permits. Keep longer explanations accessible without relying on hover alone.
-- In equal-height grids, prefer a popover for brief, read-only details. Forms and long lists can expand inline when users need room to work. Verify that opening a popover leaves neighboring cards in place, stays within the viewport, and supports dismissal with Escape and an outside click.
-- Prefer one entry point when actions open the same management dialog on different tabs. Keep separate shortcuts when they serve distinct tasks or permissions.
-- Match icon size and placement across peer actions. Use a neutral color for icon-only delete buttons at rest and the danger color on hover and keyboard focus. Keep destructive confirmation actions clearly marked.
+- Use localized short labels beside the item name for visibility and status when space permits.
+- In equal-height grids, use a lightweight popover only for brief, read-only context that has no dedicated view; expand forms and long lists inline or in a dialog. Verify that opening a popover leaves neighboring cards in place, stays within the viewport, and supports dismissal with Escape and an outside click.
+- Keep separate shortcuts only when they serve distinct tasks or permissions. Match icon size and placement across peer actions; use a neutral color for icon-only delete buttons at rest and the danger color on hover and keyboard focus.
 
 ### Responsive tables
 

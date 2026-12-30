@@ -10,7 +10,8 @@
     "noResults": "Ningún elemento coincide con la búsqueda.",
     "saveFailed": "No se pudo guardar la publicación MCP. {{message}}",
     "partialSave": "Se guardaron algunos cambios. No se pudo completar la publicación MCP. {{message}}",
-    "restrict": "Limitar a este grupo"
+    "restrict": "Limitar a este grupo",
+    "paused": "En pausa"
   },
   "skills": {
     "about": "Acerca de esta Skill",
@@ -1040,7 +1041,16 @@
     "risk_create": "Creación",
     "risk_update": "Actualización",
     "risk_delete": "Eliminación",
-    "risk_other": "Otros / sin clasificar"
+    "risk_other": "Otros / sin clasificar",
+    "instructionsBadge": "Instrucciones",
+    "standaloneCapabilitiesOnly": "Solo capacidades integradas y alojadas",
+    "noCapabilities": "No hay capacidades configuradas en este grupo.",
+    "moreServers": "+{{count}} más",
+    "sourceBreakdown": "{{upstream}} externos · {{builtin}} integrados",
+    "pausedCount": "{{count}} en pausa",
+    "onlineRatio": "{{online}}/{{total}} en línea",
+    "builtinSkills": "Habilidades integradas",
+    "builtinSource": "Integrado"
   },
   "market": {
     "title": "Instalación local",

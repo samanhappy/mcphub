@@ -87,30 +87,29 @@ const GroupServerSkills = ({
   const selection = config.skills ?? 'all';
   const isSelected = (uri: string) => selection === 'all' || selection.includes(uri);
   const uris = items.map(({ value }) => value);
+  const allSelected =
+    selection === 'all' || (uris.length > 0 && uris.every((uri) => selection.includes(uri)));
   const label = t('groups.upstreamSkillSelection');
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between">
+      <div className="mb-3 flex items-center justify-between">
         <span className="text-sm font-medium text-[var(--hub-ink-2)]">{label}</span>
         <div className="flex items-center gap-3">
-          <span className="text-xs text-green-600">
-            {`(${t(selection === 'all' ? 'groups.allUpstreamSkills' : 'groups.skillsSelected')} ${
+          <span className="text-xs text-green-600 dark:text-green-400">
+            {`(${t(allSelected ? 'groups.allUpstreamSkills' : 'groups.skillsSelected')} ${
               uris.filter(isSelected).length
             }/${items.length})`}
           </span>
           <button
             type="button"
-            onClick={() => onChange(selection === 'all' ? [] : 'all')}
-            className="text-sm text-blue-600 transition-colors hover:text-blue-800"
+            onClick={() => onChange(allSelected ? [] : 'all')}
+            className="text-sm text-blue-600 dark:text-blue-400 transition-colors hover:text-blue-800 dark:hover:text-blue-300"
           >
-            {t(selection === 'all' ? 'groups.selectNone' : 'groups.selectAll')}
+            {t(allSelected ? 'groups.selectNone' : 'groups.selectAll')}
           </button>
         </div>
       </div>
-      <p className="mb-3 text-xs text-[var(--hub-ink-3)]">
-        {t('groups.upstreamSkillSelectionHint')}
-      </p>
       {!served && (
         <p className="mb-3 text-xs text-amber-700 dark:text-amber-300">
           {t('groups.upstreamSkillsNotServed')}
@@ -175,7 +174,7 @@ const GroupServerSkills = ({
                     type="button"
                     aria-label={t('groups.skillAllowTitle', { name })}
                     onClick={() => setPending(item)}
-                    className="text-xs text-blue-600 transition-colors hover:text-blue-800"
+                    className="text-xs text-blue-600 dark:text-blue-400 transition-colors hover:text-blue-800 dark:hover:text-blue-300"
                   >
                     {t('groups.skillAllowButton')}
                   </button>

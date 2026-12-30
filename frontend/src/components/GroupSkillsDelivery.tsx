@@ -17,7 +17,10 @@ export default function GroupSkillsDelivery({
   const { t } = useTranslation();
   return (
     <div>
-      <label className="hub-sect mb-2 block" htmlFor="skillsDelivery">
+      <label
+        className="mb-1.5 block text-sm font-medium text-[var(--hub-ink-2)]"
+        htmlFor="skillsDelivery"
+      >
         {t('groups.skillsDelivery')}
       </label>
       <Select

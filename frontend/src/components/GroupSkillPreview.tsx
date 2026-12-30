@@ -6,32 +6,43 @@ interface GroupSkillPreviewProps extends GroupSkillPreviewState {
   id: string;
   serverLabel: (serverName: string) => string;
   onRetry: () => void;
+  hideHosted?: boolean;
+  className?: string;
 }
 
-/** Read-only list of the Skills a group serves, with the source of each one. */
+/** Read-only list of the Skills a group serves (hosted + upstream), with source attribution. */
 const GroupSkillPreview = ({
   id,
   preview,
   failed,
   serverLabel,
   onRetry,
+  hideHosted = false,
+  className,
 }: GroupSkillPreviewProps) => {
   const { t } = useTranslation();
   const labels = (servers: string[]) => servers.map(serverLabel).join(', ');
-  const sections: [string, GroupSkillSource[]][] = [
-    ['groups.hostedSkills', preview?.skills.filter((skill) => !skill.server) ?? []],
-    ['groups.upstreamSkills', preview?.skills.filter((skill) => skill.server) ?? []],
-  ];
+  const hostedSkills = preview?.skills.filter((skill) => !skill.server) ?? [];
+  const upstreamSkills = preview?.skills.filter((skill) => skill.server) ?? [];
+  const sections: [string, GroupSkillSource[]][] = hideHosted
+    ? [['groups.upstreamSkills', upstreamSkills]]
+    : [
+        ['groups.hostedSkills', hostedSkills],
+        ['groups.upstreamSkills', upstreamSkills],
+      ];
+
+  if (hideHosted && preview && !upstreamSkills.length && !preview.unavailableServers.length) {
+    return null;
+  }
 
   return (
     <div
       id={id}
       data-skill-preview
-      className="space-y-2 px-4 py-3 text-xs text-[var(--hub-ink-3)]"
-      style={{ borderTop: '1px solid var(--hub-line-2)' }}
+      className={`space-y-2.5 text-xs text-[var(--hub-ink-3)]${className ? ` ${className}` : ''}`}
       aria-live="polite"
     >
-      <div>{t('groups.skillPreviewHint')}</div>
+      {!hideHosted && <div className="text-[11px]">{t('groups.skillPreviewHint')}</div>}
       {failed ? (
         <div className="flex items-center gap-2">
           <span>{t('groups.skillPreviewFailed')}</span>
@@ -43,25 +54,25 @@ const GroupSkillPreview = ({
         <div>{t('app.loading')}</div>
       ) : (
         <>
-          {!preview.skills.length && <div>{t('groups.noSkillsServed')}</div>}
+          {!hideHosted && !preview.skills.length && <div>{t('groups.noSkillsServed')}</div>}
           {sections.map(
             ([title, skills]) =>
               !!skills.length && (
-                <section key={title} className="space-y-1.5">
-                  <h4 className="font-semibold text-[var(--hub-ink-2)]">
+                <section key={title} className="space-y-1">
+                  <h4 className="text-[11px] font-medium text-[var(--hub-ink-2)]">
                     {t(title)} · {skills.length}
                   </h4>
-                  <ul className="space-y-1.5">
+                  <ul className="divide-y divide-[var(--hub-line-2)] rounded-md border border-[var(--hub-line)] bg-[var(--hub-bg-2)]/60">
                     {skills.map(({ uri, name, description, server, alsoProvidedBy }) => (
-                      <li key={uri} className="hub-card px-3 py-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="hub-mono min-w-0 wrap-anywhere text-[12.5px] font-medium text-[var(--hub-ink)]">
+                      <li key={uri} className="px-2.5 py-2" title={uri}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="hub-mono min-w-0 truncate text-[12px] font-medium text-[var(--hub-ink)]">
                             {name}
                           </span>
                           {server && (
                             <span
                               className="hub-tag accent shrink-0"
-                              style={{ maxWidth: '50%' }}
+                              style={{ maxWidth: '45%' }}
                               title={server}
                             >
                               {serverLabel(server)}
@@ -69,15 +80,12 @@ const GroupSkillPreview = ({
                           )}
                         </div>
                         {description && (
-                          <div className="mt-0.5 wrap-anywhere text-[var(--hub-ink-2)]">
+                          <div className="mt-0.5 line-clamp-2 text-[11.5px] text-[var(--hub-ink-2)]">
                             {description}
                           </div>
                         )}
-                        <div className="hub-mono mt-0.5 truncate text-[11px]" title={uri}>
-                          {uri}
-                        </div>
                         {server && alsoProvidedBy && (
-                          <div className="mt-1 wrap-anywhere">
+                          <div className="mt-1 text-[11px] wrap-anywhere">
                             {t('groups.skillAlsoProvidedBy', {
                               servers: labels(alsoProvidedBy),
                               server: serverLabel(server),
@@ -91,7 +99,7 @@ const GroupSkillPreview = ({
               ),
           )}
           {!!preview.unavailableServers.length && (
-            <div className="wrap-anywhere text-[var(--hub-ink-2)]">
+            <div className="text-[11px] wrap-anywhere text-[var(--hub-ink-3)]">
               {t('groups.skillServersUnavailable', { servers: labels(preview.unavailableServers) })}
             </div>
           )}

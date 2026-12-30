@@ -10,7 +10,8 @@
     "noResults": "لا توجد عناصر تطابق بحثك.",
     "saveFailed": "تعذّر حفظ نشر MCP. {{message}}",
     "partialSave": "تم حفظ بعض التغييرات. تعذّر إنهاء حفظ نشر MCP. {{message}}",
-    "restrict": "تقييد على هذه المجموعة"
+    "restrict": "تقييد على هذه المجموعة",
+    "paused": "متوقف مؤقتًا"
   },
   "skills": {
     "about": "حول هذه المهارة",
@@ -1059,7 +1060,16 @@
     "risk_create": "إنشاء",
     "risk_update": "تحديث",
     "risk_delete": "حذف",
-    "risk_other": "أخرى / غير مصنفة"
+    "risk_other": "أخرى / غير مصنفة",
+    "instructionsBadge": "تعليمات",
+    "standaloneCapabilitiesOnly": "القدرات المدمجة والمستضافة فقط",
+    "noCapabilities": "لم يتم تكوين أي قدرات في هذه المجموعة.",
+    "moreServers": "+{{count}} إضافية",
+    "sourceBreakdown": "{{upstream}} من المنبع · {{builtin}} مدمج",
+    "pausedCount": "{{count}} متوقف مؤقتًا",
+    "onlineRatio": "{{online}}/{{total}} متصل",
+    "builtinSkills": "المهارات المضمنة",
+    "builtinSource": "مضمّن"
   },
   "market": {
     "title": "التثبيت المحلي",
