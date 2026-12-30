@@ -172,6 +172,7 @@ export interface BetterAuthOidcConfig {
   enabled: boolean;
   providerId: string;
   discoveryUrl: string;
+  emailClaim: string;
   logoutRedirectUrl: string;
   scopes: string[];
   pkce: boolean;

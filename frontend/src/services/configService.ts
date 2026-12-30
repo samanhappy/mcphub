@@ -103,6 +103,7 @@ export interface SystemConfig {
           enabled?: boolean;
           providerId?: string;
           discoveryUrl?: string;
+          emailClaim?: string;
           logoutRedirectUrl?: string;
           scopes?: string[];
           pkce?: boolean;
@@ -131,6 +132,7 @@ interface BetterAuthConfig {
       enabled?: boolean;
       providerId?: string;
       discoveryUrl?: string;
+      emailClaim?: string;
       scopes?: string[];
       pkce?: boolean;
       prompt?: string;

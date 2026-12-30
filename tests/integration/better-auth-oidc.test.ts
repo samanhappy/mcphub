@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 it.each([
+  { scenario: 'a signed ID token with only a UPN', saved: '', expected: '', mode: 'custom' },
   { scenario: 'a public base URL and no saved redirect', saved: '', expected: '' },
   {
     scenario: 'a saved redirect',
@@ -15,10 +16,17 @@ it.each([
   },
 ])(
   'completes OIDC login and logout with $scenario',
-  async ({ saved, expected }) => {
+  async ({ saved, expected, mode }) => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
-      ['--import', 'tsx', 'tests/fixtures/better-auth-oidc.mts', saved, expected],
+      [
+        '--import',
+        'tsx',
+        'tests/fixtures/better-auth-oidc.mts',
+        saved,
+        expected,
+        mode ?? 'default',
+      ],
       { cwd: process.cwd(), timeout: 20000 },
     );
     expect(stdout).toContain('OIDC sign-in, PKCE, callback, session and sign-out passed');

@@ -90,6 +90,7 @@ MCPHub 里的 Better Auth 目前依赖 PostgreSQL 会话存储，因此需要配
 | `OIDC_DISCOVERY_URL` | `BETTER_AUTH_OIDC_DISCOVERY_URL` 的兼容别名；如果仍在配置文件里使用 `${OIDC_DISCOVERY_URL}` 插值，也可以继续保留。 |
 | `BETTER_AUTH_OIDC_SCOPES` | 本地 OIDC 登录请求的 scopes。支持逗号分隔、空白分隔或 JSON 数组，默认 `openid profile email`。 |
 | `BETTER_AUTH_OIDC_PKCE` | 是否启用本地 OIDC 登录的 PKCE，默认 `true`。 |
+| `BETTER_AUTH_OIDC_EMAIL_CLAIM` | 用作 OIDC 邮箱的 ID 令牌顶层声明，默认值为 `email`。 |
 | `BETTER_AUTH_OIDC_PROMPT` | 可选的 OIDC `prompt` 参数（如 `login`、`consent`、`select_account`）。 |
 | `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | 本地 OIDC Provider（例如 Keycloak、Authentik、Dex）的客户端凭据。 |
 

@@ -52,6 +52,7 @@ const LoginPage: React.FC = () => {
     github: false,
     oidc: false,
   });
+  const [oidcEmailClaim, setOidcEmailClaim] = useState('email');
   const [oidcProviderId, setOidcProviderId] = useState<string>('oidc');
   const [showDefaultPasswordWarning, setShowDefaultPasswordWarning] = useState(false);
   const { login, loginWithPasskey, register, auth } = useAuth();
@@ -119,11 +120,19 @@ const LoginPage: React.FC = () => {
     const params = new URLSearchParams(location.search);
     const errorCode = params.get('error');
     if (errorCode) {
+      if (
+        errorCode === 'unable_to_get_user_info' &&
+        params.has('oidc') &&
+        oidcEmailClaim !== 'email'
+      ) {
+        setSocialError(t('auth.oidcClaimError', { claim: oidcEmailClaim }));
+        return;
+      }
       const i18nKey = `auth.error.${errorCode}`;
       const translated = t(i18nKey);
       setSocialError(translated !== i18nKey ? translated : t('auth.socialLoginFailed'));
     }
-  }, [location.search, t]);
+  }, [location.search, t, oidcEmailClaim]);
 
   useEffect(() => {
     const loadAuthProviders = async () => {
@@ -136,6 +145,7 @@ const LoginPage: React.FC = () => {
       }
       setBetterAuthBasePath(betterAuth.basePath);
       setPasswordLoginDisabled(betterAuth.disablePasswordLogin === true);
+      setOidcEmailClaim(betterAuth.providers?.oidc?.emailClaim || 'email');
       setOidcProviderId(betterAuth.providers?.oidc?.providerId || 'oidc');
       setSocialProviders({
         google: betterAuth.providers?.google?.enabled === true,
@@ -193,7 +203,7 @@ const LoginPage: React.FC = () => {
         await startOidcLogin({
           providerId: oidcProviderId,
           callbackURL: returnUrl || getAppRootPath(),
-          errorCallbackURL: `${getBasePath()}/login`,
+          errorCallbackURL: `${getBasePath()}/login${oidcEmailClaim === 'email' ? '' : '?oidc=1'}`,
           basePathOverride: betterAuthBasePath,
         });
         return;

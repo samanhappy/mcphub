@@ -138,6 +138,7 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 - `BETTER_AUTH_OIDC_DISCOVERY_URL`（兼容别名：`OIDC_DISCOVERY_URL`）
 - `BETTER_AUTH_OIDC_SCOPES`
 - `BETTER_AUTH_OIDC_PKCE`
+- `BETTER_AUTH_OIDC_EMAIL_CLAIM` — 用作 OIDC 邮箱的 ID 令牌顶层声明，默认值为 `email`。
 - `BETTER_AUTH_OIDC_PROMPT`
 - `BETTER_AUTH_OIDC_TRUST_EMAIL`（可选，默认 `false`；仅控制 Better Auth 内部的提供商账户关联，不会将 Better Auth 会话关联到已有的 MCPHub 本地账户）
 - `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET`
@@ -150,6 +151,10 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 - 可选的 `scopes`、`pkce`、`prompt`
 
 `discoveryUrl` 应指向 OIDC Provider 的 `/.well-known/openid-configuration`。如果仍然使用配置文件插值，`OIDC_DISCOVERY_URL` 也会继续生效。
+
+对于没有 `mail` 的 Microsoft Entra 账号，在「设置 → 访问与认证 → Better Auth → OIDC」中将「邮箱声明」设为 `preferred_username`，保存后重启 MCPHub。环境变量 `BETTER_AUTH_OIDC_EMAIL_CLAIM` 优先于 `systemConfig.auth.betterAuth.providers.oidc.emailClaim`。默认值 `email` 保留原有的 UserInfo 回退行为。自定义声明必须是已验证 ID 令牌中的非空字符串，且令牌必须包含 `sub`。登录失败时请检查发现文档中的签发方和 JWKS 地址。请选择适合用作邮箱地址的声明，UPN 不保证能接收邮件。
+
+账号仍由提供方和 `sub` 标识。使用自定义声明时，即使设置了 `BETTER_AUTH_OIDC_TRUST_EMAIL=true`，该提供方也不能通过邮箱关联账号。域名白名单仍要求邮箱经过验证。仅当标准 `email` 与自定义声明值一致且 `email_verified` 为 `true` 时才视为已验证，因此缺少该信号的 Entra 账号无法在开启白名单时登录。
 
 如需让用户在 OIDC 退出登录后返回 MCPHub，可在「设置 → Better Auth」填写 **OIDC 退出登录重定向 URL**，或设置 `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`。界面会根据公开安装基础地址建议登录页 URL，并保留部署子路径。身份提供方需要在发现文档中声明 `end_session_endpoint`，并注册完整的 HTTP(S) 绝对 URL。在 Casdoor 中，请将该 URL 添加到应用的 Redirect URLs 列表。保存后重启 MCPHub 即可生效。留空时沿用身份提供方的退出行为。
 

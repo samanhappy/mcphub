@@ -217,6 +217,7 @@ Thông tin xác thực của provider vẫn chỉ nằm trong biến môi trư�
 - `BETTER_AUTH_OIDC_DISCOVERY_URL` — discovery URL cho một issuer cục bộ.
 - `BETTER_AUTH_OIDC_SCOPES` — các scope yêu cầu tùy chọn cho đăng nhập OIDC cục bộ.
 - `BETTER_AUTH_OIDC_PKCE` — công tắc PKCE tùy chọn cho đăng nhập OIDC cục bộ.
+- `BETTER_AUTH_OIDC_EMAIL_CLAIM` — Trường cấp cao nhất trong ID token dùng làm email OIDC (mặc định `email`).
 - `BETTER_AUTH_OIDC_PROMPT` — tham số `prompt` tùy chọn cho đăng nhập OIDC cục bộ.
 - `BETTER_AUTH_OIDC_TRUST_EMAIL` — công tắc tùy chọn (mặc định `false`) chỉ chi phối việc liên kết tài khoản provider nội bộ của Better Auth; nó không bao giờ liên kết một Better Auth session với tài khoản MCPHub cục bộ hiện có.
 - `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` — cho provider OIDC cục bộ.
@@ -229,6 +230,10 @@ Với một issuer cục bộ (ví dụ Keycloak, Authentik hoặc Dex), bạn c
 - tùy chọn `scopes`, `pkce` và `prompt`
 
 `discoveryUrl` nên trỏ tới endpoint `/.well-known/openid-configuration` của provider. `OIDC_DISCOVERY_URL` vẫn được hỗ trợ như một bí danh cũ của `BETTER_AUTH_OIDC_DISCOVERY_URL`, và vẫn có thể được tham chiếu từ các tệp cấu hình qua `${OIDC_DISCOVERY_URL}`. Trang đăng nhập hiển thị nút **Tiếp tục với OIDC** generic khi provider này được bật.
+
+Với tài khoản Microsoft Entra không có `mail`, đặt **Thuộc tính email** thành `preferred_username` trong Cài đặt → Truy cập và xác thực → Better Auth → OIDC rồi khởi động lại MCPHub. `BETTER_AUTH_OIDC_EMAIL_CLAIM` được ưu tiên hơn `systemConfig.auth.betterAuth.providers.oidc.emailClaim`. Giá trị mặc định `email` giữ cơ chế dự phòng UserInfo. Thuộc tính tùy chỉnh phải là chuỗi không rỗng trong ID token đã xác minh có `sub`. Nếu đăng nhập thất bại, kiểm tra issuer và JWKS trong tài liệu discovery. Chọn giá trị phù hợp làm địa chỉ email. UPN không đảm bảo có hộp thư.
+
+Nhà cung cấp và `sub` vẫn xác định tài khoản. Khi dùng thuộc tính tùy chỉnh, nhà cung cấp này không liên kết tài khoản theo email kể cả khi `BETTER_AUTH_OIDC_TRUST_EMAIL=true`. Danh sách miền cho phép vẫn yêu cầu `email` trùng với giá trị tùy chỉnh và `email_verified: true`. Nếu thiếu tín hiệu này, người dùng Entra không thể đăng nhập khi bật danh sách.
 
 Để đưa người dùng trở lại MCPHub sau khi đăng xuất OIDC, hãy đặt **URL chuyển hướng sau khi đăng xuất OIDC** trong Cài đặt → Better Auth hoặc đặt `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`. Bảng điều khiển gợi ý URL đăng nhập dùng URL gốc cài đặt công khai, bao gồm mọi subpath của bản triển khai. Hãy đăng ký URL HTTP(S) tuyệt đối chính xác với issuer, issuer này phải quảng bá một `end_session_endpoint`. Với Casdoor, hãy thêm nó vào Redirect URLs của ứng dụng. Lưu cài đặt và khởi động lại MCPHub để áp dụng. Để trống trường này sẽ giữ nguyên hành vi đăng xuất thông thường của issuer.
 
