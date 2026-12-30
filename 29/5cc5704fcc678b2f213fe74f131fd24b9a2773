@@ -1,0 +1,89 @@
+tests/integration/better-auth-oidc.test.ts
+  s_edf267d3b474a1::t_ae477592e1dee2 5,19,22-27,29
+  s_edf267d3b474a1::t_29926e46dfb80a 28
+tests/fixtures/better-auth-oidc.mts
+  s_edf267d3b474a1::t_ae477592e1dee2 2,10-12,14-15,62,70,73,87-88,95,116,158-160
+  s_edf267d3b474a1::t_177312d543405a 39-44,72,74-77,79-86,108-110,117-121,123,128-147,185-209,212-213
+  s_edf267d3b474a1::t_cf56b9eaca6d92 78,122,210-211
+tests/services/betterAuthConfig.test.ts
+  s_edf267d3b474a1::t_ae477592e1dee2 15,39-44,46-51,230,279,331,495,547,612
+  s_edf267d3b474a1::t_9966a19a628e39 45
+src/betterAuth.ts
+  s_edf267d3b474a1::t_fbcb2808dbb53c 45
+  s_edf267d3b474a1::t_40d7427359137a 3,102-132,267,273-283
+tests/controllers/serverController.test.ts
+  s_edf267d3b474a1::t_177312d543405a 2028-2029,2031-2033,2035-2038,2040-2042
+  s_edf267d3b474a1::t_83c4147440ef9d 2030,2034,2039
+docs/api-reference/auth.mdx
+  s_edf267d3b474a1::t_a2e43a15b4cf6c 252
+docs/configuration/environment-variables.mdx
+  s_edf267d3b474a1::t_d43bc5d2fc636a 88
+docs/features/authentication.mdx
+  s_edf267d3b474a1::t_3cb0decba1becc 248,262-265
+docs/vi/api-reference/auth.mdx
+  s_edf267d3b474a1::t_6ce38aab4ab4c7 252
+docs/vi/configuration/environment-variables.mdx
+  s_edf267d3b474a1::t_bc7686635cc55b 88
+docs/vi/features/authentication.mdx
+  s_edf267d3b474a1::t_e05323b0304b64 220,234-237
+docs/zh/api-reference/auth.mdx
+  s_edf267d3b474a1::t_0a7fa819b67784 254
+docs/zh/configuration/environment-variables.mdx
+  s_edf267d3b474a1::t_9e4673f9f9cac9 93
+docs/zh/features/authentication.mdx
+  s_edf267d3b474a1::t_ebb86d073f4337 141,155-158
+frontend/src/components/settings/BetterAuthSection.tsx
+  s_edf267d3b474a1::t_7f9ba3f1e7a440 63,129-132,385-400
+frontend/src/contexts/SettingsContext.tsx
+  s_edf267d3b474a1::t_5251a7c0768d25 92,137
+frontend/src/contexts/settingsTypes.ts
+  s_edf267d3b474a1::t_8cd17bf2e61452 175
+frontend/src/pages/LoginPage.tsx
+  s_edf267d3b474a1::t_ffaf498340dec0 55,123-130,135,148,206
+frontend/src/services/configService.ts
+  s_edf267d3b474a1::t_59f11d334ed33f 106,135
+locales/ar.json
+  s_edf267d3b474a1::t_e6985a8a0c11b8 193,1505-1506
+locales/en.json
+  s_edf267d3b474a1::t_f8932280a4e77c 193,1483-1484
+locales/es.json
+  s_edf267d3b474a1::t_783dbd5531ac0b 193,1486-1487
+locales/fr.json
+  s_edf267d3b474a1::t_5a0cb24d750684 193,1487-1488
+locales/ko.json
+  s_edf267d3b474a1::t_3dc794f0430ce4 193,1483-1484
+locales/pt-BR.json
+  s_edf267d3b474a1::t_b9fd44c512571a 179,1424-1425
+locales/ru.json
+  s_edf267d3b474a1::t_27b31cbe94b9ec 193,977-978
+locales/tr.json
+  s_edf267d3b474a1::t_655ab6add6c535 193,1481-1482
+locales/uk.json
+  s_edf267d3b474a1::t_e1561776a11192 192,1448-1449
+locales/vi.json
+  s_edf267d3b474a1::t_a953fead081765 193,1480-1481
+locales/zh.json
+  s_edf267d3b474a1::t_49f01bdc018d2e 193,1482-1483
+src/controllers/serverController.ts
+  s_edf267d3b474a1::t_4939e6c3e12319 3139-3143,3351,4139-4141
+src/services/betterAuthConfig.ts
+  s_edf267d3b474a1::t_67d1101189eded 77,189-196,283
+src/types/index.ts
+  s_edf267d3b474a1::t_ccf7b56b93245f 233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "295cc5704fcc678b2f213fe74f131fd24b9a2773",
+  "prompts": {},
+  "sessions": {
+    "s_edf267d3b474a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c47b-2cb6-7de2-baef-3cee225774cf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
