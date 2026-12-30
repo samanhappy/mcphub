@@ -1,0 +1,14 @@
+frontend/src/components/GroupServerSkills.tsx
+  h_18676a549cd52a 96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "62ec0ede038240102589b5f65c32db95dc12530b",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
