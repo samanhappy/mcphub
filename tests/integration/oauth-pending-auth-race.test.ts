@@ -182,6 +182,7 @@ describe('concurrent connect() calls', () => {
         iss: 'https://as.example.com',
       });
     expect(stale.status).toBe(400);
+    expect(stale.text).toContain('oauthCallback.linkReplacedMessage');
     expect(finishAuth).not.toHaveBeenCalled();
 
     // Current flow callback: accepted (only one finishAuth call total).
@@ -253,30 +254,32 @@ describe('callback waiting on the OAuth lock', () => {
       void handleOAuthCallback(req, res);
     });
 
-    let stateB!: string;
-    let callbackA!: Promise<request.Response>;
-    // Hold the lock so callback A passes its pre-lock state check, then queues.
-    await withOAuthPendingAuthLock('upstream', 'shared', async () => {
-      callbackA = new Promise<request.Response>((resolve, reject) => {
-        request(app)
-          .get('/oauth/callback')
-          .query({ code: 'code-A', state: stateA })
-          .end((err, res) => (err ? reject(err) : resolve(res)));
-      });
-      // Callback A resolved its server (state valid) and is now waiting for the lock.
-      await waitFor(() => jest.mocked(getServerByPendingOAuthState).mock.calls.length > 0);
-      for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
-      expect(finishAuth).not.toHaveBeenCalled();
-
-      // Another flow replaces the pending state + verifier while A waits.
-      stateB = await runFlow(providerB, 'verifier-B');
+    let signalLookup!: () => void;
+    const lookup = new Promise<void>((resolve) => {
+      signalLookup = resolve;
     });
+    jest.mocked(getServerByPendingOAuthState).mockImplementationOnce((state) => {
+      signalLookup();
+      return serverInfo.config?.oauth?.pendingAuthorization?.state === state ? serverInfo : undefined;
+    });
+    // Send A from outside the lock holder's async context so it must queue.
+    const replacement = withOAuthPendingAuthLock('upstream', 'shared', async () => {
+      await lookup;
+      expect(finishAuth).not.toHaveBeenCalled();
+      return runFlow(providerB, 'verifier-B');
+    });
+    const callbackA = request(app)
+      .get('/oauth/callback')
+      .query({ code: 'code-A', state: stateA, iss: 'https://as.example.com' })
+      .then((response) => response);
+    const stateB = await replacement;
     syncServerInfo();
     expect(stateB).not.toBe(stateA);
     expect(stored.current.oauth?.pendingAuthorization?.state).toBe(stateB);
 
     const responseA = await callbackA;
     expect(responseA.status).toBe(400);
+    expect(responseA.text).toContain('oauthCallback.linkReplacedMessage');
     // A's code is never exchanged, and certainly not with B's verifier.
     expect(finishAuth).not.toHaveBeenCalled();
     expect(verifiersExchanged).toEqual([]);
@@ -292,11 +295,3 @@ describe('callback waiting on the OAuth lock', () => {
     expect(verifiersExchanged).toEqual(['verifier-B']);
   });
 });
-
-const waitFor = async (condition: () => boolean, attempts = 200) => {
-  for (let i = 0; i < attempts; i += 1) {
-    if (condition()) return;
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  throw new Error('condition not met');
-};

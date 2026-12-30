@@ -1,3 +1,4 @@
+import { rememberReplacedOAuthState } from './replacedOAuthStates.js';
 import { ServerDaoDbImpl } from '../dao/ServerDaoDbImpl.js';
 import { encryptServerOAuth } from '../utils/serverSecretEncryption.js';
 import { getServerDao } from '../dao/index.js';
@@ -179,7 +180,8 @@ export const updatePendingAuthorization = async (
   pending: Partial<NonNullable<OAuthConfig['pendingAuthorization']>>,
   client?: Pick<OAuthConfig, 'clientId' | 'clientSecret' | 'scopes' | 'clientIdIsMetadataDocument'>,
 ): Promise<ServerConfigWithOAuth | undefined> => {
-  return mutateOAuthSettings(serverName, ({ oauth }) => {
+  let replacedState: string | undefined;
+  const updated = await mutateOAuthSettings(serverName, ({ oauth }) => {
     if (client) {
       if (client.clientId !== undefined) {
         oauth.clientId = client.clientId;
@@ -205,6 +207,7 @@ export const updatePendingAuthorization = async (
     // stale verifier instead of keeping a mismatched (state, verifier) pair.
     const stateChanged =
       pending.state !== undefined && pending.state !== existing?.state;
+    if (stateChanged) replacedState = existing?.state;
     const next: NonNullable<OAuthConfig['pendingAuthorization']> = {
       ...(existing || {}),
       ...pending,
@@ -218,6 +221,8 @@ export const updatePendingAuthorization = async (
       pending.createdAt ?? (stateChanged || !existing?.createdAt ? Date.now() : existing.createdAt);
     oauth.pendingAuthorization = next;
   });
+  if (updated && replacedState) rememberReplacedOAuthState(replacedState);
+  return updated;
 };
 
 /**
