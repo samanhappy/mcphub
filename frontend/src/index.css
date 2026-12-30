@@ -1796,6 +1796,10 @@ button.hub-btn.primary.is-loading::after {
   overflow-wrap: anywhere;
 }
 
+.group-route-value.err {
+  color: var(--hub-err);
+}
+
 @container (min-width: 460px) {
   .group-route-diagram {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

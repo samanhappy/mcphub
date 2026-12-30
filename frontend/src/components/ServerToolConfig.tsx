@@ -528,7 +528,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                     <span className="hub-status muted">{t('status.connecting')}</span>
                   )}
                   {isOffline && (
-                    <span className="hub-status text-[var(--hub-err)]">{t('status.offline')}</span>
+                    <span className="hub-status err">{t('status.offline')}</span>
                   )}
                   {!isDisabled && getServerSelectedCost(server) > 0 && (
                     <span className="text-sm text-[var(--hub-ink-3)] hub-mono" title={t('cost.estimate')}>

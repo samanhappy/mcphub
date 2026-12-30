@@ -48,6 +48,8 @@ const GroupForm = ({
   const { allServers } = useServerData();
   const { serverCosts } = useCostData();
   const dialog = useRef<HTMLDialogElement>(null);
+  const fieldsetRef = useRef<HTMLFieldSetElement>(null);
+  const backdropPress = useRef(false);
   const [section, setSection] = useState(initialSection);
   const [groupId, setGroupId] = useState(group?.id);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
@@ -115,6 +117,10 @@ const GroupForm = ({
     element?.showModal();
     return () => element?.close();
   }, []);
+
+  useEffect(() => {
+    if (fieldsetRef.current) fieldsetRef.current.scrollTop = 0;
+  }, [section]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>,
@@ -249,8 +255,12 @@ const GroupForm = ({
         event.preventDefault();
         cancel();
       }}
+      onMouseDown={(event) => {
+        backdropPress.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) cancel();
+        if (backdropPress.current && event.target === event.currentTarget) cancel();
+        backdropPress.current = false;
       }}
       className="hub-card fixed inset-0 m-auto h-[min(42rem,90dvh)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden p-0 shadow-lg backdrop:bg-black/50"
     >
@@ -304,8 +314,14 @@ const GroupForm = ({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col flex-1 min-h-0">
+        <form
+          onSubmit={handleSubmit}
+          autoComplete="off"
+          noValidate
+          className="flex flex-col flex-1 min-h-0"
+        >
           <fieldset
+            ref={fieldsetRef}
             disabled={isSubmitting}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2 [scrollbar-gutter:stable]"
           >

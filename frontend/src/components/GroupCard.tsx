@@ -608,7 +608,7 @@ const GroupCard = ({
                   ) : isConnecting ? (
                     <span className="group-route-value">{t('status.connecting')}</span>
                   ) : (
-                    <span className="group-route-value text-[var(--hub-err)]">
+                    <span className="group-route-value err">
                       {t('status.offline')}
                     </span>
                   )}
