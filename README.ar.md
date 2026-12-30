@@ -203,6 +203,10 @@ pnpm dev
 
 المساهمات مرحب بها! راجع [مجتمع Discord](https://discord.gg/2BJehJZVH5) للنقاشات والدعم.
 
+### إضافة خادم إلى Market
+
+لإدراج خادم MCP، افتح طلب سحب يضيف ملفًا واحدًا فقط باسم `servers/<server-id>.json`. استعن [بالإعدادات الحالية](servers/) ووضّح متطلبات التثبيت وطريقة المصادقة وأي تكاليف محتملة. قبل الإرسال، شغّل `node scripts/validate-servers.js` من المجلد الجذر للمستودع. لا تُضمّن ملف `servers.json` المُنشأ تلقائيًا في طلب السحب.
+
 ## ❤️ راعٍ
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)

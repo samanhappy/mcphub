@@ -185,6 +185,10 @@ Vous pouvez déployer et utiliser librement la version open source de MCPHub. MC
 
 Les contributions sont les bienvenues ! Rejoignez notre [communauté Discord](https://discord.gg/2BJehJZVH5) pour des discussions et du support.
 
+### Ajouter un serveur au Market
+
+Pour référencer un serveur MCP, ouvrez une pull request qui ajoute un seul fichier, `servers/<server-id>.json`. Inspirez-vous des [configurations existantes](servers/) et précisez les prérequis d’installation, le mode d’authentification et les frais éventuels. Avant l’envoi, exécutez `node scripts/validate-servers.js` à la racine du dépôt. N’incluez pas le fichier généré `servers.json` dans la PR.
+
 ## ❤️ Sponsor
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)

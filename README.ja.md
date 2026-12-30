@@ -198,6 +198,10 @@ pnpm dev
 
 コントリビューション歓迎です！議論とサポートは [Discord コミュニティ](https://discord.gg/2BJehJZVH5) をご覧ください。
 
+### Market へのサーバー登録
+
+MCP サーバーを掲載するには、`servers/<server-id>.json` を 1 ファイルだけ追加するプルリクエストを作成してください。[既存の設定](servers/)を参考に、インストールの前提条件、認証方法、料金の有無を明記してください。提出前にリポジトリのルートで `node scripts/validate-servers.js` を実行してください。自動生成される `servers.json` はコミットしないでください。
+
 ## ❤️ スポンサー
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)

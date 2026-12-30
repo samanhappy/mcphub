@@ -205,6 +205,10 @@ MCPHub Community Edition은 앞으로도 Apache 2.0 라이선스의 무료 오�
 
 기여를 환영합니다! 논의와 지원은 [Discord 커뮤니티](https://discord.gg/2BJehJZVH5)를 이용하세요.
 
+### Market에 서버 등록하기
+
+MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가하는 풀 리퀘스트를 제출하세요. [기존 설정](servers/)을 참고해 설치 요건, 인증 방식, 비용 발생 여부를 명시하세요. 제출 전에 저장소 루트에서 `node scripts/validate-servers.js`를 실행하세요. 자동으로 생성되는 `servers.json`은 커밋하지 마세요.
+
 ## ❤️ 후원
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)

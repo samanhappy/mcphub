@@ -198,6 +198,10 @@ pnpm dev
 
 Мы рады вашему участию! Присоединяйтесь к нашему [сообществу в Discord](https://discord.gg/2BJehJZVH5), чтобы обсудить проект или получить помощь.
 
+### Добавление сервера в Market
+
+Чтобы добавить MCP-сервер в каталог, откройте пул-реквест с одним новым файлом `servers/<server-id>.json`. Возьмите за образец [существующие конфигурации](servers/). Укажите требования к установке, способ аутентификации и возможные расходы. Перед отправкой выполните `node scripts/validate-servers.js` в корне репозитория. Не включайте в пул-реквест автоматически созданный файл `servers.json`.
+
 ## ❤️ Поддержать проект
 
 [![Поддержать samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)

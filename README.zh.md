@@ -193,6 +193,10 @@ MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise
 
 欢迎加入企微交流共建群，由于群人数限制，有兴趣的同学可以扫码添加管理员为好友后拉入群聊。
 
+### 提交 MCP 服务器到市场
+
+请直接提交 PR，仅新增一个 `servers/<server-id>.json` 文件。可参考[现有配置](servers/)，说明安装条件、认证方式和费用。提交前在仓库根目录运行 `node scripts/validate-servers.js` 校验配置。请勿提交自动生成的 `servers.json`。
+
 <img src="assets/wexin.png" width="350">
 
 如果觉得项目有帮助，不妨请我喝杯咖啡 ☕️
