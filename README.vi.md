@@ -202,6 +202,10 @@ MCPHub Community Edition vẫn miễn phí và mã nguồn mở theo giấy phé
 
 Mọi đóng góp đều được hoan nghênh! Tham gia [cộng đồng Discord](https://discord.gg/2BJehJZVH5) của chúng tôi để thảo luận và nhận hỗ trợ.
 
+### Thêm máy chủ vào Market
+
+Để đưa máy chủ MCP vào danh mục, hãy mở một pull request chỉ thêm một tệp `servers/<server-id>.json`. Tham khảo [các cấu hình hiện có](servers/) và nêu rõ yêu cầu cài đặt, phương thức xác thực và chi phí nếu có. Trước khi gửi, hãy chạy `node scripts/validate-servers.js` tại thư mục gốc của kho mã. Không đưa tệp `servers.json` được tạo tự động vào PR.
+
 ## ❤️ Tài trợ
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
