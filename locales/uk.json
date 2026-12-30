@@ -10,7 +10,8 @@
     "noResults": "За вашим запитом нічого не знайдено.",
     "saveFailed": "Не вдалося зберегти публікацію через MCP. {{message}}",
     "partialSave": "Деякі зміни збережено. Не вдалося завершити збереження публікації через MCP. {{message}}",
-    "restrict": "Обмежити цією групою"
+    "restrict": "Обмежити цією групою",
+    "paused": "На паузі"
   },
   "skills": {
     "about": "Про цю навичку",
@@ -1043,7 +1044,14 @@
     "risk_create": "Створення",
     "risk_update": "Оновлення",
     "risk_delete": "Видалення",
-    "risk_other": "Інше / не класифіковано"
+    "risk_other": "Інше / не класифіковано",
+    "instructionsBadge": "Інструкції",
+    "standaloneCapabilitiesOnly": "Лише вбудовані та розміщені можливості",
+    "noCapabilities": "У цій групі не налаштовано жодної можливості.",
+    "moreServers": "ще +{{count}}",
+    "sourceBreakdown": "{{upstream}} зовнішніх · {{builtin}} вбудованих",
+    "pausedCount": "{{count}} на паузі",
+    "onlineRatio": "{{online}}/{{total}} онлайн"
   },
   "market": {
     "title": "Локальне встановлення",

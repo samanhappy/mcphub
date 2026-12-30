@@ -574,7 +574,7 @@
   width: var(--hub-switch-width);
   height: var(--hub-switch-height);
   border-radius: 999px;
-  background: var(--hub-surface);
+  background: var(--hub-line);
   box-shadow: inset 0 0 0 1px var(--hub-line);
   transition:
     background 0.15s ease,

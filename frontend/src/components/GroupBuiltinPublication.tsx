@@ -70,6 +70,10 @@ export default function GroupBuiltinPublication({
                 selection[item.id] ??
                 (groupId !== undefined && Boolean(item.groupIds?.includes(groupId)));
               const uri = 'uri' in item ? item.uri : undefined;
+              const description =
+                'description' in item && typeof item.description === 'string'
+                  ? item.description
+                  : undefined;
               return (
                 <li key={item.id}>
                   <label className="flex cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-[var(--hub-bg-2)]">
@@ -79,11 +83,17 @@ export default function GroupBuiltinPublication({
                       checked={selected}
                       onChange={(event) => onChange(item.id, event.target.checked)}
                     />
-                    <span className="min-w-0 wrap-anywhere">
-                      <span className="block font-medium">{item.name || uri}</span>
+                    <span className="min-w-0 flex-1 wrap-anywhere">
+                      <span className="flex flex-wrap items-center gap-2 font-medium">
+                        <span>{item.name || uri}</span>
+                        {item.enabled === false && (
+                          <span className="hub-tag">{t('builtinPublication.paused')}</span>
+                        )}
+                      </span>
                       {uri && item.name && item.name !== uri && (
-                        <span className="hub-sub block">{uri}</span>
+                        <span className="hub-mono hub-sub block">{uri}</span>
                       )}
+                      {description && <span className="hub-sub block">{description}</span>}
                       {item.groupIds == null && (
                         <span className="hub-sub block">
                           {t(

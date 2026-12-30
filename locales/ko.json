@@ -10,7 +10,8 @@
     "noResults": "검색과 일치하는 항목 없음",
     "saveFailed": "MCP 게시 저장 실패. {{message}}",
     "partialSave": "일부 변경 사항만 저장됨. MCP 게시 저장 미완료. {{message}}",
-    "restrict": "이 그룹으로 제한"
+    "restrict": "이 그룹으로 제한",
+    "paused": "일시 중지됨"
   },
   "skills": {
     "about": "이 스킬 정보",
@@ -1037,7 +1038,14 @@
     "risk_create": "생성",
     "risk_update": "업데이트",
     "risk_delete": "삭제",
-    "risk_other": "기타 / 미분류"
+    "risk_other": "기타 / 미분류",
+    "instructionsBadge": "지침",
+    "standaloneCapabilitiesOnly": "내장 및 호스팅 기능만 사용",
+    "noCapabilities": "이 그룹에 구성된 기능이 없습니다.",
+    "moreServers": "+{{count}}개 더 보기",
+    "sourceBreakdown": "업스트림 {{upstream}} · 내장 {{builtin}}",
+    "pausedCount": "{{count}}개 일시 중지됨",
+    "onlineRatio": "{{online}}/{{total}} 온라인"
   },
   "market": {
     "title": "로컬 설치",

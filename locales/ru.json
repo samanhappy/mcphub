@@ -10,7 +10,8 @@
     "noResults": "По вашему запросу ничего не найдено.",
     "saveFailed": "Не удалось сохранить публикацию через MCP. {{message}}",
     "partialSave": "Некоторые изменения сохранены. Не удалось завершить сохранение публикации через MCP. {{message}}",
-    "restrict": "Ограничить этой группой"
+    "restrict": "Ограничить этой группой",
+    "paused": "На паузе"
   },
   "skills": {
     "about": "Об этом Skill",
@@ -530,7 +531,14 @@
     "risk_create": "Создание",
     "risk_update": "Изменение",
     "risk_delete": "Удаление",
-    "risk_other": "Другое / без классификации"
+    "risk_other": "Другое / без классификации",
+    "instructionsBadge": "Инструкции",
+    "standaloneCapabilitiesOnly": "Только встроенные и размещённые возможности",
+    "noCapabilities": "В этой группе не настроено ни одной возможности.",
+    "moreServers": "ещё +{{count}}",
+    "sourceBreakdown": "{{upstream}} внешних · {{builtin}} встроенных",
+    "pausedCount": "{{count}} на паузе",
+    "onlineRatio": "{{online}}/{{total}} в сети"
   },
   "market": {
     "title": "Локальная установка",

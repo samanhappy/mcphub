@@ -16,10 +16,13 @@ import {
   ChevronRight,
   MessageSquare,
   FileText,
+  Wrench,
+  Terminal,
 } from 'lucide-react';
 import { Group, Server, IGroupServerConfig, GroupCost } from '@/types';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import CopyClientConfigDialog from '@/components/ui/CopyClientConfigDialog';
+import CapabilityBadges from '@/components/CapabilityBadges';
 import {
   ACCESS_TOKEN_PLACEHOLDER,
   isMarketplaceGroup,
@@ -47,6 +50,8 @@ interface GroupCardProps {
   prompts?: BuiltinPublicationItem[];
   resources?: BuiltinPublicationItem[];
 }
+
+const MAX_VISIBLE_SERVERS = 4;
 
 const getServerNames = (servers: string[] | IGroupServerConfig[]): string[] =>
   servers.map((server) => (typeof server === 'string' ? server : server.name));
@@ -86,25 +91,36 @@ const GroupCard = ({
     skills && (skillsDelivery === 'off' ? 0 : skills.filter((skill) => skill.enabled).length);
   const serverNames = getServerNames(group.servers);
   const groupServers = servers.filter((s) => serverNames.includes(s.name));
+  const activeServers = groupServers.filter(
+    (s) => s.enabled !== false && s.status === 'connected',
+  );
   // How many Skills these servers provide is known only after asking them.
   const servesUpstreamSkills =
     (skillsDelivery === 'native' || skillsDelivery === 'both') &&
     groupServers.some(
       (s) =>
+        s.enabled !== false &&
         s.capabilitySummary?.skills &&
         s.config?.proxySkills !== false &&
         getServerConfig(group, s.name).skills?.length !== 0,
     );
   const linksToMcp = !!availableSkills || servesUpstreamSkills;
-  const countGroupBuiltins = (items?: BuiltinPublicationItem[]) =>
-    items?.filter(
-      (item) =>
-        item.enabled !== false && Array.isArray(item.groupIds) && item.groupIds.includes(group.id),
-    ).length;
-  const builtinNodes = [
-    { kind: 'prompts', count: countGroupBuiltins(prompts), Icon: MessageSquare },
-    { kind: 'resources', count: countGroupBuiltins(resources), Icon: FileText },
-  ] as const;
+
+  const countGroupBuiltins = (items?: BuiltinPublicationItem[]) => {
+    if (!items) return { enabled: 0, paused: 0 };
+    let enabled = 0;
+    let paused = 0;
+    for (const item of items) {
+      if (!Array.isArray(item.groupIds) || !item.groupIds.includes(group.id)) continue;
+      if (item.enabled === false) paused++;
+      else enabled++;
+    }
+    return { enabled, paused };
+  };
+
+  const builtinPrompts = countGroupBuiltins(prompts);
+  const builtinResources = countGroupBuiltins(resources);
+
   const skillNodeStatus =
     skillsDelivery === 'off'
       ? 'groups.skillsDeliveryOff'
@@ -155,14 +171,19 @@ const GroupCard = ({
     }
   };
 
-  const groupEndpoint = `${baseUrl}/mcp/${group.name}`;
-  // Only the client-config dialog needs a URL-encoded path segment: group names
-  // may contain spaces/CJK, and the generated client snippets must be valid URLs.
-  // The raw groupEndpoint above is intentionally left as-is for the legacy
-  // "Copy URL" actions.
-  const clientConfigEndpoint = `${baseUrl}/mcp/${encodeURIComponent(group.name)}`;
+  // Encode group name path segments so names with spaces or CJK copy as valid URLs.
+  const encodedGroupEndpoint = `${baseUrl}/mcp/${encodeURIComponent(group.name)}`;
   const openApiRouteName = routingConfig.enableGroupNameRoute ? group.name : group.id;
   const groupOpenApiEndpoint = `${baseUrl}/openapi/${encodeURIComponent(openApiRouteName)}`;
+
+  const openClientConfig = () => {
+    setShowCopyDropdown(false);
+    setClientConfigTarget({
+      name: group.name,
+      url: encodedGroupEndpoint,
+      headers: { Authorization: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
+    });
+  };
 
   const tally = (server: Server) => {
     const cfg = getServerConfig(group, server.name);
@@ -172,19 +193,21 @@ const GroupCard = ({
     const allResources = server.resources || [];
 
     const visibleTools = Array.isArray(cfg.tools)
-      ? allTools.filter((t) => {
-          if (t.enabled === false) return false;
-          const short = t.name.startsWith(prefix) ? t.name.slice(prefix.length) : t.name;
+      ? allTools.filter((tool) => {
+          if (tool.enabled === false) return false;
+          const short = tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : tool.name;
           return cfg.tools!.includes(short);
         }).length
-      : allTools.filter((t) => t.enabled !== false).length;
+      : allTools.filter((tool) => tool.enabled !== false).length;
     const visiblePrompts = Array.isArray(cfg.prompts)
-      ? allPrompts.filter((p) => {
-          if (p.enabled === false) return false;
-          const short = p.name.startsWith(prefix) ? p.name.slice(prefix.length) : p.name;
+      ? allPrompts.filter((prompt) => {
+          if (prompt.enabled === false) return false;
+          const short = prompt.name.startsWith(prefix)
+            ? prompt.name.slice(prefix.length)
+            : prompt.name;
           return cfg.prompts!.includes(short);
         }).length
-      : allPrompts.filter((p) => p.enabled !== false).length;
+      : allPrompts.filter((prompt) => prompt.enabled !== false).length;
     const visibleResources = Array.isArray(cfg.resources)
       ? allResources.filter((r) => r.enabled !== false && cfg.resources!.includes(r.uri)).length
       : allResources.filter((r) => r.enabled !== false).length;
@@ -199,53 +222,106 @@ const GroupCard = ({
     };
   };
 
-  const totalVisibleTools = groupServers.reduce((acc, s) => acc + tally(s).visibleTools, 0);
+  const upstreamTotals = groupServers.reduce(
+    (acc, server) => {
+      if (server.enabled === false) return acc;
+      const counts = tally(server);
+      acc.tools += counts.visibleTools;
+      acc.prompts += counts.visiblePrompts;
+      acc.resources += counts.visibleResources;
+      return acc;
+    },
+    { tools: 0, prompts: 0, resources: 0 },
+  );
+
+  const totalVisibleTools = upstreamTotals.tools;
+  const totalVisiblePrompts = upstreamTotals.prompts + builtinPrompts.enabled;
+  const totalVisibleResources = upstreamTotals.resources + builtinResources.enabled;
+
+  // Aggregate read-only 2026 MCP extension signals from active upstream members.
+  const hasApps = activeServers.some((s) => s.capabilitySummary?.apps);
+  const hasTasks = activeServers.some((s) => s.capabilitySummary?.tasks);
+  const hasEvents = activeServers.some((s) => s.capabilitySummary?.events);
+
+  const showSkillPill = linksToMcp || !!skills?.length || !!skillNodeStatus;
+  const hasCoreSurface =
+    totalVisibleTools > 0 ||
+    totalVisiblePrompts > 0 ||
+    totalVisibleResources > 0 ||
+    builtinPrompts.paused > 0 ||
+    builtinResources.paused > 0 ||
+    groupServers.length > 0;
+  const hasExtensionsSurface = showSkillPill || hasApps || hasTasks || hasEvents;
+  const hasAnyCapability = hasCoreSurface || hasExtensionsSurface;
+
+  const visibleServers = groupServers.slice(0, MAX_VISIBLE_SERVERS);
+  const hiddenServers = groupServers.slice(MAX_VISIBLE_SERVERS);
 
   const costId = useId();
   const saved = cost?.smartRouting ? percentSaved(cost.direct.exposed, cost.smartRouting.base) : 0;
-  const counts = (
+
+  const footerSummary = (
     <span className="tabular-nums">
-      {groupServers.length} {t('common.countServer', { count: groupServers.length })} ·{' '}
-      {totalVisibleTools} {t('common.countTool', { count: totalVisibleTools })}
+      {groupServers.length > 0 && (
+        <>
+          {t('groups.onlineRatio', {
+            online: activeServers.length,
+            total: groupServers.length,
+          })}
+          {cost ? ' · ' : ''}
+        </>
+      )}
+      {cost ? (
+        <>
+          ~{formatTokens(cost.direct.exposed)}
+          {saved > 0 && (
+            <span className="ml-1.5 text-[var(--hub-ok)]">
+              {t('cost.saved', { percent: saved })}
+            </span>
+          )}
+        </>
+      ) : (
+        groupServers.length === 0 && (
+          <>
+            {totalVisibleTools} {t('common.countTool', { count: totalVisibleTools })}
+          </>
+        )
+      )}
     </span>
   );
 
-  const skillNode = (
+  const skillPillLabel = skillNodeStatus ? (
     <>
-      <span className="group-route-marker text-[var(--hub-ink-3)]">
-        <BookOpen size={12} aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1 truncate">{t('skills.title')}</span>
-      <span className="group-route-value">
-        {skillNodeStatus ? (
-          <>
-            {skills?.length ? `0/${skills.length} · ` : ''}
-            {t(skillNodeStatus)}
-          </>
-        ) : servesUpstreamSkills ? (
-          (skillPreview.preview?.skills.length ?? t('groups.viewSkills'))
-        ) : skills?.length ? (
-          t('groups.skillsAvailableCount', { available: availableSkills, linked: skills.length })
-        ) : (
-          availableSkills
-        )}
-      </span>
-      {linksToMcp && (
-        <>
-          <span className="group-route-value">MCP</span>
-          {skillsOpen ? (
-            <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
-          ) : (
-            <ChevronRight size={12} className="shrink-0" aria-hidden="true" />
-          )}
-        </>
-      )}
+      {skills?.length ? `0/${skills.length} · ` : ''}
+      {t(skillNodeStatus)}
     </>
+  ) : servesUpstreamSkills ? (
+    (skillPreview.preview?.skills.length ?? t('groups.viewSkills'))
+  ) : skills?.length ? (
+    t('groups.skillsAvailableCount', { available: availableSkills, linked: skills.length })
+  ) : (
+    availableSkills
   );
+
+  const promptsBreakdownTitle =
+    builtinPrompts.enabled > 0 || upstreamTotals.prompts > 0
+      ? t('groups.sourceBreakdown', {
+          upstream: upstreamTotals.prompts,
+          builtin: builtinPrompts.enabled,
+        })
+      : undefined;
+
+  const resourcesBreakdownTitle =
+    builtinResources.enabled > 0 || upstreamTotals.resources > 0
+      ? t('groups.sourceBreakdown', {
+          upstream: upstreamTotals.resources,
+          builtin: builtinResources.enabled,
+        })
+      : undefined;
 
   return (
     <div className="hub-card flex flex-col overflow-visible">
-      {/* Header */}
+      {/* Layer 1: Identity & Governance Header */}
       <div
         className="flex items-start gap-3 px-4 py-3"
         style={{ borderBottom: '1px solid var(--hub-line-2)' }}
@@ -261,6 +337,18 @@ const GroupCard = ({
             </span>
             {group.visibility ? (
               <VisibilityLabel visibility={group.visibility} />
+            ) : canManage ? (
+              <button
+                type="button"
+                className="text-xs text-amber-600 dark:text-amber-400 hover:underline"
+                title={t('groups.legacyVisibilityHint')}
+                onClick={(event) => {
+                  event.currentTarget.focus();
+                  onEdit(group, 'general');
+                }}
+              >
+                {t('groups.legacyVisibility')}
+              </button>
             ) : (
               <span
                 className="text-xs text-[var(--hub-ink-3)]"
@@ -269,22 +357,43 @@ const GroupCard = ({
                 {t('groups.legacyVisibility')}
               </span>
             )}
+            {group.instructions?.trim() && (
+              <span
+                className="hub-tag inline-flex items-center gap-1"
+                title={group.instructions.trim()}
+              >
+                <Terminal size={11} aria-hidden="true" />
+                <span>{t('groups.instructionsBadge')}</span>
+              </span>
+            )}
           </div>
           {group.description && (
             <div
-              className="wrap-anywhere"
+              className="line-clamp-2 wrap-anywhere"
+              title={group.description}
               style={{ fontSize: 12.5, color: 'var(--hub-ink-3)', marginTop: 2 }}
             >
               {group.description}
             </div>
           )}
         </div>
-        <div className="flex items-center gap-1" ref={dropdownRef}>
+        <div className="flex items-center gap-1 shrink-0" ref={dropdownRef}>
+          <button
+            type="button"
+            onClick={openClientConfig}
+            className="hub-icon-btn sm"
+            title={t('clientConfig.menuItem')}
+            aria-label={t('clientConfig.menuItem')}
+          >
+            <FileCode size={13} aria-hidden="true" />
+          </button>
           <div className="relative">
             <button
+              type="button"
               onClick={() => setShowCopyDropdown((v) => !v)}
               className="hub-icon-btn sm"
               title={t('common.copy')}
+              aria-label={t('common.copy')}
             >
               {copied ? <Check size={13} className="text-[var(--hub-ok)]" /> : <Copy size={13} />}
             </button>
@@ -294,44 +403,36 @@ const GroupCard = ({
                 style={{ minWidth: 160, padding: 4 }}
               >
                 <button
+                  type="button"
                   onClick={() => doCopy(group.id)}
                   className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
                 >
                   <Copy size={12} /> {t('common.copyId')}
                 </button>
                 <button
-                  onClick={() => doCopy(groupEndpoint)}
+                  type="button"
+                  onClick={() => doCopy(encodedGroupEndpoint)}
                   className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
                 >
                   <LinkIcon size={12} /> {t('common.copyUrl')}
                 </button>
                 <button
+                  type="button"
                   onClick={() => doCopy(groupOpenApiEndpoint)}
                   className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
                 >
                   <LinkIcon size={12} /> {t('common.copyOpenApiUrl')}
-                </button>
-                <button
-                  onClick={() => {
-                    setShowCopyDropdown(false);
-                    setClientConfigTarget({
-                      name: group.name,
-                      url: clientConfigEndpoint,
-                      headers: { Authorization: `Bearer ${ACCESS_TOKEN_PLACEHOLDER}` },
-                    });
-                  }}
-                  className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
-                >
-                  <FileCode size={12} /> {t('clientConfig.menuItem')}
                 </button>
               </div>
             )}
           </div>
           {canManage && (
             <button
+              type="button"
               onClick={() => setShowDeleteDialog(true)}
               className="hub-icon-btn sm danger"
               title={t('groups.delete')}
+              aria-label={t('groups.delete')}
             >
               <Trash2 size={13} />
             </button>
@@ -339,76 +440,204 @@ const GroupCard = ({
         </div>
       </div>
 
+      {/* Layer 2: Exposed Capability Surface (Core Primitives + MCP 2026 Extensions) */}
+      {hasAnyCapability && (
+        <div
+          className="px-4 py-2.5 space-y-2 bg-[var(--hub-bg-2)]/60"
+          style={{ borderBottom: '1px solid var(--hub-line-2)' }}
+        >
+          {hasCoreSurface && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              {(totalVisibleTools > 0 || groupServers.length > 0) && (
+                <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums">
+                  <Wrench size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                  <strong className="font-semibold">{totalVisibleTools}</strong>
+                  <span className="text-[var(--hub-ink-2)]">
+                    {t('common.countTool', { count: totalVisibleTools })}
+                  </span>
+                </span>
+              )}
+              {(totalVisiblePrompts > 0 || builtinPrompts.paused > 0) && (
+                <span
+                  className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
+                  title={promptsBreakdownTitle}
+                >
+                  <MessageSquare size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                  <strong className="font-semibold">{totalVisiblePrompts}</strong>
+                  <span className="text-[var(--hub-ink-2)]">
+                    {t('groups.promptsCountLabel', { count: totalVisiblePrompts })}
+                  </span>
+                  {builtinPrompts.paused > 0 && (
+                    <span className="hub-tag">
+                      {t('groups.pausedCount', { count: builtinPrompts.paused })}
+                    </span>
+                  )}
+                </span>
+              )}
+              {(totalVisibleResources > 0 || builtinResources.paused > 0) && (
+                <span
+                  className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
+                  title={resourcesBreakdownTitle}
+                >
+                  <FileText size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                  <strong className="font-semibold">{totalVisibleResources}</strong>
+                  <span className="text-[var(--hub-ink-2)]">
+                    {t('groups.resourcesCountLabel', { count: totalVisibleResources })}
+                  </span>
+                  {builtinResources.paused > 0 && (
+                    <span className="hub-tag">
+                      {t('groups.pausedCount', { count: builtinResources.paused })}
+                    </span>
+                  )}
+                </span>
+              )}
+            </div>
+          )}
+
+          {hasExtensionsSurface && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {showSkillPill &&
+                (linksToMcp ? (
+                  <button
+                    type="button"
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                      skillsOpen
+                        ? 'border-[var(--hub-accent)] bg-[var(--hub-accent-soft)] text-[var(--hub-ink)]'
+                        : 'border-[var(--hub-line)] bg-[var(--hub-surface)] text-[var(--hub-ink)] hover:border-[var(--hub-ink-3)]'
+                    }`}
+                    aria-expanded={skillsOpen}
+                    aria-controls={skillsId}
+                    onClick={() => setShowSkills((open) => !open)}
+                  >
+                    <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                    <span>{t('skills.title')}</span>
+                    <span className="tabular-nums text-[var(--hub-ink-2)]">· {skillPillLabel}</span>
+                    {skillsOpen ? (
+                      <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight size={12} className="shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[var(--hub-line)] px-2 py-0.5 text-xs text-[var(--hub-ink-3)]">
+                    <BookOpen size={12} aria-hidden="true" />
+                    <span>{t('skills.title')}</span>
+                    <span className="tabular-nums">· {skillPillLabel}</span>
+                  </span>
+                ))}
+              <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} showLabels />
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Layer 3: Upstream Sources -> Endpoint Routing */}
       <div className="group-route flex flex-1">
         <div className="group-route-diagram grid flex-1 items-center px-4 py-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            {groupServers.map((s) => {
+            {visibleServers.map((s) => {
+              const isDisabled = s.enabled === false;
+              const isConnected = !isDisabled && s.status === 'connected';
+              const isConnecting = !isDisabled && s.status === 'connecting';
               const tn = tally(s);
               return (
-                <div key={s.name} className="group-route-node">
+                <div
+                  key={s.name}
+                  className={`group-route-node ${isDisabled ? 'opacity-60' : ''}`}
+                >
                   <span className="group-route-marker">
-                    <span
-                      className="inline-block flex-shrink-0"
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: 50,
-                        background:
-                          s.status === 'connected'
+                    {isDisabled ? (
+                      <span
+                        className="inline-block flex-shrink-0"
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: 50,
+                          border: '1.5px solid var(--hub-ink-3)',
+                        }}
+                      />
+                    ) : (
+                      <span
+                        className="inline-block flex-shrink-0"
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: 50,
+                          background: isConnected
                             ? 'var(--hub-ok)'
-                            : s.status === 'connecting'
+                            : isConnecting
                               ? 'var(--hub-warn)'
                               : 'var(--hub-err)',
-                      }}
-                    />
+                        }}
+                      />
+                    )}
                   </span>
                   <span className="hub-mono truncate flex-1">
                     <span title={s.name}>{getServerDisplayName(group, s.name)}</span>
                   </span>
-                  <span className="group-route-value hub-mono">
-                    {tn.visibleTools}/{tn.totalTools} tools
-                  </span>
+                  {isDisabled ? (
+                    <span className="group-route-value">{t('server.disabled')}</span>
+                  ) : isConnected ? (
+                    <span className="group-route-value hub-mono inline-flex items-center gap-2">
+                      <span
+                        className="inline-flex items-center gap-0.5"
+                        title={t('server.tools')}
+                      >
+                        <Wrench size={11} aria-hidden="true" />
+                        {tn.visibleTools}/{tn.totalTools}
+                      </span>
+                      {tn.visiblePrompts > 0 && (
+                        <span
+                          className="inline-flex items-center gap-0.5"
+                          title={t('nav.prompts')}
+                        >
+                          <MessageSquare size={11} aria-hidden="true" />
+                          {tn.visiblePrompts}
+                        </span>
+                      )}
+                      {tn.visibleResources > 0 && (
+                        <span
+                          className="inline-flex items-center gap-0.5"
+                          title={t('nav.resources')}
+                        >
+                          <FileText size={11} aria-hidden="true" />
+                          {tn.visibleResources}
+                        </span>
+                      )}
+                    </span>
+                  ) : isConnecting ? (
+                    <span className="group-route-value">{t('status.connecting')}</span>
+                  ) : (
+                    <span className="group-route-value text-[var(--hub-err)]">
+                      {t('status.offline')}
+                    </span>
+                  )}
                 </div>
               );
             })}
-            {linksToMcp ? (
-              <button
-                type="button"
-                className="group-route-node rounded-md text-left hover:bg-[var(--hub-surface-hover)]"
-                aria-expanded={skillsOpen}
-                aria-controls={skillsId}
-                onClick={() => setShowSkills((open) => !open)}
+            {hiddenServers.length > 0 && (
+              <div
+                className="group-route-node text-[var(--hub-ink-3)]"
+                title={hiddenServers.map((s) => getServerDisplayName(group, s.name)).join(', ')}
               >
-                {skillNode}
-              </button>
-            ) : !!skills?.length || skillNodeStatus ? (
-              <div className="group-route-node">{skillNode}</div>
-            ) : null}
-            {!groupServers.length &&
-              !skills?.length &&
-              !skillNodeStatus &&
-              !builtinNodes.some((node) => node.count) && (
-                <span className="text-xs text-[var(--hub-ink-3)]">{t('groups.noServers')}</span>
-              )}
-            {builtinNodes.map(
-              ({ kind, count, Icon }) =>
-                !!count && (
-                  <div key={kind} className="group-route-node">
-                    <span className="group-route-marker text-[var(--hub-ink-3)]">
-                      <Icon size={12} aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 flex-1 wrap-anywhere">{t(`pages.${kind}.title`)}</span>
-                    <span className="group-route-value hub-mono">{count}</span>
-                    <span className="group-route-value">MCP</span>
-                  </div>
-                ),
+                <span className="text-xs">
+                  {t('groups.moreServers', { count: hiddenServers.length })}
+                </span>
+              </div>
+            )}
+            {groupServers.length === 0 && (
+              <span className="text-xs text-[var(--hub-ink-3)]">
+                {hasAnyCapability
+                  ? t('groups.standaloneCapabilitiesOnly')
+                  : t('groups.noCapabilities')}
+              </span>
             )}
           </div>
 
           <div className="min-w-0 divide-y divide-[var(--hub-line)] overflow-hidden rounded-md border border-[var(--hub-line)] bg-[var(--hub-bg-2)]">
             {(
               [
-                ['mcp', group.name, groupEndpoint, 'common.copyUrl'],
+                ['mcp', group.name, encodedGroupEndpoint, 'common.copyUrl'],
                 ['openapi', openApiRouteName, groupOpenApiEndpoint, 'common.copyOpenApiUrl'],
               ] as const
             ).map(([type, name, endpoint, copyLabel]) => (
@@ -443,7 +672,7 @@ const GroupCard = ({
         />
       )}
 
-      {/* Footer */}
+      {/* Layer 4: Context Budget & Actions Footer */}
       <div
         className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2"
         style={{
@@ -462,7 +691,7 @@ const GroupCard = ({
                 className="flex items-center gap-1.5 py-1 hover:text-[var(--hub-ink)]"
               >
                 <Info size={13} aria-hidden="true" />
-                {counts}
+                {footerSummary}
                 <span className="sr-only"> · {t('cost.totalFootprint')}</span>
               </button>
               <div
@@ -504,7 +733,7 @@ const GroupCard = ({
               </div>
             </>
           ) : (
-            counts
+            footerSummary
           )}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -535,6 +764,7 @@ const GroupCard = ({
           )}
           {canManage && (
             <button
+              type="button"
               className="hub-btn sm"
               onClick={(event) => {
                 event.currentTarget.focus();

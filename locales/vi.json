@@ -10,7 +10,8 @@
     "noResults": "Không có mục nào khớp với tìm kiếm.",
     "saveFailed": "Không thể lưu thiết lập xuất bản MCP. {{message}}",
     "partialSave": "Một số thay đổi đã được lưu. Không thể lưu toàn bộ thiết lập xuất bản MCP. {{message}}",
-    "restrict": "Chỉ xuất bản trong nhóm này"
+    "restrict": "Chỉ xuất bản trong nhóm này",
+    "paused": "Tạm dừng"
   },
   "skills": {
     "about": "Giới thiệu Skill này",
@@ -1034,7 +1035,14 @@
     "risk_create": "Tạo",
     "risk_update": "Cập nhật",
     "risk_delete": "Xóa",
-    "risk_other": "Khác / chưa phân loại"
+    "risk_other": "Khác / chưa phân loại",
+    "instructionsBadge": "Hướng dẫn",
+    "standaloneCapabilitiesOnly": "Chỉ dùng tính năng tích hợp & lưu trữ",
+    "noCapabilities": "Chưa cấu hình tính năng nào trong nhóm này.",
+    "moreServers": "+{{count}} khác",
+    "sourceBreakdown": "{{upstream}} upstream · {{builtin}} tích hợp",
+    "pausedCount": "{{count}} tạm dừng",
+    "onlineRatio": "{{online}}/{{total}} trực tuyến"
   },
   "market": {
     "title": "Cài đặt Cục bộ",

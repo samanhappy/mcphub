@@ -249,7 +249,10 @@ const GroupForm = ({
         event.preventDefault();
         cancel();
       }}
-      className="hub-card fixed inset-0 m-auto h-[min(40rem,90dvh)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden p-0 shadow-lg backdrop:bg-black/50"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) cancel();
+      }}
+      className="hub-card fixed inset-0 m-auto h-[min(42rem,90dvh)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden p-0 shadow-lg backdrop:bg-black/50"
     >
       <div className="flex h-full flex-col">
         <div className="shrink-0 px-5 pt-5 pb-3">
@@ -271,8 +274,8 @@ const GroupForm = ({
                 ['skills', 'skills.title'],
                 ...(canManageBuiltins
                   ? ([
-                      ['prompts', 'nav.prompts'],
-                      ['resources', 'nav.resources'],
+                      ['prompts', 'pages.prompts.title'],
+                      ['resources', 'pages.resources.title'],
                     ] as const)
                   : []),
               ] as const
@@ -301,14 +304,14 @@ const GroupForm = ({
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
+        <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col flex-1 min-h-0">
           <fieldset
-            key={section}
             disabled={isSubmitting}
             className="min-h-0 min-w-0 flex-1 overflow-y-auto px-5 py-2 [scrollbar-gutter:stable]"
           >
             {builtinKind && builtinCatalog && canManageBuiltins && (
               <GroupBuiltinPublication
+                key={builtinKind}
                 groupId={groupId}
                 kind={builtinKind}
                 items={builtinCatalog.items}
@@ -323,57 +326,74 @@ const GroupForm = ({
                 }
               />
             )}
-            {section === 'general' && (
-              <div className="space-y-4">
-                <div>
-                  <label
-                    className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
-                    htmlFor="name"
-                  >
-                    {t('groups.name')} *
-                  </label>
-                  <input
-                    type="text"
-                    id="name"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    className="w-full border border-[var(--hub-line)] bg-[var(--hub-surface)] rounded-md px-3 py-2 text-[var(--hub-ink)] placeholder:text-[var(--hub-ink-3)] focus:outline-none focus:border-[var(--hub-ink-2)]"
-                    placeholder={t('groups.namePlaceholder')}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label
-                    className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
-                    htmlFor="instructions"
-                  >
-                    {t('groups.instructions')}
-                  </label>
-                  <textarea
-                    id="instructions"
-                    name="instructions"
-                    value={formData.instructions}
-                    onChange={handleChange}
-                    rows={3}
-                    className="w-full border border-[var(--hub-line)] bg-[var(--hub-surface)] rounded-md px-3 py-2 text-[var(--hub-ink)] placeholder:text-[var(--hub-ink-3)] focus:outline-none focus:border-[var(--hub-ink-2)]"
-                    placeholder={t('groups.instructionsPlaceholder')}
-                  />
-                  <p className="text-xs text-[var(--hub-ink-3)] mt-1">
-                    {t('groups.instructionsHelp')}
-                  </p>
-                </div>
-
-                <GroupVisibilityFields
-                  groupId={groupId}
-                  value={formData}
-                  onChange={(access) => setFormData((previous) => ({ ...previous, ...access }))}
+            <div className={section === 'general' ? 'space-y-4' : 'hidden'}>
+              <div>
+                <label
+                  className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
+                  htmlFor="name"
+                >
+                  {t('groups.name')} *
+                </label>
+                <input
+                  type="text"
+                  id="name"
+                  name="name"
+                  value={formData.name}
+                  onChange={handleChange}
+                  className="hub-input w-full"
+                  placeholder={t('groups.namePlaceholder')}
+                  required
                 />
               </div>
-            )}
 
-            {section === 'servers' && (
+              <div>
+                <label
+                  className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
+                  htmlFor="description"
+                >
+                  {t('groups.description')}
+                </label>
+                <input
+                  type="text"
+                  id="description"
+                  name="description"
+                  value={formData.description}
+                  onChange={handleChange}
+                  className="hub-input w-full"
+                  placeholder={t('groups.descriptionPlaceholder')}
+                />
+              </div>
+
+              <div>
+                <label
+                  className="block text-[var(--hub-ink-2)] text-sm font-bold mb-2"
+                  htmlFor="instructions"
+                >
+                  {t('groups.instructions')}
+                </label>
+                <textarea
+                  id="instructions"
+                  name="instructions"
+                  value={formData.instructions}
+                  onChange={handleChange}
+                  rows={3}
+                  className="w-full border border-[var(--hub-line)] bg-[var(--hub-surface)] rounded-md px-3 py-2 text-[var(--hub-ink)] placeholder:text-[var(--hub-ink-3)] focus:outline-none focus:border-[var(--hub-ink-2)]"
+                  placeholder={t('groups.instructionsPlaceholder')}
+                />
+                <p className="text-xs text-[var(--hub-ink-3)] mt-1">
+                  {t('groups.instructionsHelp')}
+                </p>
+              </div>
+
+              <GroupVisibilityFields
+                groupId={groupId}
+                defaultExpanded={!formData.visibility}
+                value={formData}
+                onChange={(access) => setFormData((previous) => ({ ...previous, ...access }))}
+              />
+            </div>
+
+            <div className={section === 'servers' ? undefined : 'hidden'}>
               <ServerToolConfig
                 servers={allServers}
                 value={formData.servers as IGroupServerConfig[]}
@@ -382,31 +402,29 @@ const GroupForm = ({
                 serverCosts={serverCosts}
                 skillsDelivery={formData.skillsDelivery}
               />
-            )}
-            {section === 'skills' && (
-              <div className="space-y-4">
-                <GroupSkillsDelivery
-                  value={formData.skillsDelivery}
-                  onChange={(skillsDelivery) =>
-                    setFormData((draft) => ({ ...draft, skillsDelivery }))
-                  }
-                  affectedSkills={
-                    groupId && savedGroup.skillsDelivery !== 'off' ? affectedSkills : 0
+            </div>
+            <div className={section === 'skills' ? 'space-y-4' : 'hidden'}>
+              <GroupSkillsDelivery
+                value={formData.skillsDelivery}
+                onChange={(skillsDelivery) =>
+                  setFormData((draft) => ({ ...draft, skillsDelivery }))
+                }
+                affectedSkills={
+                  groupId && savedGroup.skillsDelivery !== 'off' ? affectedSkills : 0
+                }
+              />
+              {canManageSkills && (
+                <GroupSkillSelection
+                  groupId={groupId}
+                  skills={skills}
+                  failed={skillsFailed}
+                  selection={selection}
+                  onChange={(id, checked) =>
+                    setSelection((current) => ({ ...current, [id]: checked }))
                   }
                 />
-                {canManageSkills && (
-                  <GroupSkillSelection
-                    groupId={groupId}
-                    skills={skills}
-                    failed={skillsFailed}
-                    selection={selection}
-                    onChange={(id, checked) =>
-                      setSelection((current) => ({ ...current, [id]: checked }))
-                    }
-                  />
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </fieldset>
 
           <div className="flex justify-end space-x-2 p-5 pt-3 border-t border-[var(--hub-line-2)] flex-shrink-0">

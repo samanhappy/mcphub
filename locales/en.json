@@ -10,7 +10,8 @@
     "noResults": "No items match your search.",
     "saveFailed": "Could not save MCP publication. {{message}}",
     "partialSave": "Some changes were saved. Could not finish saving MCP publication. {{message}}",
-    "restrict": "Restrict to this group"
+    "restrict": "Restrict to this group",
+    "paused": "Paused"
   },
   "skills": {
     "about": "About this Skill",
@@ -1037,7 +1038,14 @@
     "risk_create": "Create",
     "risk_update": "Update",
     "risk_delete": "Delete",
-    "risk_other": "Other / unclassified"
+    "risk_other": "Other / unclassified",
+    "instructionsBadge": "Instructions",
+    "standaloneCapabilitiesOnly": "Built-in & hosted capabilities only",
+    "noCapabilities": "No capabilities configured in this group.",
+    "moreServers": "+{{count}} more",
+    "sourceBreakdown": "{{upstream}} upstream · {{builtin}} built-in",
+    "pausedCount": "{{count}} paused",
+    "onlineRatio": "{{online}}/{{total}} online"
   },
   "market": {
     "title": "Local Installation",

@@ -9,10 +9,12 @@ type Access = Pick<Group, 'visibility' | 'sharedWithUserGroups' | 'sharedWithUse
 
 export default function GroupVisibilityFields({
   groupId,
+  defaultExpanded = false,
   value,
   onChange,
 }: {
   groupId?: string;
+  defaultExpanded?: boolean;
   value: Access;
   onChange: (access: Access) => void;
 }) {
@@ -22,7 +24,7 @@ export default function GroupVisibilityFields({
   const [userGroups, setUserGroups] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
+  const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(defaultExpanded);
   useEffect(() => {
     if (!groupId || value.visibility !== 'group') return;
     let cancelled = false;

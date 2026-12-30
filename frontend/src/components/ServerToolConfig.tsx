@@ -465,8 +465,11 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
       <div className="space-y-3">
         {visibleServers.map((server, index) => {
           const isDisabled = server.enabled === false;
+          const isOffline =
+            !isDisabled && server.status !== 'connected' && server.status !== 'connecting';
+          const isConnecting = !isDisabled && server.status === 'connecting';
           const isSelected = isDisabled || isServerSelected(server.name);
-          const isPartiallySelected = isServerPartiallySelected(server.name);
+          const isPartiallySelected = !isDisabled && isServerPartiallySelected(server.name);
           const isExpanded = expandedServers.has(server.name);
           const serverConfig = normalizedValue.find((config) => config.name === server.name);
           const summaryBadges = isDisabled ? [] : getServerSummaryBadges(server);
@@ -476,6 +479,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
           const skillItems = isDisabled ? [] : getSkillItems(server);
           const tabs: ServerTab[] = serverCapabilities.map(({ key }) => key);
           if (skillItems.length > 0) tabs.push('skills');
+          const canExpand = !isDisabled && (tabs.length > 0 || Boolean(serverConfig));
           const activeTab = tabs.find((tab) => tab === activeTabs[server.name]) ?? tabs[0];
           const activeCapabilities = serverCapabilities.filter(({ key }) => key === activeTab);
           const panelId = `${tabsId}-${index}`;
@@ -494,9 +498,9 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
               <div
                 className={cn(
                   'flex items-center justify-between p-3 rounded-lg transition-colors',
-                  !isDisabled && 'cursor-pointer',
+                  canExpand && 'cursor-pointer',
                 )}
-                onClick={isDisabled ? undefined : () => toggleServerExpanded(server.name)}
+                onClick={canExpand ? () => toggleServerExpanded(server.name) : undefined}
               >
                 <label
                   className="flex cursor-pointer items-center space-x-3"
@@ -504,6 +508,9 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                 >
                   <input
                     type="checkbox"
+                    ref={(el) => {
+                      if (el) el.indeterminate = isPartiallySelected;
+                    }}
                     checked={isSelected || isPartiallySelected}
                     onChange={() => toggleServer(server.name)}
                     className="w-4 h-4 text-blue-600 accent-[var(--hub-accent)] rounded focus:ring-blue-500"
@@ -517,6 +524,12 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                   {isDisabled && (
                     <span className="hub-status muted">{t('server.disabled')}</span>
                   )}
+                  {isConnecting && (
+                    <span className="hub-status muted">{t('status.connecting')}</span>
+                  )}
+                  {isOffline && (
+                    <span className="hub-status text-[var(--hub-err)]">{t('status.offline')}</span>
+                  )}
                   {!isDisabled && getServerSelectedCost(server) > 0 && (
                     <span className="text-sm text-[var(--hub-ink-3)] hub-mono" title={t('cost.estimate')}>
                       Σ {formatTokens(getServerSelectedCost(server))}
@@ -528,14 +541,14 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                       <span
                         key={key}
                         title={t(labelKey)}
-                        className="text-sm text-green-600 flex items-center gap-1"
+                        className="text-sm text-green-600 dark:text-green-400 flex items-center gap-1"
                       >
                         <Icon size={14} /> {count}
                       </span>
                     );
                   })}
 
-                  {tabs.length > 0 && (
+                  {canExpand && (
                     <button
                       type="button"
                       className="p-1 text-[var(--hub-ink-3)] hover:text-[var(--hub-ink-2)] transition-colors"
@@ -558,52 +571,57 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                 </div>
               </div>
 
-              {isExpanded && tabs.length > 0 && (
+              {isExpanded && canExpand && (
                 <div className="border-t border-[var(--hub-line)] bg-[var(--hub-bg-2)] p-3">
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     {serverConfig && (
-                      <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
-                        <label
-                          htmlFor={`${aliasInputId}-${server.name}`}
-                          className="block text-xs font-medium text-[var(--hub-ink-2)]"
-                        >
-                          {t('groups.alias')}
-                        </label>
-                        <input
-                          type="text"
-                          id={`${aliasInputId}-${server.name}`}
-                          value={serverConfig.alias || ''}
-                          placeholder={server.name}
-                          onChange={(event) => updateServerAlias(server.name, event.target.value)}
-                          className="hub-input"
-                        />
-                        <div className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)]">
-                          <Switch
-                            id={`preserve-tool-names-${server.name}`}
-                            size="compact"
-                            checked={serverConfig.preserveToolNames === true}
-                            onCheckedChange={(checked) =>
-                              onChange(
-                                normalizedValue.map((config) =>
-                                  config.name === server.name
-                                    ? { ...config, preserveToolNames: checked }
-                                    : config,
-                                ),
-                              )
-                            }
-                          />
-                          <label
-                            htmlFor={`preserve-tool-names-${server.name}`}
-                            className="cursor-pointer"
-                          >
-                            {t('groups.preserveToolNames')}
-                          </label>
+                      <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+                          <div>
+                            <label
+                              htmlFor={`${aliasInputId}-${server.name}`}
+                              className="block text-xs font-medium text-[var(--hub-ink-2)] mb-1"
+                            >
+                              {t('groups.alias')}
+                            </label>
+                            <input
+                              type="text"
+                              id={`${aliasInputId}-${server.name}`}
+                              value={serverConfig.alias || ''}
+                              placeholder={server.name}
+                              onChange={(event) => updateServerAlias(server.name, event.target.value)}
+                              className="hub-input w-full"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)] pb-1.5">
+                            <Switch
+                              id={`preserve-tool-names-${server.name}`}
+                              size="compact"
+                              checked={serverConfig.preserveToolNames === true}
+                              onCheckedChange={(checked) =>
+                                onChange(
+                                  normalizedValue.map((config) =>
+                                    config.name === server.name
+                                      ? { ...config, preserveToolNames: checked }
+                                      : config,
+                                  ),
+                                )
+                              }
+                            />
+                            <label
+                              htmlFor={`preserve-tool-names-${server.name}`}
+                              className="cursor-pointer whitespace-nowrap"
+                            >
+                              {t('groups.preserveToolNames')}
+                            </label>
+                          </div>
                         </div>
                         <p className="text-xs text-[var(--hub-ink-3)]">
                           {t('groups.preserveToolNamesHint')}
                         </p>
                       </div>
                     )}
+                    {tabs.length > 0 && (
                     <div
                       role="tablist"
                       aria-label={server.name}
@@ -637,6 +655,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                         </button>
                       ))}
                     </div>
+                    )}
                     {activeTab === 'skills' && serverConfig && (
                       <div {...panelProps}>
                         <GroupServerSkills
@@ -664,7 +683,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                             <span className="text-sm font-medium text-[var(--hub-ink-2)]">{t(titleKey)}</span>
                             <div className="flex items-center gap-3">
                               {serverConfig && (
-                                <span className="text-xs text-green-600">
+                                <span className="text-xs text-green-600 dark:text-green-400">
                                   {allSelected
                                     ? `(${t(allKey)} ${items.length}/${items.length})`
                                     : `(${t(countKey)} ${selectedCount}/${items.length})`}
@@ -688,7 +707,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                                     true,
                                   );
                                 }}
-                                className="text-sm text-blue-600 hover:text-blue-800 transition-colors"
+                                className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors"
                               >
                                 {allSelected ? t('groups.selectNone') : t('groups.selectAll')}
                               </button>

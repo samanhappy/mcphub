@@ -10,7 +10,8 @@
     "noResults": "Aramanızla eşleşen öğe yok.",
     "saveFailed": "MCP yayını kaydedilemedi. {{message}}",
     "partialSave": "Bazı değişiklikler kaydedildi. MCP yayınının kaydı tamamlanamadı. {{message}}",
-    "restrict": "Bu grupla sınırla"
+    "restrict": "Bu grupla sınırla",
+    "paused": "Duraklatıldı"
   },
   "skills": {
     "about": "Bu Skill hakkında",
@@ -1037,7 +1038,14 @@
     "risk_create": "Oluşturma",
     "risk_update": "Güncelleme",
     "risk_delete": "Silme",
-    "risk_other": "Diğer / sınıflandırılmamış"
+    "risk_other": "Diğer / sınıflandırılmamış",
+    "instructionsBadge": "Talimatlar",
+    "standaloneCapabilitiesOnly": "Yalnızca yerleşik ve barındırılan yetenekler",
+    "noCapabilities": "Bu grupta yapılandırılmış yetenek yok.",
+    "moreServers": "+{{count}} daha",
+    "sourceBreakdown": "{{upstream}} üst akış · {{builtin}} yerleşik",
+    "pausedCount": "{{count}} duraklatıldı",
+    "onlineRatio": "{{online}}/{{total}} çevrimiçi"
   },
   "market": {
     "title": "Yerel Kurulum",

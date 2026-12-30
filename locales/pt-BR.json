@@ -1025,7 +1025,14 @@
     "promptsCountLabel_one": "Prompt",
     "promptsCountLabel_other": "Prompts",
     "resourcesCountLabel_one": "Recurso",
-    "resourcesCountLabel_other": "Recursos"
+    "resourcesCountLabel_other": "Recursos",
+    "instructionsBadge": "Instruções",
+    "standaloneCapabilitiesOnly": "Apenas recursos integrados e hospedados",
+    "noCapabilities": "Nenhum recurso configurado neste grupo.",
+    "moreServers": "+{{count}} mais",
+    "sourceBreakdown": "{{upstream}} upstream · {{builtin}} integrados",
+    "pausedCount": "{{count}} pausados",
+    "onlineRatio": "{{online}}/{{total}} online"
   },
   "market": {
     "title": "Instalação local",
@@ -2321,7 +2328,8 @@
     "noResults": "Nenhum item corresponde à pesquisa.",
     "saveFailed": "Não foi possível salvar a publicação MCP. {{message}}",
     "partialSave": "Algumas alterações foram salvas. Não foi possível concluir a publicação MCP. {{message}}",
-    "restrict": "Restringir a este grupo"
+    "restrict": "Restringir a este grupo",
+    "paused": "Pausado"
   },
   "audit": {
     "filters": {

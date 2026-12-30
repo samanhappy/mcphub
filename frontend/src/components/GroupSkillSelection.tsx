@@ -65,13 +65,19 @@ export default function GroupSkillSelection({
                     );
                 return (
                   <li key={skill.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                    <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
                       <input
                         type="checkbox"
+                        className="mt-1"
                         checked={isSelected(skill)}
                         onChange={(event) => onChange(skill.id, event.target.checked)}
                       />
-                      <span className="wrap-anywhere">{skill.name}</span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">
+                        <span className="block font-medium">{skill.name}</span>
+                        {skill.description && (
+                          <span className="hub-sub block">{skill.description}</span>
+                        )}
+                      </span>
                     </label>
                     <Link
                       to={`/skills?skill=${skill.id}`}
