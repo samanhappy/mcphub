@@ -81,6 +81,22 @@ describe('OpenAPIClient.getDeclaredSecurity (#1077)', () => {
     expect(result.prefill).toEqual({ type: 'http', http: { scheme: 'basic' } });
   });
 
+  it.each([
+    ['Bearer', 'bearer'],
+    ['BEARER', 'bearer'],
+    ['Basic', 'basic'],
+  ])('matches the HTTP scheme name case-insensitively (%s)', async (declared, expected) => {
+    const schema = baseSchema();
+    schema.security = [{ auth: [] }];
+    schema.components = { securitySchemes: { auth: { type: 'http', scheme: declared } } };
+
+    const result = await resolveSecurity(schema);
+
+    expect(result.supported).toBe(true);
+    expect(result.summary).toBe(`HTTP ${expected}`);
+    expect(result.prefill).toEqual({ type: 'http', http: { scheme: expected } });
+  });
+
   it('maps an apiKey header scheme including its name and location', async () => {
     const schema = baseSchema();
     schema.security = [{ 'ApiKey Auth': [] }];
@@ -215,6 +231,25 @@ describe('OpenAPIClient.getDeclaredSecurity (#1077)', () => {
     expect(result.summary).toBe('HTTP digest');
     expect(result.unsupportedReason).toContain('digest');
   });
+
+  it.each(['Digest', 'Negotiate', undefined])(
+    'reports the unsupported HTTP scheme %s as the spec spells it',
+    async (declared) => {
+      const schema = baseSchema();
+      schema.security = [{ auth: [] }];
+      schema.components = {
+        securitySchemes: {
+          auth: { type: 'http', scheme: declared } as OpenAPIV3.SecuritySchemeObject,
+        },
+      };
+
+      const result = await resolveSecurity(schema);
+
+      expect(result.supported).toBe(false);
+      expect(result.summary).toBe(`HTTP ${declared}`);
+      expect(result.unsupportedReason).toBe(`HTTP scheme '${declared}' cannot be sent by MCPHub.`);
+    },
+  );
 
   it('reports unknown scheme types as declared but unsupported', async () => {
     const schema = baseSchema();
