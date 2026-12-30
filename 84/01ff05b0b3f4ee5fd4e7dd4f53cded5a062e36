@@ -1,0 +1,20 @@
+frontend/src/components/GroupForm.tsx
+  h_18676a549cd52a 270,328,350,369,380,383
+frontend/src/components/GroupSkillSelection.tsx
+  h_18676a549cd52a 38-45,47-83,85-106
+frontend/src/components/GroupSkillsDelivery.tsx
+  h_18676a549cd52a 20-23
+frontend/src/components/GroupVisibilityFields.tsx
+  h_18676a549cd52a 74,76-78,81,88,111
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8401ff05b0b3f4ee5fd4e7dd4f53cded5a062e36",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
