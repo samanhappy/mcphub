@@ -1,0 +1,23 @@
+src/services/sseService.ts
+  s_86fd9107b5fe0b::t_42976d14155c8f 72,186,240-242,662,766-790,793-801,808-811,814,816-831,833,836,838,840,842-844,847-854,859-862,864-868,870-872,874,880-881,883,885,887-900,902,905-917,919-920,924-938,972,977,1055,1061,1094,1120,1142-1143,1146,1149-1151,1159-1177,1180,1182,1191,1195-1201,1205-1212,1515,1548-1550,1651
+tests/integration/bearer-key-expiry.test.ts
+  s_86fd9107b5fe0b::t_ab470214082bee 389
+tests/integration/personal-key-group-scope.test.ts
+  s_86fd9107b5fe0b::t_9116f51c1b756a 37,153-162,267-308,674-708
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f141ac1fddeff8216d06cf7932e6f557ffab9087",
+  "prompts": {},
+  "sessions": {
+    "s_86fd9107b5fe0b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c498-a0f1-7163-89aa-d3decc6fa3fb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
