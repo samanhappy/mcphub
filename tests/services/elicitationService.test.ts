@@ -79,9 +79,9 @@ describe('per tool call forwarding', () => {
   };
   const downstream = (elicitation?: object) =>
     ({ getClientCapabilities: () => ({ elicitation }) }) as unknown as Server;
-  const perCall = (era: 'modern' | 'legacy') => {
+  const perCall = (era: 'modern' | 'legacy', legacyHttp?: boolean) => {
     const client = new LegacyMcpClient({ name: 'test', version: '1' });
-    enableToolCallElicitation(client);
+    enableToolCallElicitation(client, { legacyHttp });
     jest.spyOn(client, 'getProtocolEra').mockReturnValue(era);
     const handler = (client as any)._requestHandlers.get('elicitation/create');
     const askWith = (params: object) =>
@@ -111,7 +111,7 @@ describe('per tool call forwarding', () => {
     expect(caller.send).not.toHaveBeenCalled();
   });
 
-  test('never forwards from a legacy connection, even inside a call on another connection', async () => {
+  test('never forwards from a legacy connection that did not opt in', async () => {
     const legacy = perCall('legacy');
     for (const { client } of [legacy, perCall('modern')]) {
       const caller = context();
@@ -119,6 +119,27 @@ describe('per tool call forwarding', () => {
       await expect(call).rejects.toMatchObject({ code: -32601 });
       expect(caller.send).not.toHaveBeenCalled();
     }
+  });
+
+  test('forwards a question raised inside a call on a legacy opt-in connection', async () => {
+    const { client, ask } = perCall('legacy', true);
+    const caller = context();
+    await expect(
+      withElicitation(client, caller as any, {}, ask, downstream({ form: {} })),
+    ).resolves.toMatchObject({ action: 'accept' });
+    expect(caller.send).toHaveBeenCalledWith(
+      { method: 'elicitation/create', params: question.params },
+      expect.anything(),
+    );
+  });
+
+  test('declines on a legacy connection when the calling session cannot answer', async () => {
+    const { client, ask } = perCall('legacy', true);
+    const caller = context();
+    await expect(withElicitation(client, caller as any, {}, ask, downstream())).resolves.toEqual({
+      action: 'decline',
+    });
+    expect(caller.send).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -207,5 +228,32 @@ describe('per tool call forwarding', () => {
         downstream({ form: {} }),
       );
     }
+  });
+});
+
+describe('legacy initialize capability', () => {
+  const initialize = {
+    jsonrpc: '2.0' as const,
+    id: 1,
+    method: 'initialize',
+    params: { capabilities: { elicitation: { form: {} } } },
+  };
+
+  const advertised = async (legacyHttp?: boolean) => {
+    const client = new LegacyMcpClient({ name: 'test', version: '1' });
+    enableToolCallElicitation(client, { legacyHttp });
+    const messages: any[] = [];
+    const transport = { send: async (message: unknown) => void messages.push(message) } as any;
+    (client as any).filterElicitationCapability(transport);
+    await transport.send(initialize, {});
+    return messages[0].params.capabilities;
+  };
+
+  test('advertises form for an opted in connection', async () => {
+    expect(await advertised(true)).toEqual({ elicitation: { form: {} } });
+  });
+
+  test('stays silent without the opt in', async () => {
+    expect(await advertised()).toEqual({});
   });
 });

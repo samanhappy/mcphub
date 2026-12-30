@@ -2314,6 +2314,13 @@ const ignoreSelfConnectionListChange = (
   return true;
 };
 
+/**
+ * A legacy-negotiated Streamable HTTP connection can still forward elicitation per call: the
+ * question arrives on the originating POST's stream, inside the caller's async context. stdio and
+ * SSE cannot, so they keep no forwarding.
+ */
+const legacyHttp = (config: ServerConfig) => ({ legacyHttp: config.type === 'streamable-http' });
+
 const createUpstreamMcpClient = (
   name: string,
   getServerInfo: () => ServerInfo | undefined,
@@ -2460,7 +2467,7 @@ const createUpstreamMcpClient = (
     },
   );
   if (elicitation && downstream) installElicitationRelay(client, downstream);
-  else if (mode === 'auto') enableToolCallElicitation(client);
+  else if (mode === 'auto') enableToolCallElicitation(client, legacyHttp(serverConfig));
   return protectReplicaOAuthClient(client, name, serverConfig);
 };
 
@@ -6420,7 +6427,8 @@ const createPrincipalRuntime = async (
           jsonSchemaValidator: new ResilientJsonSchemaValidator(),
         },
       );
-      if (negotiationMode === 'auto') enableToolCallElicitation(client);
+      if (negotiationMode === 'auto')
+        enableToolCallElicitation(client, legacyHttp(resolvedConfig));
       info.transport = transport;
       info.client = credential
         ? protectRequestScopedClient(
