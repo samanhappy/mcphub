@@ -34,7 +34,7 @@ import {
   initUpstreamServers,
 } from '../../src/services/mcpService.js';
 import { clearSettingsCache } from '../../src/config/index.js';
-import { logger } from '../../src/utils/logger.js';
+import { logger, redact } from '../../src/utils/logger.js';
 import { searchToolsByVector } from '../../src/services/vectorSearchService.js';
 import type { McpSettings } from '../../src/types/index.js';
 
@@ -150,6 +150,16 @@ beforeAll(async () => {
         accessType: 'servers',
         allowedServers: ['visible'],
       },
+      {
+        id: 'limited',
+        name: 'Limited',
+        token: 'private-value-2115',
+        enabled: true,
+        kind: 'system',
+        accessType: 'exclude',
+        excludedServers: ['outside'],
+        excludedGroups: ['team'],
+      },
     ],
     systemConfig: {
       smartRouting: { enabled: true },
@@ -253,6 +263,48 @@ const initialize = (route: string, token = 'scoped') =>
         clientInfo: { name: 'scope-test', version: '1' },
       },
     });
+
+it.each([
+  ['/mcp/outside', 'unknown-value-2115', 'unmatched'],
+  ['/mcp/outside', 'system-server-scoped', 'server_not_in_allowed_servers'],
+  ['/mcp/team', 'system-server-scoped', 'group_not_contained_in_allowed_servers'],
+  ['/mcp/$smart', 'system-server-scoped', 'smart_route_not_allowed'],
+  ['/mcp/outside', 'private-value-2115', 'excluded_server'],
+  ['/mcp/other', 'private-value-2115', 'group_all_servers_excluded'],
+  [`/mcp/${teamId}`, 'private-value-2115', 'excluded_group'],
+  ['/mcp/other', 'scoped', 'group_not_in_allowed_groups'],
+  ['/mcp/visible', 'scoped', 'groups_key_on_server_route'],
+  ['/mcp', 'scoped', 'global_route_not_allowed'],
+  ['/mcp/nope', 'scoped', 'route_not_found'],
+  ['/mcp/hidden', 'server-scoped', 'personal_servers_route_not_visible'],
+  ['/mcp/team', 'server-scoped', 'personal_servers_group_not_allowed'],
+])('keeps 401 generic for %s with %s and logs %s once', async (route, token, code) => {
+  const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  try {
+    const res = await initialize(route, token);
+    expect(res.status).toBe(401);
+    expect(res.body).toMatchObject({
+      error: 'invalid_token',
+      error_description: 'Invalid bearer token',
+    });
+    expect(res.headers['www-authenticate']).toContain(
+      'Bearer error="invalid_token", error_description="Invalid bearer token"',
+    );
+    expect(JSON.stringify([res.body, res.headers])).not.toContain(code);
+    const calls = redact(warn.mock.calls);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toMatchObject({ code, outcome: 'denied' });
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/private-value|unknown-value/);
+    if (code === 'excluded_group') {
+      expect(calls[0][1]).toMatchObject({
+        principal: { id: 'limited', name: 'Limited', kind: 'system' },
+        target: { kind: 'group', name: 'team', id: teamId },
+      });
+    }
+  } finally {
+    warn.mockRestore();
+  }
+});
 
 it('intersects group scope, owner visibility and capability selections for discovery and execution', async () => {
   const client = await connect('/mcp/team');
@@ -616,6 +668,41 @@ it('uses the scoped group ID before a conflicting legacy group name', async () =
     expect((await initialize('/mcp/team')).status).toBe(200);
   } finally {
     await getGroupDao().delete(collision.id);
+  }
+});
+
+it('distinguishes ignored MCP keys from enforced OpenAPI restrictions with auth disabled', async () => {
+  const dao = getSystemConfigDao();
+  const config = await dao.get();
+  const warn = jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  try {
+    await dao.update({ ...config, routing: { ...config?.routing, enableBearerAuth: false } });
+    expect((await initialize('/mcp/outside', 'private-value-2115')).status).toBe(200);
+    expect(warn).toHaveBeenCalledWith(
+      'Bearer scope mismatch',
+      expect.objectContaining({
+        authEnabled: false,
+        code: 'excluded_server',
+        outcome: 'ignored',
+      }),
+    );
+    warn.mockClear();
+    const res = await request(app)
+      .get('/openapi/outside/openapi.json')
+      .set('Authorization', 'Bearer private-value-2115');
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'OpenAPI authentication failed' });
+    expect(warn).toHaveBeenCalledWith(
+      'Bearer scope mismatch',
+      expect.objectContaining({
+        authEnabled: false,
+        code: 'excluded_server',
+        outcome: 'denied',
+      }),
+    );
+  } finally {
+    warn.mockRestore();
+    await dao.update(config!);
   }
 });
 
