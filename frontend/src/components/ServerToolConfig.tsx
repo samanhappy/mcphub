@@ -18,6 +18,7 @@ import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
 import { Switch } from '@/components/ui/ToggleGroup';
 import { selectsAll, toggleSelection } from '@/utils/capabilitySelection';
+import { getGroupServerOptions } from '@/utils/serverFilters';
 import {
   allowSkill,
   requiredForAllResources,
@@ -108,7 +109,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
 
   const visibleServers = React.useMemo(() => {
     const configuredNames = new Set(normalizedValue.map(({ name }) => name));
-    return servers.filter((server) => server.enabled !== false || configuredNames.has(server.name));
+    return getGroupServerOptions(servers, configuredNames);
   }, [servers, normalizedValue]);
 
   // Clean up expanded servers when servers are removed from configuration
