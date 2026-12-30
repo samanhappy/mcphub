@@ -1,0 +1,14 @@
+frontend/src/components/ServerToolConfig.tsx
+  h_18676a549cd52a 441-443,445-458,461-480,568,570-575,579-580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f77521d473abbec6ebd9c14d88e803f30bab8f35",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+tests/frontend/serverCardLogsLink.test.ts
+  s_e71a706519b915::t_20086d7b51bab1 99-105
+  s_e71a706519b915::t_123d20147016b6 93-98,106
+frontend/src/components/ServerCard.tsx
+  s_e71a706519b915::t_fe51c980dc95a6 23,256-262,863,1118-1131
+frontend/src/components/ui/StatusDot.tsx
+  s_e71a706519b915::t_e6e0e1b27b82cf 92,94,117
+tests/frontend/authorizationStateBadge.test.ts
+  s_e71a706519b915::t_5d9a785b1ee1bc 20,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44741e739abb20ba304f277e0e5de582d50e1ac5",
+  "prompts": {},
+  "sessions": {
+    "s_e71a706519b915": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c50d-d928-7ef3-811b-501d62fe4dab",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

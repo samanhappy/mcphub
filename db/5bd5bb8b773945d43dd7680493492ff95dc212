@@ -1,0 +1,18 @@
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 12,263-264,267,273-283,285,287,290-292,328,330,338,347,366,378,384,392,434-448,453-464,467-471,473-481,484-498,501-519,521-554,556-577,579-586,589,591-592,594-630,632-637,639-640,642-651,653-667,681,691
+frontend/src/index.css
+  h_18676a549cd52a 1770-1771,1779,1781,1804-1861,1864-1865
+tests/frontend/groupCard.test.ts
+  h_18676a549cd52a 125-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "db5bd5bb8b773945d43dd7680493492ff95dc212",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

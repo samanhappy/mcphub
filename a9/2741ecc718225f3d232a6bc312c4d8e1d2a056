@@ -1,0 +1,92 @@
+locales/pt-BR.json
+  s_edf267d3b474a1::t_3981d9a4f17962 350
+README.tr.md
+  s_edf267d3b474a1::t_3981d9a4f17962 1-244
+locales/tr.json
+  s_edf267d3b474a1::t_3981d9a4f17962 278,281,283,285,290,292,294,374,398,573-576,578-580,582-607,699,811,910,935-940,1210,1303,1486,1509,1513,1576,1599-1625,1937,2034,2186,2255,2263,2267,2405
+README.fr.md
+  s_edf267d3b474a1::t_3981d9a4f17962 12,188-190
+  s_edf267d3b474a1::t_9c002b45da3291 191
+locales/en.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+locales/ru.json
+  s_edf267d3b474a1::t_3981d9a4f17962 1438
+README.md
+  s_edf267d3b474a1::t_3981d9a4f17962 13,208-210
+  s_edf267d3b474a1::t_f171587fb521f9 211
+.github/ISSUE_TEMPLATE/config.yml
+  s_edf267d3b474a1::t_3981d9a4f17962 1-4
+servers/zipline.json
+  s_edf267d3b474a1::t_3981d9a4f17962 1-50
+tests/frontend/turkishLocale.test.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 1-38
+frontend/src/components/ServerCard.tsx
+  s_edf267d3b474a1::t_3981d9a4f17962 24,185-187,749-757,1013,1030,1036-1039,1042-1043,1045-1138
+locales/fr.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+tests/frontend/serverCardLogsLink.test.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 1-92
+README.ru.md
+  s_edf267d3b474a1::t_3981d9a4f17962 12,201-203
+  s_edf267d3b474a1::t_9827ee0590c7e8 204
+src/services/sseService.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 72,186,240-242,662,766-790,793-801,808-811,814,816-831,833,836,838,840,842-844,847-854,859-862,864-868,870-872,874,880-881,883,885,887-900,902,905-917,919-920,924-938,972,977,1055,1061,1094,1120,1142-1143,1146,1149-1151,1159-1177,1180,1182,1191,1195-1201,1205-1212,1515,1548-1550,1651
+locales/uk.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+locales/ko.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+locales/ar.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+README.ko.md
+  s_edf267d3b474a1::t_3981d9a4f17962 13,208-210
+  s_edf267d3b474a1::t_bc5b0f44d79f51 211
+README.zh.md
+  s_edf267d3b474a1::t_3981d9a4f17962 13,196-198
+  s_edf267d3b474a1::t_9986bce7b1869a 199
+tests/clients/openapiBaseUrl.test.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 52,67-70,75,123-134,182-208
+  s_edf267d3b474a1::t_39e548c167f85b 209
+servers/socialscrape.json
+  s_edf267d3b474a1::t_3981d9a4f17962 1-61
+locales/es.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+tests/integration/personal-key-group-scope.test.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 37,153-162,267-308,674-707
+  s_edf267d3b474a1::t_d2ddd9073ad4d3 708
+README.ar.md
+  s_edf267d3b474a1::t_3981d9a4f17962 13,206-208
+  s_edf267d3b474a1::t_8cc370948af6ec 209
+tests/integration/bearer-key-expiry.test.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 389
+README.ja.md
+  s_edf267d3b474a1::t_3981d9a4f17962 12,201-203
+  s_edf267d3b474a1::t_df05dbae928547 204
+src/clients/__tests__/openapi-security-prefill.test.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 84-99,235-252
+  s_edf267d3b474a1::t_08493ed554e7c2 253
+src/clients/openapi.ts
+  s_edf267d3b474a1::t_3981d9a4f17962 531-532,535-539,1198-1202,1215,1230
+locales/vi.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+README.vi.md
+  s_edf267d3b474a1::t_3981d9a4f17962 13,205-207
+  s_edf267d3b474a1::t_08fcbe46c05e77 208
+locales/zh.json
+  s_edf267d3b474a1::t_3981d9a4f17962 374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a92741ecc718225f3d232a6bc312c4d8e1d2a056",
+  "prompts": {},
+  "sessions": {
+    "s_edf267d3b474a1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c47b-2cb6-7de2-baef-3cee225774cf",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

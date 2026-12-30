@@ -1,0 +1,14 @@
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 517,527-538
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c4fdb86be807e1795d6a07ef4784a9d60028c707",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}

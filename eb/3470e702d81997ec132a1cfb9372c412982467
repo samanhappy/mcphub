@@ -1,0 +1,40 @@
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 521
+frontend/src/components/GroupForm.tsx
+  h_18676a549cd52a 1,53-55,286,298,388-397,416-417,427-428
+locales/ar.json
+  h_18676a549cd52a 1070-1071
+locales/en.json
+  h_18676a549cd52a 1048-1049
+locales/es.json
+  h_18676a549cd52a 1051-1052
+locales/fr.json
+  h_18676a549cd52a 1052-1053
+locales/ko.json
+  h_18676a549cd52a 1048-1049
+locales/pt-BR.json
+  h_18676a549cd52a 1035-1036
+locales/ru.json
+  h_18676a549cd52a 541-542
+locales/tr.json
+  h_18676a549cd52a 1048-1049
+locales/uk.json
+  h_18676a549cd52a 1054-1055
+locales/vi.json
+  h_18676a549cd52a 1045-1046
+locales/zh.json
+  h_18676a549cd52a 1047-1048
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "eb3470e702d81997ec132a1cfb9372c412982467",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
