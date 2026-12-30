@@ -45,7 +45,6 @@ export default function GroupSkillSelection({
 
   return (
     <section aria-label={t('groups.skillSelection')} className="space-y-4">
-      <p className="hub-sub">{t('groups.skillSelectionHelp')}</p>
       <input
         type="search"
         aria-label={t('skills.searchInstalled')}

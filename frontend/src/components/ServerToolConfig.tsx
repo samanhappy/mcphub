@@ -629,7 +629,10 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                               className="hub-input w-full"
                             />
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)] pb-1.5">
+                          <div
+                            className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)] pb-1.5"
+                            title={t('groups.preserveToolNamesHint')}
+                          >
                             <Switch
                               id={`preserve-tool-names-${server.name}`}
                               size="compact"
@@ -652,9 +655,6 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                             </label>
                           </div>
                         </div>
-                        <p className="text-xs text-[var(--hub-ink-3)]">
-                          {t('groups.preserveToolNamesHint')}
-                        </p>
                       </div>
                     )}
                     {tabs.length > 0 && (

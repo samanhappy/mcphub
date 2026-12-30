@@ -53,7 +53,6 @@ export default function GroupBuiltinPublication({
 
   return (
     <div className="space-y-4">
-      <p className="hub-sub">{t('builtinPublication.groupHelp')}</p>
       <input
         className="hub-input w-full"
         type="search"
