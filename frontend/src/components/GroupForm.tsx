@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiResponse, Group, GroupFormData, IGroupServerConfig } from '@/types';
 import { useGroupData } from '@/hooks/useGroupData';
@@ -16,6 +16,8 @@ import {
   type BuiltinPublicationItem,
 } from '@/hooks/useBuiltinCatalog';
 import GroupSkillSelection from './GroupSkillSelection';
+import GroupSkillPreview from './GroupSkillPreview';
+import { useGroupSkillPreview } from '@/hooks/useGroupSkillPreview';
 import { apiPut, apiRequest } from '@/utils/fetchInterceptor';
 import type { GroupSkillChanges, HostedSkill } from '../../../src/types/hostedSkill';
 
@@ -75,6 +77,31 @@ const GroupForm = ({
   });
 
   const [savedGroup, setSavedGroup] = useState(formData);
+  const skillPreviewId = useId();
+  const showSkillPreview = Boolean(
+    groupId && section === 'skills' && savedGroup.skillsDelivery !== 'off',
+  );
+  const { retry: retrySkills, ...skillPreview } = useGroupSkillPreview(
+    groupId ?? '',
+    showSkillPreview,
+    JSON.stringify([
+      savedGroup.servers,
+      savedGroup.skillsDelivery,
+      skills?.map(({ id, version, enabled, groupIds }) => [
+        id,
+        version,
+        enabled,
+        groupId ? groupIds.includes(groupId) : false,
+      ]),
+      allServers.map((s) => [s.name, s.status, s.config?.proxySkills]),
+    ]),
+  );
+  const getServerLabel = (serverName: string) => {
+    const entry = savedGroup.servers.find((s) =>
+      typeof s === 'string' ? s === serverName : s.name === serverName,
+    );
+    return typeof entry === 'object' && entry.alias?.trim() ? entry.alias.trim() : serverName;
+  };
   const changedFields = (Object.keys(formData) as (keyof GroupFormData)[]).filter(
     (key) => JSON.stringify(formData[key]) !== JSON.stringify(savedGroup[key]),
   );
@@ -421,6 +448,16 @@ const GroupForm = ({
                     setSelection((current) => ({ ...current, [id]: checked }))
                   }
                 />
+              )}
+              {showSkillPreview && (
+                <div className="border-t border-[var(--hub-line-2)] pt-4">
+                  <GroupSkillPreview
+                    {...skillPreview}
+                    id={skillPreviewId}
+                    serverLabel={getServerLabel}
+                    onRetry={retrySkills}
+                  />
+                </div>
               )}
             </div>
           </fieldset>

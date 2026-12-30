@@ -12,8 +12,6 @@ import {
   Code2,
   Settings2,
   BookOpen,
-  ChevronDown,
-  ChevronRight,
   MessageSquare,
   FileText,
   Wrench,
@@ -32,9 +30,7 @@ import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
 import { usesMarketplaceOAuth } from '../../../src/utils/marketplaceBase';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
-import { useGroupSkillPreview } from '@/hooks/useGroupSkillPreview';
 import type { BuiltinPublicationItem } from '@/hooks/useBuiltinCatalog';
-import GroupSkillPreview from './GroupSkillPreview';
 import type { GroupFormSection } from './GroupForm';
 import type { HostedSkill } from '../../../src/types/hostedSkill';
 import { formatTokens, percentSaved } from '@/utils/contextCost';
@@ -127,37 +123,6 @@ const GroupCard = ({
       : skills?.length && !linksToMcp
         ? 'groups.allSkillsPaused'
         : undefined;
-  const [showSkills, setShowSkills] = useState(false);
-  const skillsId = useId();
-  const skillsRef = useRef<HTMLDivElement>(null);
-  const skillsOpen = showSkills && linksToMcp;
-  const { retry: retrySkills, ...skillPreview } = useGroupSkillPreview(
-    group.id,
-    skillsOpen,
-    JSON.stringify([
-      group.servers,
-      skillsDelivery,
-      skills?.map(({ id, version, enabled }) => [id, version, enabled]),
-      groupServers.map((s) => [s.name, s.status, s.config?.proxySkills]),
-    ]),
-  );
-  useEffect(() => {
-    if (!skillsOpen) return;
-    const onMouseDown = (e: MouseEvent) => {
-      if (skillsRef.current && !skillsRef.current.contains(e.target as Node)) {
-        setShowSkills(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowSkills(false);
-    };
-    document.addEventListener('mousedown', onMouseDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [skillsOpen]);
   const { showToast } = useToast();
   const { installConfig, nameSeparator, routingConfig, oauthServerConfig } = useRuntimeSettings();
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
@@ -313,18 +278,12 @@ const GroupCard = ({
     </span>
   );
 
-  const skillPillLabel = skillNodeStatus ? (
+  const skillStatusDetail = skillNodeStatus ? (
     <>
       {skills?.length ? `0/${skills.length} · ` : ''}
       {t(skillNodeStatus)}
     </>
-  ) : servesUpstreamSkills ? (
-    (skillPreview.preview?.skills.length ?? t('groups.viewSkills'))
-  ) : skills?.length ? (
-    t('groups.skillsAvailableCount', { available: availableSkills, linked: skills.length })
-  ) : (
-    availableSkills
-  );
+  ) : null;
 
   const promptsBreakdownTitle =
     builtinPrompts.enabled > 0 || upstreamTotals.prompts > 0
@@ -509,19 +468,17 @@ const GroupCard = ({
                     )}
                   </span>
                 )}
-                {showSkillPill && (
-                  <div className="relative" ref={skillsRef}>
-                    {linksToMcp ? (
+                {showSkillPill &&
+                  (linksToMcp ? (
+                    canManage ? (
                       <button
                         type="button"
-                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs transition-colors ${
-                          skillsOpen
-                            ? 'bg-[var(--hub-accent-soft)] text-[var(--hub-ink)]'
-                            : 'text-[var(--hub-ink)] hover:bg-[var(--hub-surface-hover)]'
-                        }`}
-                        aria-expanded={skillsOpen}
-                        aria-controls={skillsId}
-                        onClick={() => setShowSkills((open) => !open)}
+                        className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] transition-colors hover:text-[var(--hub-accent)]"
+                        title={t('groups.configure')}
+                        onClick={(event) => {
+                          event.currentTarget.focus();
+                          onEdit(group, 'skills');
+                        }}
                       >
                         <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
                         {!servesUpstreamSkills && typeof availableSkills === 'number' ? (
@@ -536,39 +493,49 @@ const GroupCard = ({
                             {t('skills.title')}
                           </span>
                         )}
-                        {skillsOpen ? (
-                          <ChevronDown
-                            size={11}
-                            className="shrink-0 text-[var(--hub-ink-3)]"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <ChevronRight
-                            size={11}
-                            className="shrink-0 text-[var(--hub-ink-3)]"
-                            aria-hidden="true"
-                          />
-                        )}
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink-3)] tabular-nums">
-                        <BookOpen size={12} aria-hidden="true" />
-                        <span className="lowercase">{t('skills.title')}</span>
-                        <span className="text-[11px]">({skillPillLabel})</span>
+                      <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink)]">
+                        <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                        {!servesUpstreamSkills && typeof availableSkills === 'number' ? (
+                          <>
+                            <strong className="font-semibold tabular-nums">{availableSkills}</strong>
+                            <span className="lowercase text-[var(--hub-ink-2)]">
+                              {t('groups.skillsCountLabel', { count: availableSkills })}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="lowercase text-[var(--hub-ink-2)]">
+                            {t('skills.title')}
+                          </span>
+                        )}
                       </span>
-                    )}
-                    {skillsOpen && (
-                      <div className="absolute left-0 top-full z-30 mt-1.5 w-80 max-w-[calc(100vw-3rem)] hub-card shadow-lg">
-                        <GroupSkillPreview
-                          {...skillPreview}
-                          id={skillsId}
-                          serverLabel={(name) => getServerDisplayName(group, name)}
-                          onRetry={retrySkills}
-                        />
-                      </div>
-                    )}
-                  </div>
-                )}
+                    )
+                  ) : canManage ? (
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 text-[var(--hub-ink-3)] tabular-nums transition-colors hover:text-[var(--hub-ink)]"
+                      title={t('groups.configure')}
+                      onClick={(event) => {
+                        event.currentTarget.focus();
+                        onEdit(group, 'skills');
+                      }}
+                    >
+                      <BookOpen size={12} aria-hidden="true" />
+                      <span className="lowercase">{t('skills.title')}</span>
+                      {skillStatusDetail && (
+                        <span className="text-[11px]">({skillStatusDetail})</span>
+                      )}
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink-3)] tabular-nums">
+                      <BookOpen size={12} aria-hidden="true" />
+                      <span className="lowercase">{t('skills.title')}</span>
+                      {skillStatusDetail && (
+                        <span className="text-[11px]">({skillStatusDetail})</span>
+                      )}
+                    </span>
+                  ))}
               </div>
             )}
 

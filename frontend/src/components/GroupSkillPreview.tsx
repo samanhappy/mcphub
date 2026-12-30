@@ -8,7 +8,7 @@ interface GroupSkillPreviewProps extends GroupSkillPreviewState {
   onRetry: () => void;
 }
 
-/** Compact read-only popover list of the Skills a group serves, with source attribution. */
+/** Read-only list of the Skills a group serves (hosted + upstream), with source attribution. */
 const GroupSkillPreview = ({
   id,
   preview,
@@ -27,7 +27,7 @@ const GroupSkillPreview = ({
     <div
       id={id}
       data-skill-preview
-      className="max-h-72 overflow-y-auto p-3 space-y-2.5 text-xs text-[var(--hub-ink-3)]"
+      className="space-y-2.5 text-xs text-[var(--hub-ink-3)]"
       aria-live="polite"
     >
       <div className="text-[11px]">{t('groups.skillPreviewHint')}</div>

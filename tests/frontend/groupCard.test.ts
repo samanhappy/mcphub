@@ -25,10 +25,6 @@ jest.mock('../../frontend/src/hooks/useSettingsData', () => ({
   }),
 }));
 
-jest.mock('../../frontend/src/hooks/useGroupSkillPreview', () => ({
-  useGroupSkillPreview: () => ({ preview: undefined, failed: false, retry: jest.fn() }),
-}));
-
 import GroupCard from '../../frontend/src/components/GroupCard';
 import type { Group, Server } from '../../frontend/src/types';
 
