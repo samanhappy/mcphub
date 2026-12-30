@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { BearerKeyDaoImpl } from './BearerKeyDao.js';
 import { clearSettingsCache } from '../config/index.js';
+import { RequestContextService } from '../services/requestContextService.js';
 import { hashBearerToken, maskBearerKey } from '../utils/bearerKeyToken.js';
 
 describe('BearerKeyDaoImpl token hashing', () => {
@@ -99,6 +100,18 @@ describe('BearerKeyDaoImpl token hashing', () => {
     expect(await dao.hashLegacyTokens()).toBe(0);
     expect(JSON.stringify(read())).not.toContain('legacy-token-value');
     expect((await dao.findByToken('legacy-token-value'))?.id).toBe('1'); // after migration
+  });
+
+  it('honors disabled legacy keys during read-only lookup without caching a migration', async () => {
+    const routing = { enableBearerAuth: false, bearerAuthKey: 'disabled-key' };
+    fs.writeFileSync(settingsPath, JSON.stringify({ systemConfig: { routing } }));
+    const dao = new BearerKeyDaoImpl();
+    const context = RequestContextService.getInstance();
+    await expect(context.runAsReadOnlyPreview(() => dao.findEnabled())).resolves.toEqual([]);
+    expect(read()).toEqual({ systemConfig: { routing } });
+    await expect(dao.findEnabled()).resolves.toEqual([]);
+    expect(read().bearerKeys).toMatchObject([{ enabled: false }]);
+    expect(read().systemConfig.routing.bearerAuthKey).toBe('');
   });
 
   it('does not leave the legacy routing.bearerAuthKey behind', async () => {

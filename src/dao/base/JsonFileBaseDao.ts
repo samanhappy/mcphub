@@ -26,7 +26,7 @@ export abstract class JsonFileBaseDao {
    */
   protected loadSettingsSync(failClosed = false): McpSettings {
     try {
-      const settingsPath = getSettingsPath();
+      const settingsPath = getSettingsPath({ createDirectory: false });
       const stats = fs.statSync(settingsPath);
       const fileModified = stats.mtimeMs;
 
@@ -55,6 +55,8 @@ export abstract class JsonFileBaseDao {
         mcpServers: {},
         users: [],
         groups: [],
+        // An auth lookup must not migrate missing keys and save this fallback over unreadable settings.
+        bearerKeys: [],
         systemConfig: {},
         userConfigs: {},
       };

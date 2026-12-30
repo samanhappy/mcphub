@@ -4,6 +4,7 @@ import { getAppDataSource, reconnectDatabase } from '../connection.js';
 import { isInDatabaseTransaction } from '../transactionContext.js';
 import { cloneDefaultOAuthServerConfig } from '../../constants/oauthServerDefaults.js';
 import { isRetryableDbError } from '../../utils/dbRetry.js';
+import { isReadOnlyPreview } from '../../services/requestContextService.js';
 import { logger } from '../../utils/logger.js';
 
 /** Primary key of the singleton `system_config` row. */
@@ -54,12 +55,15 @@ export class SystemConfigRepository {
     }
   }
 
-  private async getConfig(repository: Repository<SystemConfig>): Promise<SystemConfig> {
+  private async getConfig(
+    repository: Repository<SystemConfig>,
+    createMissing = true,
+  ): Promise<SystemConfig> {
     let config = await repository.findOne({ where: { id: this.DEFAULT_ID } });
 
     if (!config) {
       config = repository.create(createDefaultSystemConfigFields());
-      config = await repository.save(config);
+      if (createMissing) config = await repository.save(config);
     }
 
     return config;
@@ -69,7 +73,9 @@ export class SystemConfigRepository {
    * Get system configuration (singleton)
    */
   async get(): Promise<SystemConfig> {
-    return this.withConnectionRecovery((repository) => this.getConfig(repository));
+    return this.withConnectionRecovery((repository) =>
+      this.getConfig(repository, !isReadOnlyPreview()),
+    );
   }
 
   /**

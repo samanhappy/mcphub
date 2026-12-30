@@ -1,8 +1,11 @@
 import { TypeORMError } from 'typeorm';
 import { SystemConfig } from '../entities/SystemConfig.js';
+import { RequestContextService } from '../../services/requestContextService.js';
 
 const disconnectedRepository = {
   findOne: jest.fn<() => Promise<SystemConfig | null>>(),
+  create: jest.fn((fields: Partial<SystemConfig>) => Object.assign(new SystemConfig(), fields)),
+  save: jest.fn(async (config: SystemConfig) => config),
 };
 const reconnectedRepository = {
   findOne: jest.fn<() => Promise<SystemConfig | null>>(),
@@ -27,7 +30,19 @@ import { SystemConfigRepository } from './SystemConfigRepository.js';
 describe('SystemConfigRepository connection recovery', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    disconnectedRepository.findOne.mockReset();
     activeRepository = disconnectedRepository;
+  });
+
+  it('only inserts a missing singleton on a normal lookup after preview', async () => {
+    disconnectedRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const repository = new SystemConfigRepository();
+    const context = RequestContextService.getInstance();
+    const preview = await context.runAsReadOnlyPreview(() => repository.get());
+    expect(preview.id).toBe('default');
+    expect(disconnectedRepository.save).not.toHaveBeenCalled();
+    await repository.get();
+    expect(disconnectedRepository.save).toHaveBeenCalledTimes(1);
   });
 
   it('reconnects and retries when TypeORM reports that its driver is disconnected', async () => {

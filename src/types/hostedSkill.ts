@@ -49,6 +49,51 @@ export interface SkillSearchResult {
   installs: number | null;
 }
 
+export const REPOSITORY_PREVIEW_PATH = '/skills/import/repository/preview';
+
+export interface RepositorySkill {
+  /** Repository-relative directory. An empty string selects the repository root. */
+  path: string;
+  name: string;
+  description: string;
+  fileCount: number;
+  size: number;
+  conflict: boolean;
+  tooling: boolean;
+}
+
+export type SkippedSkillCode =
+  | 'frontmatter_missing'
+  | 'frontmatter_invalid'
+  | 'name_invalid'
+  | 'name_mismatch'
+  | 'description_invalid'
+  | 'nested_invalid'
+  | 'unsafe_entry'
+  | 'too_large'
+  | 'symlink'
+  | 'submodule'
+  | 'manifest_misnamed'
+  | 'root_covers_repository'
+  | 'duplicate_name';
+
+export interface SkippedSkill {
+  path: string;
+  code: SkippedSkillCode;
+  message: string;
+  keptPath?: string;
+  identical?: boolean;
+}
+
+export interface SkillRepositoryScan {
+  repo: string;
+  ref: string;
+  path: string;
+  commit: string;
+  skills: RepositorySkill[];
+  skipped: SkippedSkill[];
+}
+
 export interface SkillFile {
   path: string;
   uri: string;

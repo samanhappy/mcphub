@@ -6,6 +6,7 @@ import { BearerKey } from '../types/index.js';
 import { JsonFileBaseDao } from './base/JsonFileBaseDao.js';
 import { bearerKeyMatches, toStoredToken } from '../utils/bearerKeyToken.js';
 import { normalizeBearerKeyTimestamp } from '../utils/bearerKeyExpiry.js';
+import { isReadOnlyPreview } from '../services/requestContextService.js';
 
 export const getBearerKeyUsageStorePath = (): string => `${getSettingsPath()}.bearer-key-usage.json`;
 
@@ -206,6 +207,9 @@ export class BearerKeyDaoImpl extends JsonFileBaseDao implements BearerKeyDao {
         },
       ];
     }
+
+    // Keep the cached settings intact so the next normal lookup still performs migration.
+    if (isReadOnlyPreview()) return migrated;
 
     // Cases 1 and 4 both result in empty keys list
     settings.bearerKeys = migrated;

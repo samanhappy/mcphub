@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { REPOSITORY_PREVIEW_PATH } from '../types/hostedSkill.js';
 import { randomUUID } from 'node:crypto';
 import type { Request, RequestHandler, Response } from 'express';
 import type { QueryRunner } from 'typeorm';
@@ -50,7 +51,8 @@ const isConfigurationPath = (rawPath: string): boolean => {
     /^\/servers\/[^/]+\/(reload|reinstall|oauth|route-check)(\/|$)/.test(path) ||
     path === '/servers/openapi/tool-stats' ||
     path === '/servers/graphql/tool-stats' ||
-    path === '/resources/read'
+    path === '/resources/read' ||
+    path === REPOSITORY_PREVIEW_PATH
   )
     return false;
   return (

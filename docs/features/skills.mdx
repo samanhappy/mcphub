@@ -62,6 +62,91 @@ A `.zip` import builds the same snapshot as a local folder. When every entry is 
 
 For the TypeScript SDK, create the client with `versionNegotiation: { mode: "auto" }` so it discovers the 2026-07-28 endpoint.
 
+## Preview Skills from a public GitHub repository
+
+As an administrator, open **Skills → Import from GitHub**, paste a repository or folder URL and choose **Preview**. The scan uses the Skill import proxy and shows the exact commit it read. **Preview is read-only.** It leaves the catalog unchanged and discards your selection when you close the dialog. Batch import is not yet available.
+
+Filter by name or path. **Select all eligible** affects only visible, selectable rows and preserves hidden selections.
+
+- Selectable Skills start checked except for maintenance tools (`tooling: true`). You can select these manually.
+- A Skill with `conflict: true` has the same name as an installed Skill. It stays visible in `skills` but cannot be selected. Entries in `skipped` also cannot be selected.
+
+MCPHub marks Skills under `.claude/skills/`, `.agents/skills/`, `.gemini/skills/` or `.opencode/skills/` at the repository root as maintenance tools when the scan also finds `skills/*/SKILL.md` or a `.claude-plugin/` directory.
+
+### Preview API
+
+`POST /api/skills/import/repository/preview` requires an administrator with `skill.create`, even when user imports are enabled. Send a JSON body with a required `url` (up to 4,096 characters) and an optional `ref` (branch, tag or commit SHA).
+
+```json
+{ "url": "https://github.com/acme/guides", "ref": "main" }
+```
+
+Use `github.com/OWNER/REPO` alone or append `/tree/REF`, `/tree/REF/DIR` or `/blob/REF/DIR/SKILL.md`. A file link scans its containing folder. The URL accepts `https://`, `http://` or no scheme, an optional `www.`, a `.git` repository suffix and a trailing slash. Omit credentials, query strings and fragments. Encode slashes in a ref as `%2F`, as in `/tree/feat%2Fdocs/skills`. Folder names cannot contain encoded slashes or be `..`. If both the URL and body specify a ref, they must agree. The default is `HEAD`.
+
+Each scan reads a single commit. The `200` response includes its full 40-character SHA. In this example, MCPHub offers `skills/review` and skips a copy with the same name but different content.
+
+```json
+{
+  "success": true,
+  "data": {
+    "repo": "acme/guides",
+    "ref": "main",
+    "path": "",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "skills": [
+      {
+        "path": "skills/review",
+        "name": "review",
+        "description": "Review a pull request",
+        "fileCount": 2,
+        "size": 1280,
+        "conflict": false,
+        "tooling": false
+      }
+    ],
+    "skipped": [
+      {
+        "path": "ports/review",
+        "code": "duplicate_name",
+        "message": "Another copy of review was selected",
+        "keptPath": "skills/review",
+        "identical": false
+      }
+    ]
+  }
+}
+```
+
+All paths are relative to the repository root, even when scanning a subfolder. An empty string (`""`) in `data.path` means the whole repository. In an entry’s `path` or `keptPath` it means the root directory itself. Both lists are sorted by path. `size` is the total file size in bytes. A scan that finds nothing returns `200` with two empty arrays.
+
+### Why a Skill was skipped
+
+The outermost folder containing `SKILL.md` counts as one Skill, including any nested manifests. If the only manifest is at the repository root, its declared name is used. For each skipped entry, use the stable `code` for display logic and `message` for English diagnostics.
+
+| Code | Meaning |
+| --- | --- |
+| `frontmatter_missing` | The YAML header is missing, empty, unclosed or larger than 64 KiB. |
+| `frontmatter_invalid` | `SKILL.md` is not valid UTF-8 or its YAML header is invalid. |
+| `name_invalid` | Use up to 64 characters for `name`, with lowercase `a`–`z`, digits and single hyphens between words. |
+| `name_mismatch` | The declared `name` differs from the folder name. |
+| `description_invalid` | `description` must be a nonblank string of up to 1,024 characters. |
+| `nested_invalid` | A nested `SKILL.md` failed validation, so the parent was skipped. Check the path in `message`. |
+| `unsafe_entry` | The Skill contains a disallowed path or file type. |
+| `too_large` | One Skill exceeds 512 files or 16 MiB of file content. |
+| `symlink` | The scanner does not follow symbolic links. |
+| `submodule` | The scanner does not enter Git submodules. |
+| `manifest_misnamed` | The filename must match `SKILL.md` exactly, including case. |
+| `root_covers_repository` | A root manifest would include other Skills in the repository. The scan checks those Skills separately. |
+| `duplicate_name` | Only one valid copy per name is offered. `keptPath` identifies it. `identical` is `true` when relative file paths and contents match, `false` when they differ. |
+
+### Scan limits and errors
+
+A scan times out after 45 seconds. It accepts up to 500 candidate Skills and 1,000 manifests totaling at most 16 MiB. MCPHub downloads only `SKILL.md` files, up to eight at a time. A failed download or a mismatch with the pinned Git tree stops the entire scan.
+
+- `400` — Check the URL, repository, ref and folder. If GitHub truncated the tree or the scan exceeded a limit, scan a smaller folder. For rate limits, retry after the reset time when provided.
+- `403` — The caller lacks administrator access or the required permission.
+- `503` — The Skills catalog requires single-instance mode.
+
 ## Revision history
 
 Importing a Skill whose name already exists replaces it in place when you own it or are an administrator. The replaced snapshot is kept as a numbered revision, and MCPHub retains the 10 most recent earlier revisions per Skill. An upload with identical content does not create a revision. If a stored file has gone missing or no longer matches its digest, the same upload writes the files again, still without a new revision. Each revision records when it was created and who created it: the username and authentication method, plus the key ID and name for bearer-key requests. The key itself is never stored.

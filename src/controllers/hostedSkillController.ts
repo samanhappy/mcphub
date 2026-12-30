@@ -23,6 +23,7 @@ import {
   updateSkillPublication,
 } from '../services/hostedSkillCatalog.js';
 import { importSkillArchive, InvalidSkillArchiveError } from '../services/hostedSkillArchive.js';
+import { scanSkillRepository } from '../services/hostedSkillRepository.js';
 import {
   importRemoteSkill,
   importSkillDirectory,
@@ -326,6 +327,11 @@ export const discoverHostedSkills = withSkillsApi(async (req, res) => {
     return;
   }
   res.json({ success: true, data: await searchSkillsCatalog(req.query.q) });
+});
+
+export const previewSkillRepository = withSkillsApi(async (req, res) => {
+  const data = await scanSkillRepository(req.body?.url, req.body?.ref);
+  res.json({ success: true, data });
 });
 
 export const importHostedSkill = withSkillsApi(async (req, res) => {

@@ -62,6 +62,91 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 
 使用 TypeScript SDK 时，创建客户端时指定 `versionNegotiation: { mode: "auto" }`，以发现 2026-07-28 端点。
 
+## 预览公开 GitHub 仓库中的技能
+
+管理员可打开**技能 → 从 GitHub 导入**，粘贴仓库或目录链接，点击**预览**。扫描沿用技能导入的代理设置，并显示本次读取的完整提交 SHA。**预览只读**，不会改动技能目录。关闭弹窗后不保留勾选结果，暂不支持批量导入。
+
+可按名称或路径筛选。**全选可导入项**只影响当前显示且可选的条目，筛选隐藏的条目保留原有选择。
+
+- 可选技能默认勾选，维护工具（`tooling: true`）默认不勾选，可手动选择。
+- 与已安装技能同名的条目（`conflict: true`）仍列在 `skills` 中，但无法勾选。`skipped` 中的条目也无法勾选。
+
+如果扫描还发现了 `skills/*/SKILL.md` 或 `.claude-plugin/` 目录，MCPHub 会将仓库根目录下 `.claude/skills/`、`.agents/skills/`、`.gemini/skills/` 和 `.opencode/skills/` 中的技能标为维护工具。
+
+### 预览 API
+
+`POST /api/skills/import/repository/preview` 仅限拥有 `skill.create` 权限的管理员调用，即使已允许普通用户导入技能也一样。JSON 请求体中的 `url` 必填，最长 4,096 个字符。可选字段 `ref` 指定分支、标签或提交 SHA。
+
+```json
+{ "url": "https://github.com/acme/guides", "ref": "main" }
+```
+
+可以直接使用 `github.com/OWNER/REPO`，也可以在其后加上 `/tree/REF`、`/tree/REF/DIR` 或 `/blob/REF/DIR/SKILL.md`。文件链接会扫描该文件所在的目录。链接支持 `https://`、`http://` 或省略协议，也允许 `www.` 前缀、仓库名后的 `.git` 和末尾的斜杠。请勿附带凭据、查询参数或片段。链接中的分支或标签名如果包含斜杠，需将其编码为 `%2F`，例如 `/tree/feat%2Fdocs/skills`。目录名不能包含编码后的斜杠，也不能是 `..`。链接与请求体同时指定 `ref` 时，两者必须一致，均未指定时默认为 `HEAD`。
+
+一次扫描只读取一个提交。成功时返回 `200`，`commit` 为完整的 40 位 SHA。下例中，MCPHub 保留 `skills/review` 供选择，跳过另一份同名但内容不同的副本。
+
+```json
+{
+  "success": true,
+  "data": {
+    "repo": "acme/guides",
+    "ref": "main",
+    "path": "",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "skills": [
+      {
+        "path": "skills/review",
+        "name": "review",
+        "description": "Review a pull request",
+        "fileCount": 2,
+        "size": 1280,
+        "conflict": false,
+        "tooling": false
+      }
+    ],
+    "skipped": [
+      {
+        "path": "ports/review",
+        "code": "duplicate_name",
+        "message": "Another copy of review was selected",
+        "keptPath": "skills/review",
+        "identical": false
+      }
+    ]
+  }
+}
+```
+
+即使只扫描子目录，所有路径也都相对于仓库根目录。`data.path` 为空字符串（`""`）表示扫描整个仓库，条目的 `path` 或 `keptPath` 为空字符串表示仓库根目录。两个列表分别按路径排序。`size` 是文件总字节数。没有找到任何条目时仍返回 `200`，两个数组均为空。
+
+### 跳过技能的原因
+
+包含 `SKILL.md` 的最外层目录及其嵌套清单视为一项技能。若整个仓库只有根目录下的一份清单，则使用清单声明的名称。每个跳过的条目都包含稳定的 `code` 和英文诊断信息 `message`，界面可按 `code` 显示本地化说明。
+
+| 代码 | 含义 |
+| --- | --- |
+| `frontmatter_missing` | YAML 头部缺失、为空、未闭合或超过 64 KiB。 |
+| `frontmatter_invalid` | `SKILL.md` 的 UTF-8 编码或 YAML 头部无效。 |
+| `name_invalid` | `name` 最长 64 个字符，只能使用小写英文字母和数字，单词之间可用单个连字符分隔。 |
+| `name_mismatch` | 声明的 `name` 与目录名不一致。 |
+| `description_invalid` | `description` 必须是非空字符串，不能只有空白字符，最长 1,024 个字符。 |
+| `nested_invalid` | 嵌套的 `SKILL.md` 校验失败，整个父技能被跳过。具体路径见 `message`。 |
+| `unsafe_entry` | 技能含有不允许的路径或文件类型。 |
+| `too_large` | 单项技能超过 512 个文件或文件总大小超过 16 MiB。 |
+| `symlink` | 扫描不会跟随符号链接。 |
+| `submodule` | 扫描不会进入 Git 子模块。 |
+| `manifest_misnamed` | 文件名必须为 `SKILL.md`，大小写须一致。 |
+| `root_covers_repository` | 根目录的清单会把仓库中的其他技能也包含进来，因此跳过根清单，分别检查其他技能。 |
+| `duplicate_name` | 同名的有效副本只保留一份，`keptPath` 指明保留的路径。相对文件路径和内容都一致时 `identical` 为 `true`，否则为 `false`。 |
+
+### 扫描上限和错误处理
+
+每次扫描最多检查 500 项候选技能、1,000 份清单，清单总大小不超过 16 MiB，超时时间为 45 秒。MCPHub 只下载 `SKILL.md`，最多同时下载 8 份。任何一份下载失败或与固定提交的 Git 文件树不符，整次扫描都会失败。
+
+- `400` — 请检查链接、仓库、`ref` 和目录。若 GitHub 截断了文件树或扫描超限，请改扫更小的目录。若触发限流且提示了额度重置时间，请在重置后重试。
+- `403` — 调用者缺少管理员身份或所需权限。
+- `503` — 技能目录仅在单实例模式下可用。
+
 ## 修订历史
 
 导入已存在的同名技能时，如果你是该技能的所有者或管理员，MCPHub 会原地替换它。被替换的快照会保存为带编号的修订，每项技能保留最近 10 个历史修订。内容完全相同的上传不会产生新修订。如果已保存的文件丢失或与摘要不符，同样的上传会重新写入文件，同样不产生新修订。每个修订记录创建时间和创建者：用户名、认证方式，使用 Bearer 密钥时还包括密钥 ID 和名称。密钥本身不会被保存。

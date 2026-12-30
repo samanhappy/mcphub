@@ -1,4 +1,5 @@
 import { SystemConfigDaoDbImpl } from '../../src/dao/SystemConfigDaoDbImpl.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
 
 const mockGet = jest.fn();
 const mockUpdate = jest.fn();
@@ -6,6 +7,22 @@ const mockReset = jest.fn();
 jest.mock('../../src/db/repositories/SystemConfigRepository.js', () => ({
   SystemConfigRepository: jest.fn(() => ({ get: mockGet, update: mockUpdate, reset: mockReset })),
 }));
+
+it('isolates preview normalization from simultaneous database migrations', async () => {
+  const legacy = { smartRouting: { openaiApiKey: 'example' } };
+  const normalized = { smartRouting: { llmProviderApiKey: 'example' } };
+  mockGet.mockResolvedValue(legacy);
+  mockUpdate.mockClear().mockResolvedValue(normalized);
+  const dao = new SystemConfigDaoDbImpl();
+  const context = RequestContextService.getInstance();
+  const preview = context.runAsReadOnlyPreview(() => dao.get());
+  const normal = dao.get();
+  await expect(preview).resolves.toMatchObject(normalized);
+  await expect(normal).resolves.toMatchObject(normalized);
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+  expect(mockUpdate).toHaveBeenCalledWith(normalized);
+  expect(legacy.smartRouting).toEqual({ openaiApiKey: 'example' });
+});
 
 it('preserves the network policy in database DAO reads, updates and resets', async () => {
   const network = { allowedCidrs: ['192.168.1.0/24', 'fd00::/64'], fakeIpExceptions: [{serverId: 'trusted', hostname: 'mcp.example.com'}] };

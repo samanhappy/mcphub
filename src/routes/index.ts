@@ -264,6 +264,7 @@ import {
   listHostedSkills,
   previewHostedSkillFile,
   previewHostedSkillRevisionFile,
+  previewSkillRepository,
   publishHostedSkill,
   requireSkillImportAllowed,
   restoreHostedSkillRevision,
@@ -271,6 +272,7 @@ import {
   updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
+import { REPOSITORY_PREVIEW_PATH } from '../types/hostedSkill.js';
 import {
   getBetterAuthRuntimeConfig,
   setMountedSsoProviders,
@@ -1038,6 +1040,12 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     '/skills/:id/share-candidates',
     requireManagementPermission('skill.list'),
     getHostedSkillShareCandidates,
+  );
+  authenticatedRouter.post(
+    REPOSITORY_PREVIEW_PATH,
+    requireAdminMiddleware,
+    requireManagementPermission('skill.create'),
+    previewSkillRepository,
   );
   authenticatedRouter.post(
     '/skills',

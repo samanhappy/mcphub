@@ -20,6 +20,7 @@ import {
   type SkillRevisionActor,
   type SkillPublicationUpdate,
   type SkillVisibility,
+  type SkippedSkillCode,
 } from '../types/hostedSkill.js';
 
 export const skillsAvailable = () => !isReplicaMode() && !isHostedModeEnabled();
@@ -52,7 +53,14 @@ type Snapshot = {
   revision?: RevisionInfo;
 };
 
-export class SkillInputError extends Error {}
+export class SkillInputError extends Error {
+  constructor(
+    message: string,
+    readonly skipCode?: SkippedSkillCode,
+  ) {
+    super(message);
+  }
+}
 export class SkillNameConflict extends Error {}
 export class SkillVersionConflict extends Error {
   constructor(readonly currentVersion?: string) {
@@ -106,16 +114,25 @@ export const boundedFrontmatterYaml = (bytes: Buffer): string | undefined => {
   return yaml && Buffer.byteLength(yaml) <= MAX_FRONTMATTER_BYTES ? yaml : undefined;
 };
 
-const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmatter'] => {
-  if (!isUtf8(bytes)) throw new SkillInputError('SKILL.md must be valid UTF-8');
+/** Only a repository root has no directory name to match. */
+export const readFrontmatter = (
+  bytes: Buffer,
+  directory: string | null,
+): SkillEntry['frontmatter'] => {
+  if (!isUtf8(bytes))
+    throw new SkillInputError('SKILL.md must be valid UTF-8', 'frontmatter_invalid');
   const yaml = boundedFrontmatterYaml(bytes);
   if (!yaml) {
-    throw new SkillInputError('SKILL.md needs YAML frontmatter of up to 64 KiB');
+    throw new SkillInputError(
+      'SKILL.md needs YAML frontmatter of up to 64 KiB',
+      'frontmatter_missing',
+    );
   }
+  let frontmatter: SkillEntry['frontmatter'];
   try {
     const seen = new Set<object>();
     const value = load(yaml, { schema: CORE_SCHEMA });
-    const frontmatter = JSON.parse(
+    frontmatter = JSON.parse(
       JSON.stringify(value, (_, field: unknown) => {
         if (typeof field === 'number' && !Number.isFinite(field)) throw new Error();
         if (field && typeof field === 'object') {
@@ -125,24 +142,27 @@ const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmat
         return field;
       }),
     );
-    const { name, description } = frontmatter;
-    if (
-      !Array.isArray(frontmatter) &&
-      name === directory &&
-      typeof name === 'string' &&
-      name.length <= 64 &&
-      skillNamePattern.test(name) &&
-      !invalidPathPart(name) &&
-      typeof description === 'string' &&
-      description.trim() &&
-      description.length <= 1024
-    ) {
-      return frontmatter;
-    }
+    if (!frontmatter || typeof frontmatter !== 'object' || Array.isArray(frontmatter))
+      throw new Error();
   } catch {
-    // Return the same input error for malformed and non-JSON frontmatter.
+    throw new SkillInputError('Invalid SKILL.md frontmatter', 'frontmatter_invalid');
   }
-  throw new SkillInputError('Invalid SKILL.md frontmatter or name does not match its directory');
+  const { name, description } = frontmatter;
+  if (
+    typeof name !== 'string' ||
+    name.length > 64 ||
+    !skillNamePattern.test(name) ||
+    invalidPathPart(name)
+  ) {
+    throw new SkillInputError('Invalid SKILL.md name', 'name_invalid');
+  }
+  if (directory !== null && name !== directory) {
+    throw new SkillInputError('SKILL.md name does not match its directory', 'name_mismatch');
+  }
+  if (typeof description !== 'string' || !description.trim() || description.length > 1024) {
+    throw new SkillInputError('Invalid SKILL.md description', 'description_invalid');
+  }
+  return frontmatter;
 };
 
 const isSkillVisibility = (value: unknown): value is SkillVisibility =>
@@ -179,6 +199,20 @@ const normalizeSkillAccess = (skill: HostedSkill): HostedSkill => {
   return skill;
 };
 
+export function validateSkillFiles(files: { path: string }[]) {
+  const paths = new Set(files.map(({ path }) => path));
+  for (const { path } of files) {
+    validateSkillPath(path);
+    for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) {
+      if (paths.has(path.slice(0, slash)))
+        throw new SkillInputError('Conflicting Skill file paths');
+    }
+  }
+  if (!paths.has('SKILL.md') || paths.size !== files.length) {
+    throw new SkillInputError('A Skill requires SKILL.md and unique file paths');
+  }
+}
+
 export function buildSkillSnapshot(
   directory: string,
   source: HostedSkillSource,
@@ -193,18 +227,8 @@ export function buildSkillSnapshot(
     throw new SkillInputError('A Skill may contain at most 512 files and 16 MiB');
   }
   const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const paths = new Set(sorted.map(({ path }) => path));
-  for (const { path } of sorted) {
-    validateSkillPath(path);
-    for (let slash = path.indexOf('/'); slash !== -1; slash = path.indexOf('/', slash + 1)) {
-      if (paths.has(path.slice(0, slash)))
-        throw new SkillInputError('Conflicting Skill file paths');
-    }
-  }
-  const manifest = sorted.find(({ path }) => path === 'SKILL.md');
-  if (!manifest || paths.size !== files.length) {
-    throw new SkillInputError('A Skill requires SKILL.md and unique file paths');
-  }
+  validateSkillFiles(sorted);
+  const manifest = sorted.find(({ path }) => path === 'SKILL.md')!;
   const frontmatter = readFrontmatter(manifest.bytes, directory);
   const root = `${SKILL_URI_PREFIX}${id}/${frontmatter.name}/`;
   const metadata = sorted.map(({ path, bytes }) => ({
@@ -480,26 +504,73 @@ function writeSnapshot(
   }
 }
 
+const legacyRoots = (root: string) =>
+  new Set([root, resolve(`${getSettingsPath({ createDirectory: false })}.skills`)]);
+const legacySnapshot = (entry: string) =>
+  entry.endsWith('.json') && skillIdPattern.test(entry.slice(0, -5));
+type LegacySnapshot = Snapshot & { contents: string[] };
+
+/** Check the same files and frontmatter for both preview and migration, without touching storage. */
+function buildLegacySnapshot(legacy: LegacySnapshot, entry: string) {
+  return buildSkillSnapshot(
+    legacy.skill.name,
+    legacy.skill.source,
+    legacy.skill.files.map(({ path }, index) => ({
+      path,
+      bytes: Buffer.from(legacy.contents[index], 'base64'),
+    })),
+    entry.slice(0, -5),
+  );
+}
+
+/** Preview must not recover backups, migrate legacy snapshots or clean up discarded files. */
+export function installedSkillNames(): Set<string> {
+  const root = storePath();
+  const names = new Set<string>();
+  for (const entry of storageEntries(root)) {
+    if (entry.startsWith(backupPrefix)) {
+      const name = entry.slice(backupPrefix.length);
+      if (readMetadataAt(containedPath(root, entry))?.skill.name === name) names.add(name);
+    } else if (readMetadata(root, entry)) names.add(entry);
+  }
+  for (const directory of legacyRoots(root)) {
+    for (const entry of storageEntries(directory).filter(legacySnapshot)) {
+      const bytes = readRegularFile(containedPath(directory, entry), 64 * MAX_SKILL_BYTES);
+      if (!bytes) continue;
+      try {
+        const legacy: LegacySnapshot = JSON.parse(bytes.toString('utf8'));
+        if (
+          typeof legacy?.skill?.name !== 'string' ||
+          !Array.isArray(legacy.skill.files) ||
+          !Array.isArray(legacy.contents) ||
+          legacy.skill.files.some(
+            (file, i) => typeof file?.path !== 'string' || typeof legacy.contents[i] !== 'string',
+          )
+        ) {
+          continue;
+        }
+        names.add(buildLegacySnapshot(legacy, entry).skill.name);
+      } catch (error) {
+        // Neither a truncated snapshot nor an invalid Skill can reserve a name.
+        if (!(error instanceof SyntaxError || error instanceof SkillInputError)) throw error;
+      }
+    }
+  }
+  return names;
+}
+
 function prepareStore(): string {
   const root = storePath();
   recoverReplacements(root);
-  for (const legacyRoot of new Set([root, resolve(`${getSettingsPath()}.skills`)])) {
+  for (const legacyRoot of legacyRoots(root)) {
     for (const entry of storageEntries(legacyRoot).sort()) {
-      if (!entry.endsWith('.json') || !skillIdPattern.test(entry.slice(0, -5))) continue;
+      if (!legacySnapshot(entry)) continue;
       const path = containedPath(legacyRoot, entry);
       const bytes = readRegularFile(path, 64 * MAX_SKILL_BYTES);
       if (!bytes) continue;
-      const legacy: Snapshot & { contents: string[] } = JSON.parse(bytes.toString('utf8'));
+      const legacy: LegacySnapshot = JSON.parse(bytes.toString('utf8'));
       try {
-        const snapshot = buildSkillSnapshot(
-          legacy.skill.name,
-          legacy.skill.source,
-          legacy.skill.files.map(({ path }, index) => ({
-            path,
-            bytes: Buffer.from(legacy.contents[index], 'base64'),
-          })),
-          entry.slice(0, -5),
-        );
+        const snapshot = buildLegacySnapshot(legacy, entry);
         const { enabled, global, groupIds, owner, visibility, sharedWithUsers, sharedWithUserGroups } =
           legacy.skill;
         Object.assign(snapshot.skill, {

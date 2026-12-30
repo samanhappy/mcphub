@@ -7,6 +7,7 @@ import {
   MAX_SKILL_BYTES,
   MAX_SKILL_FILES,
   SkillInputError,
+  validateSkillFiles,
   validateSkillPath,
 } from './hostedSkillCatalog.js';
 import { getProxyConfigFromEnv, isSkillImportProxy } from './proxy.js';
@@ -14,7 +15,12 @@ import { getProxyConfigFromEnv, isSkillImportProxy } from './proxy.js';
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 const gitSha = /^[a-f0-9]{40}$/;
 const catalogOrigin = 'https://skills.sh';
-const isRepository = (owner: string, repo: string) =>
+const githubApiOrigin = 'https://api.github.com';
+const githubRequestTimeoutMs = 45_000;
+const maxGithubApiBytes = 8 * 1024 * 1024;
+const maxApiRedirects = 3;
+const redirectStatuses = new Set([301, 302, 303, 307, 308]);
+export const isRepository = (owner: string, repo: string) =>
   /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(owner) &&
   /^[A-Za-z0-9_.-]{1,100}$/.test(repo) &&
   repo !== '.' &&
@@ -52,22 +58,75 @@ export function importSkillDirectory(payload: Buffer) {
   return buildSkillSnapshot(input.directory, { type: 'directory', name: input.directory }, files);
 }
 
+function rateLimitErrorMessage(response: Response): string | undefined {
+  if (
+    (response.status === 403 || response.status === 429) &&
+    response.headers.get('x-ratelimit-remaining')?.trim() === '0'
+  ) {
+    const resetHeader = response.headers.get('x-ratelimit-reset')?.trim();
+    if (resetHeader && /^\d+$/.test(resetHeader)) {
+      const resetSeconds = Number(resetHeader);
+      const resetAt = new Date(resetSeconds * 1000);
+      if (
+        Number.isSafeInteger(resetSeconds) &&
+        resetSeconds > 0 &&
+        !Number.isNaN(resetAt.getTime())
+      ) {
+        return `GitHub API rate limit exceeded; resets at ${resetAt.toISOString()}`;
+      }
+    }
+    return 'GitHub API rate limit exceeded';
+  }
+  if (response.status === 429) {
+    return 'GitHub is limiting requests; try again later';
+  }
+  return undefined;
+}
+
 async function remoteBytes(
   url: string,
   signal: AbortSignal,
   limit: number,
   provider = 'GitHub',
   dispatcher?: Dispatcher,
+  allowApiRedirects = false,
 ): Promise<Buffer> {
   try {
-    const response = await fetch(url, {
-      signal,
-      redirect: 'error',
-      headers: { 'User-Agent': 'MCPHub-Skills' },
-      ...(dispatcher && { dispatcher }),
-    });
+    let currentUrl = url;
+    let response: Response;
+    for (let hops = 0; ; hops += 1) {
+      response = await fetch(currentUrl, {
+        signal,
+        redirect: allowApiRedirects ? 'manual' : 'error',
+        headers: { 'User-Agent': 'MCPHub-Skills' },
+        ...(dispatcher && { dispatcher }),
+      });
+      if (!allowApiRedirects || !redirectStatuses.has(response.status)) break;
+      await response.body?.cancel();
+      if (hops >= maxApiRedirects) {
+        throw new SkillInputError('GitHub returned too many redirects');
+      }
+      const location = response.headers.get('location');
+      if (!location) {
+        throw new SkillInputError('GitHub redirected to an unsupported URL');
+      }
+      let next: URL;
+      try {
+        next = new URL(location, currentUrl);
+      } catch {
+        throw new SkillInputError('GitHub redirected to an unsupported URL');
+      }
+      if (next.origin !== githubApiOrigin || next.username || next.password) {
+        throw new SkillInputError('GitHub redirected to an unsupported URL');
+      }
+      currentUrl = next.href;
+    }
     if (!response.ok || !response.body) {
       await response.body?.cancel();
+      if (provider === 'GitHub') {
+        const rateLimit = rateLimitErrorMessage(response);
+        if (rateLimit) throw new SkillInputError(rateLimit);
+      }
       throw new SkillInputError(`${provider} returned HTTP ${response.status}`);
     }
     const chunks: Buffer[] = [];
@@ -93,8 +152,8 @@ async function remoteBytes(
   }
 }
 
-type TreeItem = { path: string; type: string; mode: string; sha: string; size: number };
-type GitTree = { truncated: boolean; tree: TreeItem[] };
+export type TreeItem = { path: string; type: string; mode: string; sha: string; size: number };
+type GitTree = { truncated?: boolean; tree: TreeItem[] };
 
 export async function searchSkillsCatalog(input: unknown): Promise<SkillSearchResult[]> {
   const query = typeof input === 'string' ? input.trim() : '';
@@ -142,7 +201,7 @@ export async function searchSkillsCatalog(input: unknown): Promise<SkillSearchRe
   }
 }
 
-export async function importRemoteSkill(input: string) {
+export async function withSkillProxy<T>(run: (dispatcher: Dispatcher) => Promise<T>): Promise<T> {
   const selection =
     (await getSystemConfigDao().get({ failClosed: true })).install?.skillImportProxy ?? 'server';
   const proxy = getProxyConfigFromEnv(process.env);
@@ -156,13 +215,136 @@ export async function importRemoteSkill(input: string) {
     throw new SkillInputError('Invalid Skill import proxy configuration on the MCPHub server');
   }
   try {
-    return await downloadRemoteSkill(input, dispatcher);
+    return await run(dispatcher);
   } finally {
     await dispatcher.destroy();
   }
 }
 
-async function downloadRemoteSkill(input: string, dispatcher?: Dispatcher) {
+export function validateGitHubSkillFiles(files: TreeItem[]): number {
+  let total = 0;
+  for (const file of files) {
+    if (!file || typeof file.path !== 'string') {
+      throw new SkillInputError('Invalid Skill file path');
+    }
+    if (
+      file.type !== 'blob' ||
+      !['100644', '100755'].includes(file.mode) ||
+      !Number.isSafeInteger(file.size) ||
+      file.size < 0 ||
+      typeof file.sha !== 'string' ||
+      !gitSha.test(file.sha)
+    ) {
+      throw new SkillInputError('GitHub Skill files must be regular files');
+    }
+    total += file.size;
+  }
+  validateSkillFiles(files);
+  if (files.length > MAX_SKILL_FILES || total > MAX_SKILL_BYTES) {
+    throw new SkillInputError('A Skill may contain at most 512 files and 16 MiB', 'too_large');
+  }
+  return total;
+}
+
+/** Both import paths supply a validated repository, ref and directory, then validate files before reading. */
+export async function openGitHubTree(
+  repo: string,
+  ref: string,
+  directory: string[],
+  dispatcher: Dispatcher,
+  preview = false,
+) {
+  const signal = AbortSignal.timeout(githubRequestTimeoutMs);
+  const json = async <T>(path: string): Promise<T> => {
+    const bytes = await remoteBytes(
+      `${githubApiOrigin}/repos/${repo}${path}`,
+      signal,
+      maxGithubApiBytes,
+      'GitHub',
+      dispatcher,
+      preview,
+    );
+    try {
+      return JSON.parse(bytes.toString('utf8'));
+    } catch {
+      throw new SkillInputError('Invalid GitHub API response');
+    }
+  };
+  const commit = await json<{ sha: string; url?: string; commit: { tree: { sha: string } } }>(
+    `/commits/${encodeURIComponent(ref)}`,
+  );
+  if (
+    typeof commit?.sha !== 'string' ||
+    !gitSha.test(commit.sha) ||
+    (gitSha.test(ref.toLowerCase()) && ref.toLowerCase() !== commit.sha)
+  )
+    throw new SkillInputError('Invalid GitHub commit');
+  // A renamed repository redirects to a numeric API URL. Use only the canonical slug, never a supplied raw URL.
+  if (preview && commit.url !== undefined) {
+    const match =
+      typeof commit.url === 'string' &&
+      /^https:\/\/api\.github\.com\/repos\/([^/]+)\/([^/]+)\/commits\/([a-f0-9]{40})$/.exec(
+        commit.url,
+      );
+    if (!match || !isRepository(match[1], match[2]) || match[3] !== commit.sha) {
+      throw new SkillInputError('Invalid GitHub commit URL');
+    }
+    repo = `${match[1]}/${match[2]}`;
+  }
+  const getTree = async (sha: string, recursive = false): Promise<TreeItem[]> => {
+    if (typeof sha !== 'string' || !gitSha.test(sha))
+      throw new SkillInputError('Invalid GitHub tree');
+    const result = await json<GitTree>(`/git/trees/${sha}${recursive ? '?recursive=1' : ''}`);
+    if (
+      !Array.isArray(result?.tree) ||
+      result.tree.some((item) => typeof item?.path !== 'string')
+    ) {
+      throw new SkillInputError('Invalid GitHub API response');
+    }
+    if (result.truncated) {
+      throw new SkillInputError(
+        preview
+          ? 'GitHub directory tree is truncated; scan a smaller folder instead'
+          : 'GitHub directory tree is too large',
+      );
+    }
+    return result.tree;
+  };
+  let sha = commit.commit?.tree?.sha ?? '';
+  let hasPlugin = false;
+  for (const segment of directory) {
+    const level = await getTree(sha);
+    hasPlugin ||= level.some((item) => item.type === 'tree' && item.path === '.claude-plugin');
+    const entry = level.find((item) => item.path === segment && item.type === 'tree');
+    if (!entry) throw new SkillInputError('GitHub directory not found');
+    sha = entry.sha;
+  }
+  const tree = await getTree(sha, true);
+  const directoryPrefix = directory.length ? '/' + directory.map(encodeURIComponent).join('/') : '';
+  const rawRoot = `https://raw.githubusercontent.com/${repo}/${commit.sha}${directoryPrefix}`;
+  const readFile = async (file: TreeItem): Promise<Buffer> => {
+    // Raw file reads stay pinned to the resolved commit SHA and never follow redirects.
+    const bytes = await remoteBytes(
+      `${rawRoot}/${encodePath(file.path)}`,
+      signal,
+      file.size,
+      'GitHub',
+      dispatcher,
+    );
+    const blob = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+    if (bytes.length !== file.size || blob !== file.sha) {
+      throw new SkillInputError('GitHub file does not match the pinned tree');
+    }
+    return bytes;
+  };
+  return { repo, commit: commit.sha, tree, readFile, hasPlugin };
+}
+
+export async function importRemoteSkill(input: string) {
+  return withSkillProxy((dispatcher) => downloadRemoteSkill(input, dispatcher));
+}
+
+async function downloadRemoteSkill(input: string, dispatcher: Dispatcher) {
   let url: URL;
   let segments: string[];
   try {
@@ -198,31 +380,17 @@ async function downloadRemoteSkill(input: string, dispatcher?: Dispatcher) {
   }
   const requestedRef = fromCatalog ? 'HEAD' : ref;
   const repoPath = `${owner}/${repo}`;
-  const base = `https://api.github.com/repos/${repoPath}`;
-  const signal = AbortSignal.timeout(45_000);
-  const json = async <T>(path: string): Promise<T> => {
-    const bytes = await remoteBytes(base + path, signal, 8 * 1024 * 1024, 'GitHub', dispatcher);
-    try {
-      return JSON.parse(bytes.toString('utf8'));
-    } catch {
-      throw new SkillInputError('Invalid GitHub API response');
-    }
-  };
-  const commit = await json<{ sha: string; commit: { tree: { sha: string } } }>(
-    `/commits/${encodeURIComponent(requestedRef)}`,
+  const opened = await openGitHubTree(
+    repoPath,
+    requestedRef,
+    fromCatalog ? [] : directory,
+    dispatcher,
   );
-  if (!gitSha.test(commit.sha)) throw new SkillInputError('Invalid GitHub commit');
-  const getTree = async (sha: string, recursive = false): Promise<TreeItem[]> => {
-    if (!gitSha.test(sha)) throw new SkillInputError('Invalid GitHub tree');
-    const result = await json<GitTree>(`/git/trees/${sha}${recursive ? '?recursive=1' : ''}`);
-    if (result.truncated) throw new SkillInputError('GitHub directory tree is too large');
-    return result.tree;
-  };
-  let sha = commit.commit.tree.sha;
   let fileTree: TreeItem[];
   let directoryPath = directory.join('/');
+  let prefix = '';
   if (fromCatalog) {
-    const repositoryTree = await getTree(sha, true);
+    const repositoryTree = opened.tree;
     const matches = repositoryTree.filter(
       (item) =>
         item.type === 'blob' &&
@@ -238,61 +406,25 @@ async function downloadRemoteSkill(input: string, dispatcher?: Dispatcher) {
     }
     directoryPath = matches[0]?.path.slice(0, -'/SKILL.md'.length) ?? '';
     if (directoryPath) validateSkillPath(directoryPath);
-    const prefix = directoryPath ? directoryPath + '/' : '';
+    prefix = directoryPath ? directoryPath + '/' : '';
     fileTree = repositoryTree
       .filter((item) => item.path.startsWith(prefix) && item.path !== directoryPath)
       .map((item) => ({ ...item, path: item.path.slice(prefix.length) }));
   } else {
-    for (const segment of directory) {
-      const entry = (await getTree(sha)).find(
-        (item) => item.path === segment && item.type === 'tree',
-      );
-      if (!entry) throw new SkillInputError('GitHub directory not found');
-      sha = entry.sha;
-    }
-    fileTree = await getTree(sha, true);
+    fileTree = opened.tree;
   }
 
   const files = fileTree.filter((item) => item.type !== 'tree');
-  let total = 0;
-  for (const file of files) {
-    validateSkillPath(file.path);
-    if (
-      file.type !== 'blob' ||
-      !['100644', '100755'].includes(file.mode) ||
-      !Number.isSafeInteger(file.size) ||
-      file.size < 0
-    ) {
-      throw new SkillInputError('GitHub Skill files must be regular files');
-    }
-    total += file.size;
-  }
-  if (files.length > MAX_SKILL_FILES || total > MAX_SKILL_BYTES) {
-    throw new SkillInputError('A Skill may contain at most 512 files and 16 MiB');
-  }
   if (!files.some((file) => file.path === 'SKILL.md')) {
     throw new SkillInputError('GitHub directory does not contain SKILL.md');
   }
+  validateGitHubSkillFiles(files);
 
   const inputFiles = [];
-  const root = `https://raw.githubusercontent.com/${repoPath}/${commit.sha}${directoryPath ? '/' + encodePath(directoryPath) : ''}`;
   for (let offset = 0; offset < files.length; offset += 8) {
     const batch = await Promise.all(
       files.slice(offset, offset + 8).map(async (file) => {
-        const bytes = await remoteBytes(
-          `${root}/${encodePath(file.path)}`,
-          signal,
-          file.size,
-          'GitHub',
-          dispatcher,
-        );
-        const blob = createHash('sha1')
-          .update(`blob ${bytes.length}\0`)
-          .update(bytes)
-          .digest('hex');
-        if (bytes.length !== file.size || blob !== file.sha) {
-          throw new SkillInputError('GitHub file does not match the pinned tree');
-        }
+        const bytes = await opened.readFile(prefix ? { ...file, path: prefix + file.path } : file);
         return { path: file.path, bytes };
       }),
     );
@@ -305,7 +437,7 @@ async function downloadRemoteSkill(input: string, dispatcher?: Dispatcher) {
       url: fromCatalog
         ? `${catalogOrigin}/${repoPath}/${target}`
         : `https://github.com/${repoPath}/tree/${encodeURIComponent(ref)}/${encodePath(directoryPath)}`,
-      commit: commit.sha,
+      commit: opened.commit,
     },
     inputFiles,
   );

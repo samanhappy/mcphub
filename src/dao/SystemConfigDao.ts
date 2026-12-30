@@ -1,6 +1,7 @@
 import { validateToolPolicies } from '../utils/toolPolicy.js';
 import { SystemConfig } from '../types/index.js';
 import { JsonFileBaseDao } from './base/JsonFileBaseDao.js';
+import { isReadOnlyPreview } from '../services/requestContextService.js';
 
 const legacySmartRoutingFields = [
   ['openaiApiKey', 'llmProviderApiKey'],
@@ -74,6 +75,7 @@ export class SystemConfigDaoImpl extends JsonFileBaseDao implements SystemConfig
     }
 
     const migratedConfig = { ...config, smartRouting };
+    if (isReadOnlyPreview()) return migratedConfig;
     settings.systemConfig = migratedConfig;
     try {
       await this.saveSettings(settings);

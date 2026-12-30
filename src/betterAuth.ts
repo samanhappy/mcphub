@@ -26,6 +26,7 @@ import { normalizeOidcLogoutRedirectUrl } from './utils/oidcLogoutRedirect.js';
 import { createOidcSignInDatabaseHooks } from './services/oidcSignInReconciler.js';
 import { readPositiveIntEnv, readTimeoutEnv } from './db/connection.js';
 import { ensureBetterAuthMappedUser } from './services/betterAuthSession.js';
+import { isReadOnlyPreview } from './services/requestContextService.js';
 
 const resolveSystemConfig = () => {
   const cachedSystemConfig = getCachedSystemConfig();
@@ -268,6 +269,12 @@ const validateEmailDomain = createEmailDomainUserInfoValidator(getAllowedEmailDo
 const authOptions: BetterAuthOptions = {
   baseURL,
   database,
+  session: {
+    // Better Auth reads this on each getSession. disableRefresh alone still deletes expired rows.
+    get deferSessionRefresh() {
+      return isReadOnlyPreview();
+    },
+  },
   ...(databaseHooks ? { databaseHooks: databaseHooks as BetterAuthOptions['databaseHooks'] } : {}),
   user: {
     validateUserInfo: async (input) => {
