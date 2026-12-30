@@ -1,0 +1,59 @@
+{
+  "name": "logbrew",
+  "display_name": "LogBrew",
+  "description": "Official hosted MCP server from LogBrew for application monitoring and logging, error tracking, distributed tracing, metrics, release health, and product analytics. Connect any AI coding agent or MCP client to investigate production errors with linked logs, slow traces, releases, and affected users. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, and enter https://logbrew.co/mcp. Sign in through OAuth 2.1 with read access by default and an optional write scope on the consent page, or send an Authorization: Bearer header with a project read key for read-only access without OAuth. Append ?auth=required if your client expects HTTP 401 on initialize. Using the server requires a LogBrew account with at least one project. All data stays in the EU. Every feature is on every plan with a generous free tier, no card needed, covering 100,000 errors, 50 GB of logs and actions, 50 GB of app metrics, 50 million trace spans per month, 30-day retention, and unlimited team members and projects.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/LogBrewCo/mcp"
+  },
+  "homepage": "https://docs.logbrew.co/guides/mcp",
+  "author": {
+    "name": "LogBrew",
+    "url": "https://logbrew.co"
+  },
+  "license": "Apache-2.0",
+  "categories": [
+    "Dev Tools",
+    "Analytics"
+  ],
+  "tags": [
+    "application-monitoring",
+    "monitoring-and-logging",
+    "error-tracking",
+    "log-management",
+    "distributed-tracing",
+    "apm",
+    "opentelemetry",
+    "product-analytics",
+    "observability"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://logbrew.co/mcp",
+      "description": "Official hosted LogBrew MCP server over Streamable HTTP. Leave headers empty to sign in with OAuth using read scope by default and an optional write scope on the consent page, or send an Authorization: Bearer header with a project read key for read-only access without OAuth.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "List recent production issues",
+      "description": "Find the LogBrew project and list its newest unresolved production issues.",
+      "prompt": "List my LogBrew projects and show the newest unresolved issues in the production project."
+    },
+    {
+      "title": "Investigate an error with linked logs and traces",
+      "description": "Read stack traces, surrounding logs, distributed trace spans, and affected users for an issue.",
+      "prompt": "Investigate the highest-frequency unresolved issue in my LogBrew project and check the linked logs and trace."
+    },
+    {
+      "title": "Check release health and product analytics",
+      "description": "Compare error volume after the latest release and review user actions.",
+      "prompt": "Check whether error volume changed after the latest release in my LogBrew project and summarize top user actions."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
