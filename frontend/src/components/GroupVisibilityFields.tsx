@@ -71,19 +71,21 @@ export default function GroupVisibilityFields({
   };
 
   return (
-    <div className="mb-4">
+    <div>
       <div
-        className="flex items-center justify-between cursor-pointer bg-[var(--hub-bg-2)] hover:bg-[var(--hub-surface-hover)] p-3 rounded border border-[var(--hub-line)]"
+        className={`flex items-center justify-between cursor-pointer bg-[var(--hub-bg-2)] hover:bg-[var(--hub-surface-hover)] p-3 border border-[var(--hub-line)] ${
+          isAdvancedExpanded ? 'rounded-t-lg' : 'rounded-lg'
+        }`}
         onClick={() => setIsAdvancedExpanded(!isAdvancedExpanded)}
       >
-        <h3 className="text-sm font-semibold text-[var(--hub-ink)]">
+        <h3 className="text-sm font-medium text-[var(--hub-ink)]">
           {t('server.sectionAdvanced', 'Advanced Options')}
         </h3>
         <span className="text-[var(--hub-ink-3)] text-sm">{isAdvancedExpanded ? '▼' : '▶'}</span>
       </div>
 
       {isAdvancedExpanded && (
-        <div className="border border-[var(--hub-line)] rounded-b p-4 bg-[var(--hub-surface)] border-t-0">
+        <div className="border border-[var(--hub-line)] rounded-b-lg p-4 bg-[var(--hub-surface)] border-t-0">
           <label
             htmlFor="group-visibility"
             className="block text-sm font-medium mb-1.5 text-[var(--hub-ink-2)]"
@@ -106,7 +108,7 @@ export default function GroupVisibilityFields({
               { value: 'public', label: t('server.visibilityPublic') },
             ]}
           />
-          <p className="text-xs text-[var(--hub-ink-3)] mt-1">{t('groups.visibilityDescription')}</p>
+          <p className="hub-sub mt-1">{t('groups.visibilityDescription')}</p>
           {!value.visibility && (
             <p className="text-sm text-amber-600">{t('groups.legacyVisibilityHint')}</p>
           )}
