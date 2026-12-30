@@ -370,6 +370,7 @@
     "argumentsPlaceholder": "Argümanları girin",
     "errorDetails": "Hata Detayları",
     "viewErrorDetails": "Hata detaylarını görüntüle",
+    "viewLogs": "Günlükleri görüntüle",
     "copyConfig": "Yapılandırmayı Kopyala",
     "confirmVariables": "Değişken Yapılandırmasını Onayla",
     "variablesDetected": "Yapılandırmada değişkenler algılandı. Lütfen bu değişkenlerin düzgün yapılandırıldığını onaylayın:",
