@@ -82,6 +82,16 @@ function encodePathParameterValue(value: unknown): string {
   return encodeURIComponent(String(value));
 }
 
+// Encodes only what a cookie value cannot hold (RFC 6265 cookie-octet), such as ';',
+// which would start another cookie. Many servers do not percent-decode cookies, so
+// '=' or '/' of a base64 token must stay as they are.
+function encodeCookieParameterValue(value: unknown): string {
+  return stringifyQueryItem(value).replace(
+    /[^\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+/g,
+    encodeURIComponent,
+  );
+}
+
 // Separators of the query styles that can join an array or object into one value.
 // Pipes and spaces have to be percent-encoded in a URL, commas do not.
 const QUERY_SEPARATORS: Record<string, string> = {
@@ -710,6 +720,27 @@ export class OpenAPIClient {
       }
     }
 
+    // Handle cookie parameters, which callTool() sends in the Cookie header. The
+    // configured API key always replaces a cookie of the same name, so it is not
+    // asked for, and with cookieSession a login call may have set the cookie.
+    const apiKey = this.securityConfig?.type === 'apiKey' ? this.securityConfig.apiKey : undefined;
+    const apiKeyCookie = apiKey?.in === 'cookie' && apiKey.value ? apiKey.name : undefined;
+    const cookieParams = operation.parameters?.filter(
+      (p: any) => 'in' in p && p.in === 'cookie' && p.name !== apiKeyCookie,
+    ) as OpenAPIV3.ParameterObject[];
+
+    if (cookieParams?.length) {
+      for (const param of cookieParams) {
+        properties[param.name] = this.generateParameterSchema(
+          param,
+          `Cookie parameter: ${param.name}`,
+        );
+        if (param.required && !this.config.openapi?.cookieSession) {
+          required.push(param.name);
+        }
+      }
+    }
+
     // Handle request body. The advertised schema must match what callTool can
     // serialize, so key off the same resolved content type selection (#1078):
     // JSON and urlencoded bodies are exposed as-is; multipart bodies are
@@ -909,6 +940,15 @@ export class OpenAPIClient {
         if (value !== undefined && value !== null) {
           allHeaders[param.name] = String(value);
         }
+      }
+
+      // Cookies of the session and of the configured API key are merged in later and
+      // win over a parameter with the same name.
+      const cookies = (tool.parameters?.filter((p) => p.in === 'cookie') || [])
+        .filter((param) => args[param.name] !== undefined && args[param.name] !== null)
+        .map((param) => `${param.name}=${encodeCookieParameterValue(args[param.name])}`);
+      if (cookies.length > 0) {
+        allHeaders.Cookie = OpenAPIClient.mergeCookieHeader(allHeaders.Cookie, cookies.join('; '));
       }
 
       // Add passthrough headers based on configuration

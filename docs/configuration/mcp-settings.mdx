@@ -125,6 +125,8 @@ For a `form`-style query parameter named `color`, MCPHub sends `["red", "blue"]`
 
 An object is sent as its properties by default: for a parameter named `pageable`, MCPHub sends `{"page": 0, "size": 20}` as `page=0&size=20`. With `explode: false`, it sends `pageable=page,0,size,20`, and with the style `deepObject`, `pageable[page]=0&pageable[size]=20`. MCPHub leaves out properties that are sent without the parameter name if another query parameter or the configured API key has the same name.
 
+A parameter with `in: cookie` is sent in the `Cookie` header. If `security` has an API key cookie of the same name, MCPHub sends the configured value and does not list the parameter in the tool's input schema. With `cookieSession: true`, a cookie that the API has set takes precedence over the argument, so these parameters are optional.
+
 #### Personal OAuth for OpenAPI
 
 Register an authorization-code client with your API provider and allow the MCPHub callback URL (for example, `https://hub.example.com/oauth/callback`). In the OpenAPI server form, choose **Personal OAuth** under **Security Type** and enter the client settings. You can also configure the client using JSON or the server API. Then have each user select **Connect** on that server in **Dashboard → Servers**. Request any scope your provider requires to issue a refresh token, such as `offline_access`.
