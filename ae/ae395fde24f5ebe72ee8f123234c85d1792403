@@ -1,0 +1,58 @@
+frontend/src/components/CapabilitySelection.tsx
+  h_18676a549cd52a 54,65,94,109-110,112,121
+frontend/src/components/GroupBuiltinPublication.tsx
+  h_18676a549cd52a 73-76,86-92,94,96
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 19-20,25,54-55,94-96,102,108-123,174-175,179-187,196-198,201,203-207,210,225-258,263-265,267-280,283-288,290-296,298-303,306-321,324,340-351,360-368,372-373,380-389,392,396,406,413-414,420,431,435,443-534,538-541,544-547,549-566,568,571-573,578-614,618-621,623-633,640,675,694,736,767
+frontend/src/components/GroupForm.tsx
+  h_18676a549cd52a 252-255,277-278,307,314,329-347,349-365,367-381,383-385,388-396,405-423,426-427
+frontend/src/components/GroupServerSkills.tsx
+  h_18676a549cd52a 90-91,99-100,106-107,109,180
+frontend/src/components/GroupSkillSelection.tsx
+  h_18676a549cd52a 68,71,75-80
+frontend/src/components/GroupVisibilityFields.tsx
+  h_18676a549cd52a 12,17,27
+frontend/src/components/ServerToolConfig.tsx
+  h_18676a549cd52a 468-470,472,482,501,503,511-513,527-532,544,551,574,576,578-617,624,658,686,710
+frontend/src/index.css
+  h_18676a549cd52a 577
+locales/ar.json
+  h_18676a549cd52a 13-14,1063-1070
+locales/en.json
+  h_18676a549cd52a 13-14,1041-1048
+locales/es.json
+  h_18676a549cd52a 13-14,1044-1051
+locales/fr.json
+  h_18676a549cd52a 13-14,1045-1052
+locales/ko.json
+  h_18676a549cd52a 13-14,1041-1048
+locales/pt-BR.json
+  h_18676a549cd52a 1028-1035,2331-2332
+locales/ru.json
+  h_18676a549cd52a 13-14,534-541
+locales/tr.json
+  h_18676a549cd52a 13-14,1041-1048
+locales/uk.json
+  h_18676a549cd52a 13-14,1047-1054
+locales/vi.json
+  h_18676a549cd52a 13-14,1038-1045
+locales/zh.json
+  h_18676a549cd52a 13-14,931,1040-1047
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 51-57,59
+tests/frontend/groupCard.test.ts
+  h_18676a549cd52a 1-173
+tests/frontend/groupServerSkills.test.ts
+  h_18676a549cd52a 183-188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "aeae395fde24f5ebe72ee8f123234c85d1792403",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
