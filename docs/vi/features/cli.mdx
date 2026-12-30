@@ -184,7 +184,7 @@ Truyền `--no-coerce` để coi mọi giá trị là chuỗi.
 
 ### `export`
 
-Tải `mcp_settings.json` từ hub đang chạy.
+Xuất cấu hình của hub đang chạy theo định dạng `mcp_settings.json`, với `mcpServers` ở cấp cao nhất. Hub bỏ qua các trường nhạy cảm như mật khẩu người dùng. Nếu phản hồi thiếu đối tượng `mcpServers`, lệnh sẽ báo lỗi và thoát trước khi ghi vào tệp chỉ định bằng `--out`.
 
 ```bash
 mcphub export --out backup.json

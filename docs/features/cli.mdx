@@ -185,7 +185,7 @@ Pass `--no-coerce` to treat every value as a string.
 
 ### `export`
 
-Download `mcp_settings.json` from the running hub.
+Export the running hub's settings in `mcp_settings.json` format, with `mcpServers` at the top level. The hub omits sensitive fields such as user passwords. If the response lacks an `mcpServers` object, the command exits with an error before writing to the `--out` file.
 
 ```bash
 mcphub export --out backup.json

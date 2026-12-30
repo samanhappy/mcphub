@@ -184,7 +184,7 @@ mcphub call my_tool --params-json '{"deep":{"v":1}}'
 
 ### `export`
 
-下载 hub 当前的 `mcp_settings.json`。
+按 `mcp_settings.json` 格式导出当前 hub 的配置，`mcpServers` 位于顶层。hub 会省略用户密码等敏感字段。如果响应中缺少 `mcpServers` 对象，命令会报错退出，不会写入 `--out` 指定的文件。
 
 ```bash
 mcphub export --out backup.json
