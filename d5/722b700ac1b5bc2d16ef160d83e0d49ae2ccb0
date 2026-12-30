@@ -1,0 +1,176 @@
+README.ar.md
+  h_18676a549cd52a 13
+README.fr.md
+  h_18676a549cd52a 12
+README.ja.md
+  h_18676a549cd52a 12
+README.ko.md
+  h_18676a549cd52a 13
+README.md
+  h_18676a549cd52a 13
+README.ru.md
+  h_18676a549cd52a 12
+README.tr.md
+  h_18676a549cd52a 1-240
+README.vi.md
+  h_18676a549cd52a 13
+README.zh.md
+  h_18676a549cd52a 13
+docs/api-reference/groups.mdx
+  h_18676a549cd52a 11,87-117,225
+docs/features/group-management.mdx
+  h_18676a549cd52a 45
+docs/features/skills.mdx
+  h_18676a549cd52a 12-23
+docs/vi/api-reference/groups.mdx
+  h_18676a549cd52a 11,87-117,225
+docs/vi/features/group-management.mdx
+  h_18676a549cd52a 45
+docs/vi/features/skills.mdx
+  h_18676a549cd52a 12-23
+docs/zh/api-reference/groups.mdx
+  h_18676a549cd52a 11,79-109,203-204
+docs/zh/features/group-management.mdx
+  h_18676a549cd52a 45
+docs/zh/features/skills.mdx
+  h_18676a549cd52a 12-23
+frontend/src/components/GroupCard.tsx
+  h_18676a549cd52a 15-16,32,34,87-98,114-126,225-226,233-242,247,374-384,437-445
+frontend/src/components/GroupForm.tsx
+  h_18676a549cd52a 383
+frontend/src/components/GroupImportForm.tsx
+  h_18676a549cd52a 18,46-47,53-54,141,145,162,192-193
+frontend/src/components/GroupServerSkills.tsx
+  h_18676a549cd52a 1-213
+frontend/src/components/GroupSkillPreview.tsx
+  h_18676a549cd52a 1-104
+frontend/src/components/ServerCard.tsx
+  h_18676a549cd52a 24,185-187,749-757,868,1013,1030,1036-1039,1042-1043,1045-1138
+frontend/src/components/ServerToolConfig.tsx
+  h_18676a549cd52a 2,5-14,20-28,31-38,58,68,77,81,84-92,265-285,332-341,412-438,440-460,466,476-486,516,525-536,538,561,607-653,656-659,662,744-749,752-759
+frontend/src/components/ui/StatusDot.tsx
+  h_18676a549cd52a 4,50,61,66-68,84-87,92-99,101-102,105-112,114-127
+frontend/src/hooks/useGroupSkillPreview.ts
+  h_18676a549cd52a 1-37
+frontend/src/index.css
+  h_18676a549cd52a 716-734
+frontend/src/pages/Dashboard.tsx
+  h_18676a549cd52a 286
+frontend/src/pages/GroupsPage.tsx
+  h_18676a549cd52a 158-159
+frontend/src/types/index.ts
+  h_18676a549cd52a 476
+frontend/src/utils/capabilitySelection.ts
+  h_18676a549cd52a 3,33,39-58
+frontend/src/utils/groupServerSkills.ts
+  h_18676a549cd52a 1-96
+locales/ar.json
+  h_18676a549cd52a 355,373,618-620,963-970,1021-1041
+locales/en.json
+  h_18676a549cd52a 355,373,618-620,941-948,999-1019
+locales/es.json
+  h_18676a549cd52a 355,373,618-620,944-951,1002-1022
+locales/fr.json
+  h_18676a549cd52a 355,373,618-620,945-952,1003-1023
+locales/ko.json
+  h_18676a549cd52a 355,373,618-620,941-948,999-1019
+locales/pt-BR.json
+  h_18676a549cd52a 349,543,604-606,925-932,983-1003
+locales/ru.json
+  h_18676a549cd52a 434-441,492-512,1417,1435,2372-2374
+locales/tr.json
+  h_18676a549cd52a 277,280,282,284,289,291,293,355,373,397,572-575,577-579,581-606,618-620,698,810,909,934-939,941-948,999-1019,1209,1302,1483,1506,1510,1573,1596-1622,1934,2031,2183,2252,2260,2264,2402
+locales/uk.json
+  h_18676a549cd52a 355,373,618-620,947-954,1005-1025
+locales/vi.json
+  h_18676a549cd52a 355,373,618-620,938-945,996-1016
+locales/zh.json
+  h_18676a549cd52a 355,373,618-620,940-947,998-1018
+servers/bulkpublish.json
+  h_18676a549cd52a 1-56
+servers/nene-video.json
+  h_18676a549cd52a 1-51
+servers/socialscrape.json
+  h_18676a549cd52a 1-61
+servers/zipline.json
+  h_18676a549cd52a 1-50
+src/clients/__tests__/openapi-security-prefill.test.ts
+  h_18676a549cd52a 84-99,235-253
+src/clients/openapi.ts
+  h_18676a549cd52a 1198-1202,1215,1230
+src/controllers/groupController.ts
+  h_18676a549cd52a 118-121
+src/controllers/hostedSkillController.ts
+  h_18676a549cd52a 33-34,41,446-462
+src/db/entities/Group.ts
+  h_18676a549cd52a 43
+src/routes/index.ts
+  h_18676a549cd52a 270,715-719
+src/services/groupService.ts
+  h_18676a549cd52a 48
+src/services/groupUpstreamSkills.ts
+  h_18676a549cd52a 1-121
+src/services/mcpService.ts
+  h_18676a549cd52a 98-103,105,112,209,679,718-776,801,809,812,845,2650-2658,2668,2738-2774,3328-3331,3363-3365,3373-3375,3390,3393-3397,3534-3535,7987,8046-8074,8079,8081-8085,8088-8089
+src/services/mcpSkills.ts
+  h_18676a549cd52a 14-15,94-95,98-143,180-183,185-191,200-203,206,211-213,237-242
+src/services/templateService.ts
+  h_18676a549cd52a 501
+src/services/upstreamSkills.ts
+  h_18676a549cd52a 7,40,42-69,73-77,81-82,100,104-111,116,120,126-128,132,142,144-145,153-164,168,170,172,192,196
+src/types/hostedSkill.ts
+  h_18676a549cd52a 100-115
+src/types/index.ts
+  h_18676a549cd52a 103
+src/utils/settingsSync.ts
+  h_18676a549cd52a 169
+tests/clients/openapiBaseUrl.test.ts
+  h_18676a549cd52a 123-134
+tests/controllers/groupController.pinnedTools.test.ts
+  h_18676a549cd52a 102-110,112,127
+tests/frontend/authorizationStateBadge.test.ts
+  h_18676a549cd52a 1-65
+tests/frontend/capabilitySelection.test.ts
+  h_18676a549cd52a 5,23-32,40-41
+tests/frontend/dashboardLocales.test.ts
+  h_18676a549cd52a 21-51
+tests/frontend/groupServerSkills.test.ts
+  h_18676a549cd52a 1-219
+tests/frontend/groupSkillPreview.test.ts
+  h_18676a549cd52a 1-59
+tests/frontend/serverCardLogsLink.test.ts
+  h_18676a549cd52a 1-92
+tests/frontend/turkishLocale.test.ts
+  h_18676a549cd52a 1-38
+tests/integration/group-upstream-skills.test.ts
+  h_18676a549cd52a 1-840
+tests/integration/hosted-skills.test.ts
+  h_18676a549cd52a 1082,1191-1193
+tests/integration/mcpService-reconnect.test.ts
+  h_18676a549cd52a 4-6,9,768-772,798-858
+tests/integration/settings-sync.test.ts
+  h_18676a549cd52a 284-292,317-325
+tests/integration/sse-tool-call-replay.test.ts
+  h_18676a549cd52a 1-160
+tests/routes/index.test.ts
+  h_18676a549cd52a 238
+tests/services/groupService-capabilities.test.ts
+  h_18676a549cd52a 113-120
+tests/services/mcpService-authorization-classify.test.ts
+  h_18676a549cd52a 295,303,308,324,340,345-377,394,417,461
+tests/services/mcpService-serverLogContext.test.ts
+  h_18676a549cd52a 438-440
+tests/services/templateService.test.ts
+  h_18676a549cd52a 331,345
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d5722b700ac1b5bc2d16ef160d83e0d49ae2ccb0",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
