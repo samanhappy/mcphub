@@ -11,6 +11,8 @@ jest.mock('@modelcontextprotocol/client', () => ({
   Client: jest.fn().mockImplementation(() => ({
     connect: mockClientConnect,
     close: mockClientClose,
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     getServerCapabilities: jest.fn(() => ({ tools: {} })),
     listTools: mockListTools,
   })),
@@ -202,5 +204,70 @@ describe('initializeClientsFromSettings scoped reload', () => {
     const alpha = getServerByName('alpha');
     expect(alpha?.status).toBe('connected');
     expect(alpha?.tools).toHaveLength(1);
+  });
+});
+
+describe('initializeClientsFromSettings overlapping reconnects', () => {
+  // Each pass walks the whole fleet before it publishes, so with enough servers
+  // a connect settles while its own pass is still walking.
+  const servers = Array.from({ length: 40 }, (_, i) => ({
+    name: `server-${i}`,
+    enabled: true,
+    command: 'node',
+    args: ['server.js'],
+  }));
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    setServerInfosForTest([]);
+    mockServerDao.findAll.mockResolvedValue(servers);
+    mockListTools.mockResolvedValue({ tools: [{ name: 'tool-a' }] });
+    mockClientConnect.mockRejectedValue(new Error('upstream unavailable'));
+    await initializeClientsFromSettings(true);
+    await flush();
+    expect(getServerByName('server-0')?.status).toBe('disconnected');
+  });
+
+  const reconnectTogether = async () => {
+    await Promise.all([
+      initializeClientsFromSettings(false, 'server-0'),
+      initializeClientsFromSettings(false, 'server-1'),
+    ]);
+    await flush();
+  };
+
+  it('records a failure that settles before its pass publishes', async () => {
+    await reconnectTogether();
+
+    expect(getServerByName('server-0')?.status).toBe('disconnected');
+    expect(getServerByName('server-1')?.status).toBe('disconnected');
+  });
+
+  it('records a success that settles before its pass publishes', async () => {
+    mockClientConnect.mockResolvedValue(undefined);
+    await reconnectTogether();
+
+    for (const name of ['server-0', 'server-1']) {
+      expect(getServerByName(name)?.status).toBe('connected');
+      expect(getServerByName(name)?.tools).toHaveLength(1);
+    }
+  });
+
+  it('closes the runtime it displaces when two passes rebuild the same HTTP server', async () => {
+    mockServerDao.findAll.mockResolvedValue([
+      { name: 'server-0', enabled: true, type: 'streamable-http', url: 'https://93.184.216.34/mcp' },
+      ...servers.slice(1),
+    ]);
+    mockClientConnect.mockResolvedValue(undefined);
+    mockClientClose.mockClear();
+
+    await Promise.all([
+      initializeClientsFromSettings(false, 'server-0'),
+      initializeClientsFromSettings(false, 'server-0'),
+    ]);
+    await flush();
+
+    expect(getServerByName('server-0')?.status).toBe('connected');
+    expect(mockClientClose).toHaveBeenCalledTimes(1);
   });
 });
