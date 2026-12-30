@@ -209,6 +209,10 @@ MCPHub Community Edition, Apache 2.0 kapsamında ücretsiz ve açık kaynaklı k
 
 Katkılarınızı bekliyoruz! Tartışmalar ve destek için [Discord topluluğumuza](https://discord.gg/2BJehJZVH5) katılın.
 
+### Market’e sunucu ekleme
+
+Bir MCP sunucusunu listelemek için yalnızca `servers/<server-id>.json` dosyasını ekleyen bir pull request açın. [Mevcut yapılandırmaları](servers/) örnek alarak kurulum gereksinimlerini, kimlik doğrulama yöntemini ve varsa ücretleri belirtin. Göndermeden önce depo kökünde `node scripts/validate-servers.js` komutunu çalıştırın. Otomatik oluşturulan `servers.json` dosyasını PR’a dahil etmeyin.
+
 ## ❤️ Sponsor Olun
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
