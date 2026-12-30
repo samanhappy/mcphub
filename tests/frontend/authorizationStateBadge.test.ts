@@ -17,19 +17,11 @@ const render = (props: Partial<ComponentProps<typeof ServerStatusDot>>) =>
 
 describe('ServerStatusDot authorization actions', () => {
   it.each(['unknown', 'authorized'] as const)(
-    'shows only Online for %s with credentials',
+    'shows only Online for %s',
     (authorizationState) => {
-      expect(render({ authorizationState, hasStoredCredentials: true })).toBe(render({}));
+      expect(render({ authorizationState })).toBe(render({}));
     },
   );
-
-  it('keeps Online alongside optional authorization', () => {
-    const html = render({ authorizationState: 'unknown', hasStoredCredentials: false });
-    expect(html).toContain('status.online');
-    expect(html).toContain('<button type="button"');
-    expect(html).toContain('status.authorize');
-    expect(html).toContain('↗');
-  });
 
   it.each(['connected', 'oauth_required'] as const)(
     'offers just Reauthorize after rejection when %s',
@@ -37,7 +29,6 @@ describe('ServerStatusDot authorization actions', () => {
       const html = render({
         status,
         authorizationState: 'unauthorized',
-        hasStoredCredentials: true,
       });
       expect(html.match(/<button/g)).toHaveLength(1);
       expect(html).toContain('status.reauthorize');

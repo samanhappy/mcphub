@@ -20,6 +20,7 @@ import {
   Edit3,
   Trash2,
   DownloadCloud,
+  LogIn,
   LogOut,
   ScrollText,
   Package,
@@ -252,6 +253,13 @@ const ServerCard = ({
     server.config?.command === 'npx' || server.config?.command === 'uvx';
   const packageVersion = supportsReinstall ? server.packageVersion : undefined;
   const displayedVersion = packageVersion || server.version;
+  const showOptionalAuthorize =
+    enabled &&
+    server.status === 'connected' &&
+    server.config?.oauth?.identityMode !== 'personal' &&
+    server.config?.oauth?.enabled !== false &&
+    server.oauth?.authorizationState === 'unknown' &&
+    !server.oauth.connected;
   const supportsOAuthDisconnect = Boolean(server.config?.oauth?.identityMode !== 'personal' && server.oauth?.connected && onOAuthDisconnect);
 
   const handleToggle = async (nextEnabled: boolean) => {
@@ -852,7 +860,7 @@ const ServerCard = ({
           </div>
 
           {/* Status */}
-          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery && server.status !== 'connected' ? ' hub-server-card-recovering' : ''}${server.oauth?.authorizationState ? ' hub-server-card-status-with-auth' : ''}`}>
+          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery && server.status !== 'connected' ? ' hub-server-card-recovering' : ''}`}>
             {!server.requestScoped &&
             server.config?.oauth?.enabled !== false &&
             server.config?.oauth?.identityMode === 'personal' ? (
@@ -865,7 +873,6 @@ const ServerCard = ({
                 requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
                 authorizationState={server.oauth?.authorizationState}
-                hasStoredCredentials={server.oauth?.connected === true}
                 className="hub-server-card-status"
               />
             )}
@@ -1106,6 +1113,20 @@ const ServerCard = ({
                         style={{ color: 'var(--hub-ink)' }}
                       >
                         <DownloadCloud size={13} /> {t('server.reinstall')}
+                      </button>
+                    )}
+                    {showOptionalAuthorize && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          setShowMenu(false);
+                          void handleOAuth(e);
+                        }}
+                        disabled={isAuthorizingOAuth}
+                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ color: 'var(--hub-ink)' }}
+                      >
+                        <LogIn size={13} /> {t('status.authorize')}
                       </button>
                     )}
                     {supportsOAuthDisconnect && (

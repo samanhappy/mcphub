@@ -90,3 +90,17 @@ test('the links are hidden from users who cannot open the Logs page', () => {
   mockUser = { username: 'member', isAdmin: false };
   expect(renderOpenCard()).not.toContain('common.moreActions');
 });
+
+test('the card menu offers optional authorization only while online without credentials', () => {
+  const oauth = { authorizationState: 'unknown' } as const;
+  const html = renderOpenCard({ status: 'connected', oauth });
+  expect(html).toContain('status.online');
+  expect(html.indexOf('status.authorize')).toBeGreaterThan(html.indexOf('server.viewLogs'));
+  expect(
+    renderOpenCard({ status: 'connected', oauth: { ...oauth, connected: true } }),
+  ).not.toContain('status.authorize');
+  expect(renderOpenCard({ status: 'disconnected', oauth })).not.toContain('status.authorize');
+  expect(renderOpenCard({ status: 'connected', oauth, enabled: false })).not.toContain(
+    'status.authorize',
+  );
+});
