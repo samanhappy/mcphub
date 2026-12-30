@@ -319,6 +319,7 @@ export const isApiAuthExemptPath = (
     : null;
   return (
     reqPath === '/auth/login' ||
+    reqPath === '/auth/totp/login' ||
     reqPath === '/auth/register' ||
     reqPath === '/auth/passkey/options' ||
     reqPath === '/auth/passkey/login' ||

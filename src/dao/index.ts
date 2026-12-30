@@ -34,6 +34,7 @@ export * from './DatabaseDaoFactory.js';
 
 export * from './OAuthApprovalDao.js';
 export * from './PasskeyDao.js';
+export * from './TotpDao.js';
 export * from './ExternalIdentityDao.js';
 export * from './BrandingAssetDao.js';
 export * from './BrandingAssetDaoDbImpl.js';

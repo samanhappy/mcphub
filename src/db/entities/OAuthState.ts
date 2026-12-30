@@ -14,6 +14,8 @@ export class OAuthState {
     | 'authorization_code'
     | 'registration'
     | 'passkey_challenge'
+    | 'totp_setup'
+    | 'totp_login'
     | 'id_jag_jti'
     | 'compromised_family';
 

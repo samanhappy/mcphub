@@ -132,6 +132,8 @@ export type LocalLoginFailureReason =
   | 'unknown_user'
   | 'account_disabled'
   | 'invalid_password'
+  | 'invalid_totp'
+  | 'totp_locked'
   | 'lookup_error';
 
 export type RecordLoginAuditInput =
@@ -141,7 +143,7 @@ export type RecordLoginAuditInput =
     }
   | {
       outcome: 'failure';
-      reason: 'account_disabled' | 'invalid_password';
+      reason: 'account_disabled' | 'invalid_password' | 'invalid_totp' | 'totp_locked';
       verifiedTargetUsername: string;
     }
   | {

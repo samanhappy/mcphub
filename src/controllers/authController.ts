@@ -14,7 +14,11 @@ import {
   createUser,
   updateUserPassword,
 } from '../models/User.js';
-import { getSystemConfigDao } from '../dao/DaoFactory.js';
+import { getSystemConfigDao, getTotpDao } from '../dao/DaoFactory.js';
+import {
+  issueTotpLoginChallenge,
+  verifyTotpForUser,
+} from '../services/totpService.js';
 import { isRegistrationUsernameReserved } from '../services/registrationService.js';
 import { getDataService } from '../services/services.js';
 import { DataService } from '../services/dataService.js';
@@ -139,6 +143,80 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     const version = getPackageVersion();
     const isUsingDefaultPassword =
       user.username === 'admin' && user.isAdmin && isDefaultPassword(password) && version !== 'dev';
+
+    // Require second factor when TOTP 2FA is enabled for this account
+    const totpRecord = await getTotpDao().findByUsername(user.username);
+    if (totpRecord) {
+      const { totpCode, recoveryCode } = req.body ?? {};
+      const hasInlineSecondFactor =
+        (typeof totpCode === 'string' && totpCode.trim() !== '') ||
+        (typeof recoveryCode === 'string' && recoveryCode.trim() !== '');
+
+      if (!hasInlineSecondFactor) {
+        const twoFactorToken = issueTotpLoginChallenge(user, Boolean(isUsingDefaultPassword));
+        res.json({
+          success: true,
+          requiresTwoFactor: true,
+          twoFactorToken,
+          methods: ['totp', 'recovery'],
+        });
+        return;
+      }
+
+      const totpResult = await verifyTotpForUser(user, {
+        code: totpCode,
+        recoveryCode,
+      });
+      if (totpResult.status === 'locked') {
+        await recordLoginAuditEvent(req, {
+          outcome: 'failure',
+          reason: 'totp_locked',
+          verifiedTargetUsername: user.username,
+        });
+        res.status(429).json({
+          success: false,
+          code: 'totp_locked',
+          lockedUntil: totpResult.lockedUntil,
+          message: t('api.errors.totp_locked'),
+        });
+        return;
+      }
+      if (totpResult.status !== 'ok') {
+        await recordLoginAuditEvent(req, {
+          outcome: 'failure',
+          reason: 'invalid_totp',
+          verifiedTargetUsername: user.username,
+        });
+        res.status(401).json({
+          success: false,
+          code: 'totp_code_invalid',
+          message: t('api.errors.totp_code_invalid'),
+        });
+        return;
+      }
+
+      const token = signDashboardToken(user);
+      await recordLoginAuditEvent(req, {
+        outcome: 'success',
+        verifiedUsername: user.username,
+      });
+      res.json({
+        success: true,
+        message: t('api.success.login_successful'),
+        token,
+        user: {
+          username: user.username,
+          isAdmin: user.isAdmin,
+          allowStdioInstall: Boolean(user.allowStdioInstall),
+          permissions: dataService.getPermissions(user),
+        },
+        isUsingDefaultPassword,
+        ...(totpResult.recoveryCodesRemaining !== undefined
+          ? { recoveryCodesRemaining: totpResult.recoveryCodesRemaining }
+          : {}),
+      });
+      return;
+    }
 
     const token = signDashboardToken(user);
     await recordLoginAuditEvent(req, {

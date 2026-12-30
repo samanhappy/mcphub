@@ -55,7 +55,11 @@ const LoginPage: React.FC = () => {
   const [oidcEmailClaim, setOidcEmailClaim] = useState('email');
   const [oidcProviderId, setOidcProviderId] = useState<string>('oidc');
   const [showDefaultPasswordWarning, setShowDefaultPasswordWarning] = useState(false);
-  const { login, loginWithPasskey, register, auth } = useAuth();
+  const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false);
+  const { login, loginWithTotp, loginWithPasskey, register, auth } = useAuth();
   const [passkeySupport] = useState(passkeysSupported);
   const location = useLocation();
   const navigate = useNavigate();
@@ -176,7 +180,12 @@ const LoginPage: React.FC = () => {
         return;
       }
       const result = await login(username, password);
-      if (result.success) {
+      if (result.requiresTwoFactor && result.twoFactorToken) {
+        setTwoFactorToken(result.twoFactorToken);
+        setTotpCode('');
+        setRecoveryCode('');
+        setUseRecoveryCode(false);
+      } else if (result.success) {
         if (result.isUsingDefaultPassword) setShowDefaultPasswordWarning(true);
         else redirectAfterLogin();
       } else {
@@ -246,6 +255,44 @@ const LoginPage: React.FC = () => {
       setSocialError(t('auth.passkeyLoginFailed'));
     } finally {
       setSocialLoading(null);
+    }
+  };
+
+  const handleTwoFactorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!twoFactorToken) return;
+    setError(null);
+    setSocialError(null);
+    setLoading(true);
+    try {
+      const result = await loginWithTotp({
+        twoFactorToken,
+        ...(useRecoveryCode ? { recoveryCode: recoveryCode.trim() } : { code: totpCode.trim() }),
+      });
+      if (result.success) {
+        if (result.isUsingDefaultPassword) setShowDefaultPasswordWarning(true);
+        else redirectAfterLogin();
+        return;
+      }
+      if (result.code === 'totp_locked') {
+        setError(t('twoFactor.lockedError'));
+      } else if (result.code === 'totp_challenge_invalid') {
+        setTwoFactorToken(null);
+        setError(t('twoFactor.challengeExpired'));
+      } else {
+        setError(
+          isServerUnavailableError(result.message)
+            ? t('auth.serverUnavailable')
+            : t('twoFactor.invalidCode'),
+        );
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : undefined;
+      setError(
+        isServerUnavailableError(message) ? t('auth.serverUnavailable') : t('twoFactor.invalidCode'),
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -354,7 +401,111 @@ const LoginPage: React.FC = () => {
               boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
             }}
           >
-            {!passwordLoginDisabled && (
+            {!passwordLoginDisabled && twoFactorToken && (
+              <form className="space-y-3" onSubmit={handleTwoFactorSubmit}>
+                <div className="space-y-1">
+                  <div className="text-sm font-medium">{t('twoFactor.loginTitle')}</div>
+                  <p className="hub-sub">
+                    {useRecoveryCode
+                      ? t('twoFactor.loginRecoveryPrompt')
+                      : t('twoFactor.loginCodePrompt')}
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="two-factor-code" className="hub-sect block" style={{ marginBottom: 6 }}>
+                    {useRecoveryCode
+                      ? t('twoFactor.recoveryCodeLabel')
+                      : t('twoFactor.verificationCodeLabel')}
+                  </label>
+                  {useRecoveryCode ? (
+                    <input
+                      id="two-factor-code"
+                      name="recoveryCode"
+                      type="text"
+                      autoComplete="off"
+                      required
+                      autoFocus
+                      className="hub-input font-mono uppercase"
+                      placeholder="XXXX-XXXX"
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value)}
+                    />
+                  ) : (
+                    <input
+                      id="two-factor-code"
+                      name="totpCode"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      className="hub-input font-mono tracking-widest"
+                      placeholder="123456"
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    />
+                  )}
+                </div>
+
+                {formError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 7,
+                      border: '1px solid oklch(0.85 0.1 25)',
+                      background: 'oklch(0.97 0.03 25)',
+                      color: 'oklch(0.4 0.18 25)',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <AlertCircle size={13} className="flex-shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="hub-btn primary w-full justify-center"
+                  style={{ height: 34 }}
+                >
+                  {loading ? t('common.loading') : t('twoFactor.verifyAction')}
+                </button>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <button
+                    type="button"
+                    className="text-[var(--hub-ink-3)] underline hover:text-[var(--hub-ink)]"
+                    onClick={() => {
+                      setUseRecoveryCode((prev) => !prev);
+                      setError(null);
+                    }}
+                  >
+                    {useRecoveryCode
+                      ? t('twoFactor.useAuthenticatorInstead')
+                      : t('twoFactor.useRecoveryInstead')}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-[var(--hub-ink-3)] hover:text-[var(--hub-ink)]"
+                    onClick={() => {
+                      setTwoFactorToken(null);
+                      setTotpCode('');
+                      setRecoveryCode('');
+                      setError(null);
+                    }}
+                  >
+                    {t('common.back')}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {!passwordLoginDisabled && !twoFactorToken && (
               <form className="space-y-3" onSubmit={handleSubmit}>
                 <div>
                   <label
@@ -464,7 +615,111 @@ const LoginPage: React.FC = () => {
 
             {showAlternatives && (
               <div className={passwordLoginDisabled ? 'space-y-3' : 'mt-5 space-y-3'}>
-                {!passwordLoginDisabled && (
+                {!passwordLoginDisabled && twoFactorToken && (
+              <form className="space-y-3" onSubmit={handleTwoFactorSubmit}>
+                <div className="space-y-1">
+                  <div className="text-sm font-medium">{t('twoFactor.loginTitle')}</div>
+                  <p className="hub-sub">
+                    {useRecoveryCode
+                      ? t('twoFactor.loginRecoveryPrompt')
+                      : t('twoFactor.loginCodePrompt')}
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="two-factor-code" className="hub-sect block" style={{ marginBottom: 6 }}>
+                    {useRecoveryCode
+                      ? t('twoFactor.recoveryCodeLabel')
+                      : t('twoFactor.verificationCodeLabel')}
+                  </label>
+                  {useRecoveryCode ? (
+                    <input
+                      id="two-factor-code"
+                      name="recoveryCode"
+                      type="text"
+                      autoComplete="off"
+                      required
+                      autoFocus
+                      className="hub-input font-mono uppercase"
+                      placeholder="XXXX-XXXX"
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value)}
+                    />
+                  ) : (
+                    <input
+                      id="two-factor-code"
+                      name="totpCode"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      className="hub-input font-mono tracking-widest"
+                      placeholder="123456"
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    />
+                  )}
+                </div>
+
+                {formError && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2"
+                    style={{
+                      padding: '8px 10px',
+                      borderRadius: 7,
+                      border: '1px solid oklch(0.85 0.1 25)',
+                      background: 'oklch(0.97 0.03 25)',
+                      color: 'oklch(0.4 0.18 25)',
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <AlertCircle size={13} className="flex-shrink-0" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="hub-btn primary w-full justify-center"
+                  style={{ height: 34 }}
+                >
+                  {loading ? t('common.loading') : t('twoFactor.verifyAction')}
+                </button>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <button
+                    type="button"
+                    className="text-[var(--hub-ink-3)] underline hover:text-[var(--hub-ink)]"
+                    onClick={() => {
+                      setUseRecoveryCode((prev) => !prev);
+                      setError(null);
+                    }}
+                  >
+                    {useRecoveryCode
+                      ? t('twoFactor.useAuthenticatorInstead')
+                      : t('twoFactor.useRecoveryInstead')}
+                  </button>
+                  <button
+                    type="button"
+                    className="text-[var(--hub-ink-3)] hover:text-[var(--hub-ink)]"
+                    onClick={() => {
+                      setTwoFactorToken(null);
+                      setTotpCode('');
+                      setRecoveryCode('');
+                      setError(null);
+                    }}
+                  >
+                    {t('common.back')}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {!passwordLoginDisabled && !twoFactorToken && (
                   <div className="flex items-center gap-3">
                     <div className="h-px flex-1" style={{ background: 'var(--hub-line)' }} />
                     <span

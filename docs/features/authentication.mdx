@@ -386,6 +386,12 @@ The flag exists purely to make local iteration painless: you can hit the dashboa
 
 Local user passwords are validated by `src/utils/passwordValidation.ts` (length and character-class rules). Failed validations on `POST /api/users` or `PUT /api/users/:username` return `400` with the failed checks under `errors`.
 
+## Two-factor authentication (TOTP)
+
+Local password accounts can optionally enable RFC 6238 TOTP two-factor authentication from **Settings → Account & Security → Two-factor authentication** (`/two-factor`). Enrollment requires re-entering the current password, scanning the QR code (or entering the Base32 key manually), and confirming a 6-digit code, after which 10 single-use recovery codes are displayed once.
+
+When 2FA is enabled, `POST /api/auth/login` returns a short-lived `twoFactorToken` challenge instead of a session JWT until a valid 6-digit authenticator code or recovery code is submitted to `POST /api/auth/totp/login` (or inline via `totpCode` / `recoveryCode` for CLI automation). Repeated failed attempts trigger a temporary per-user lockout, accepted TOTP time-steps cannot be replayed, and TOTP secrets are encrypted at rest (`MCPHUB_CREDENTIAL_ENCRYPTION_KEY` when configured, or a key derived from `JWT_SECRET`).
+
 ## See also
 
 - [Users API](/api-reference/users) — local user CRUD.

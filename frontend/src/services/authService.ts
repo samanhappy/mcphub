@@ -22,15 +22,50 @@ export const login = async (credentials: LoginCredentials): Promise<AuthResponse
       return response;
     }
 
+    if (response.success && response.requiresTwoFactor && response.twoFactorToken) {
+      return response;
+    }
+
     return {
       success: false,
       message: response.message || 'Login failed',
+      code: response.code,
+      lockedUntil: response.lockedUntil,
     };
   } catch (error) {
     console.error('Login error', { error });
     return {
       success: false,
       message: error instanceof Error ? error.message : 'An error occurred during login',
+    };
+  }
+};
+
+// Complete TOTP or recovery-code two-factor login
+export const loginWithTotp = async (payload: {
+  twoFactorToken: string;
+  code?: string;
+  recoveryCode?: string;
+}): Promise<AuthResponse> => {
+  try {
+    const response = await apiPost<AuthResponse>('/auth/totp/login', payload);
+
+    if (response.success && response.token) {
+      setToken(response.token);
+      return response;
+    }
+
+    return {
+      success: false,
+      message: response.message || 'Two-factor verification failed',
+      code: response.code,
+      lockedUntil: response.lockedUntil,
+    };
+  } catch (error) {
+    console.error('TOTP login error', { error });
+    return {
+      success: false,
+      message: error instanceof Error ? error.message : 'Two-factor verification failed',
     };
   }
 };

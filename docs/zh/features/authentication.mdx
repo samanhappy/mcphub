@@ -599,6 +599,12 @@ export LOG_LEVEL=debug
 npm start
 ```
 
+## 双因素认证（TOTP）
+
+本地密码账户可以在 **设置 → 账户与安全 → 双因素认证**（`/two-factor`）中按需启用 RFC 6238 TOTP 双因素认证。启用时需要重新验证当前密码、扫描二维码（或手动输入 Base32 密钥）并确认 6 位验证码，随后会一次性展示 10 个单次有效的恢复码。
+
+启用 2FA 后，`POST /api/auth/login` 会返回短期有效的 `twoFactorToken` 挑战而非会话 JWT，直到通过 `POST /api/auth/totp/login` 提交有效的 6 位验证码或恢复码（或在 CLI 中使用 `--totp-code` / `--recovery-code`）。连续验证失败会触发临时账户锁定，已使用的 TOTP 时间步不可重放，且密钥在存储时会加密保护（优先使用 `MCPHUB_CREDENTIAL_ENCRYPTION_KEY`，否则基于 `JWT_SECRET` 派生）。
+
 ## 安全最佳实践
 
 1. **定期更新凭据**: 定期轮换 JWT 密钥和 API 密钥

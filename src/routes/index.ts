@@ -10,6 +10,14 @@ import {
   loginWithPasskey,
   registerMyPasskey,
 } from '../controllers/passkeyController.js';
+import {
+  disableMyTotp,
+  enableMyTotp,
+  getMyTotpStatus,
+  loginWithTotp,
+  regenerateMyRecoveryCodes,
+  setupMyTotp,
+} from '../controllers/totpController.js';
 import { handleOAuthRelay } from '../controllers/oauthRelayController.js';
 import { metrics } from '../controllers/metricsController.js';
 import {
@@ -856,6 +864,17 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post('/auth/passkeys', registerMyPasskey);
   authenticatedRouter.delete('/auth/passkeys/:id', deleteMyPasskey);
 
+  // Personal TOTP two-factor authentication
+  authenticatedRouter.get('/auth/totp/status', getMyTotpStatus);
+  authenticatedRouter.post('/auth/totp/setup', authAttemptRateLimiter, setupMyTotp);
+  authenticatedRouter.post('/auth/totp/enable', authAttemptRateLimiter, enableMyTotp);
+  authenticatedRouter.post('/auth/totp/disable', authAttemptRateLimiter, disableMyTotp);
+  authenticatedRouter.post(
+    '/auth/totp/recovery-codes/regenerate',
+    authAttemptRateLimiter,
+    regenerateMyRecoveryCodes,
+  );
+
   authenticatedRouter.get('/auth/keys', requireManagementPermission('key.self.read'), getBearerKeys);
   authenticatedRouter.get(
     '/auth/keys/server-options',
@@ -1212,6 +1231,9 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
 
 
   router.post('/auth/passkey/login', authAttemptRateLimiter, loginWithPasskey);
+
+  // Public TOTP second-factor completion; exempted in isApiAuthExemptPath
+  router.post('/auth/totp/login', authAttemptRateLimiter, loginWithTotp);
 
   router.get('/auth/user', authenticatedRouteRateLimiter, auth, getCurrentUser);
 

@@ -358,6 +358,12 @@ Cờ này tồn tại thuần túy để việc lặp phát triển cục bộ t
 
 Mật khẩu người dùng cục bộ được kiểm tra bởi `src/utils/passwordValidation.ts` (quy tắc về độ dài và nhóm ký tự). Các lần kiểm tra thất bại trên `POST /api/users` hoặc `PUT /api/users/:username` trả về `400` cùng các kiểm tra không đạt trong `errors`.
 
+## Xác thực hai yếu tố (TOTP)
+
+Tài khoản mật khẩu cục bộ có thể tùy chọn bật xác thực hai yếu tố TOTP theo chuẩn RFC 6238 tại **Cài đặt → Tài khoản & Bảo mật → Xác thực hai yếu tố** (`/two-factor`). Quá trình đăng ký yêu cầu nhập lại mật khẩu hiện tại, quét mã QR (hoặc nhập thủ công khóa Base32) và xác nhận mã 6 chữ số, sau đó 10 mã khôi phục dùng một lần sẽ được hiển thị một lần duy nhất.
+
+Khi bật 2FA, `POST /api/auth/login` trả về challenge `twoFactorToken` ngắn hạn thay vì JWT phiên cho đến khi mã xác thực 6 chữ số hoặc mã khôi phục hợp lệ được gửi tới `POST /api/auth/totp/login` (hoặc truyền trực tiếp qua `totpCode` / `recoveryCode` cho CLI). Nhiều lần thử sai liên tiếp sẽ kích hoạt khóa tạm thời theo người dùng, bước thời gian TOTP đã dùng không thể phát lại và secret được mã hóa khi lưu trữ (dùng `MCPHUB_CREDENTIAL_ENCRYPTION_KEY` nếu có hoặc khóa dẫn xuất từ `JWT_SECRET`).
+
 ## Xem thêm
 
 - [API người dùng](/vi/api-reference/users) — CRUD người dùng cục bộ.

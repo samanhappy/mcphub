@@ -1,5 +1,6 @@
 import { OAuthApprovalDaoDbImpl } from './OAuthApprovalDaoDbImpl.js';
 import { PasskeyDaoDbImpl } from './PasskeyDaoDbImpl.js';
+import { TotpDaoDbImpl } from './TotpDaoDbImpl.js';
 import { BrandingAssetDaoDbImpl } from './BrandingAssetDaoDbImpl.js';
 import { ExternalIdentityDaoDbImpl } from './ExternalIdentityDaoDbImpl.js';
 import { CapabilitySnapshotDaoDbImpl } from './CapabilitySnapshotDaoDbImpl.js';
@@ -72,6 +73,10 @@ export class DatabaseDaoFactory implements DaoFactory {
 
   getPasskeyDao(): PasskeyDaoDbImpl {
     return new PasskeyDaoDbImpl();
+  }
+
+  getTotpDao(): TotpDaoDbImpl {
+    return new TotpDaoDbImpl();
   }
 
   getBrandingAssetDao(): BrandingAssetDaoDbImpl {

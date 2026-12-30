@@ -34,6 +34,7 @@ const GroupsPage = lazy(() => import('./pages/GroupsPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const OAuthApprovalsPage = lazy(() => import('./pages/OAuthApprovalsPage'));
 const PasskeysPage = lazy(() => import('./pages/PasskeysPage'));
+const TwoFactorPage = lazy(() => import('./pages/TwoFactorPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const MarketPage = lazy(() => import('./pages/MarketPage'));
 const LogsPage = lazy(() => import('./pages/LogsPage'));
@@ -91,6 +92,7 @@ function App() {
                         <Route path="/" element={<DashboardPage />} />
                         <Route path="/oauth-applications" element={<OAuthApprovalsPage />} />
                         <Route path="/passkeys" element={<PasskeysPage />} />
+                        <Route path="/two-factor" element={<TwoFactorPage />} />
                         <Route path="/credentials" element={<CredentialsPage />} />
                         <Route element={<ProtectedRoute canAccess={canViewServers} waitForCapabilities={false} />}>
                           <Route path="/servers" element={<ServersPage />} />
