@@ -69,6 +69,7 @@ import { authenticateInboundIdentity } from './inboundIdentity.js';
 import { grantRequestScopedAccess, type RequestScopedGrantSet } from './requestScopedRuntime.js';
 import { getPublicResourceUrl, getResourceMetadataUrl } from '../utils/protectedResource.js';
 import { logger } from '../utils/logger.js';
+import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { isUserAccessAllowed } from '../utils/userSession.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 
@@ -182,10 +183,7 @@ const createCombinedAbortSignal = (
 const getModernStreamKey = (scopeKey: string, subscriptionId: string | number): string =>
   `${scopeKey}\0${String(subscriptionId)}`;
 
-const cancelModernResourceSubscription = (
-  scopeKey: string,
-  requestId: unknown,
-): void => {
+const cancelModernResourceSubscription = (scopeKey: string, requestId: unknown): void => {
   if (typeof requestId !== 'string' && typeof requestId !== 'number') return;
   const bucket = activeModernResourceStreamsByKey.get(getModernStreamKey(scopeKey, requestId));
   // Multiple independent stateless clients sharing the same bearer key can reuse
@@ -239,8 +237,9 @@ const serveModernResourceSubscription = async (
   const server = await getMcpServer(undefined, group);
   const capabilities = server.getCapabilities();
   const serverInfo = {
-    name: (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
-      ?.name ?? config.mcpHubName,
+    name:
+      (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
+        ?.name ?? config.mcpHubName,
     version:
       (server as unknown as { _serverInfo?: { name?: string; version?: string } })._serverInfo
         ?.version ?? config.mcpHubVersion,
@@ -660,7 +659,7 @@ type BearerAuthResult =
     }
   | {
       valid: false;
-      reason: 'missing' | 'invalid' | 'forbidden' | 'unavailable';
+      reason: 'missing' | 'invalid' | 'scope' | 'forbidden' | 'unavailable';
     };
 
 const resolveMcpRouteKind = (group?: string): AuthorizationRouteKind | undefined => {
@@ -764,191 +763,177 @@ export const findBearerScopeGroup = findRouteGroup;
 const isSmartRoutingRoute = (groupParam?: string): boolean =>
   groupParam === '$smart' || Boolean(groupParam?.startsWith('$smart/'));
 
-// A personal 'servers' key names server IDs, so the route target is resolved
-// against the owner's live visible servers instead of the raw parameter. Server
-// routes are name-based everywhere else, so only a name match is accepted.
-const isPersonalServerRouteAllowed = async (
-  key: BearerKey,
-  owner: IUser | null | undefined,
-  routeParam: string,
-): Promise<boolean> => {
-  if (await findBearerScopeGroup(routeParam)) {
-    return false;
-  }
-  const visible = await listVisiblePersonalKeyServers(owner ?? null);
-  const matched = visible.find(({ name }) => name === routeParam);
-  return Boolean(matched && key.allowedServers?.includes(matched.id));
+type ScopeTarget = {
+  kind: 'global' | 'smart' | 'group' | 'server' | 'unresolved';
+  id?: string;
+  name?: string;
+  memberCount?: number;
 };
 
-const isBearerKeyAllowedForRequest = async (
+type ScopeDenial = {
+  code:
+    | 'personal_servers_requires_allowed_server'
+    | 'personal_servers_group_not_allowed'
+    | 'personal_servers_route_not_visible'
+    | 'smart_route_not_allowed'
+    | 'global_route_not_allowed'
+    | 'unsupported_scope'
+    | 'excluded_group'
+    | 'group_all_servers_excluded'
+    | 'group_not_in_allowed_groups'
+    | 'group_not_contained_in_allowed_servers'
+    | 'excluded_server'
+    | 'groups_key_on_server_route'
+    | 'server_not_in_allowed_servers'
+    | 'route_not_found'
+    | 'scope_check_failed';
+  target: ScopeTarget;
+};
+
+const groupTarget = (group: IGroup): ScopeTarget => ({
+  kind: 'group',
+  id: group.id,
+  name: group.name,
+  memberCount: Array.isArray(group.servers) ? group.servers.length : undefined,
+});
+
+// Return the first failed predicate together with the target already resolved for authorization.
+const getBearerScopeDenial = async (
   req: Request,
   key: BearerKey,
   resolvedGroup: IGroup | null | undefined,
   allowPersonalServerScope: boolean,
   allowServerScopedGlobalRoute: boolean,
   owner?: IUser | null,
-): Promise<boolean> => {
+): Promise<ScopeDenial | undefined> => {
+  const raw = req.params?.group;
+  const smart = resolvedGroup === undefined && isSmartRoutingRoute(raw);
+  const unresolved: ScopeTarget = { kind: smart ? 'smart' : raw ? 'unresolved' : 'global' };
   if (key.kind === 'user' && key.accessType === 'servers') {
     if (!allowPersonalServerScope || !key.allowedServers?.length) {
-      return false;
+      return { code: 'personal_servers_requires_allowed_server', target: unresolved };
     }
-    // This key grants named servers only: the shared endpoint and per-server
-    // routes are allowed, group and smart-routing routes are not.
-    if (isSmartRoutingRoute(req.params?.group)) {
-      return false;
+    if (isSmartRoutingRoute(raw)) {
+      return { code: 'smart_route_not_allowed', target: { kind: 'smart' } };
     }
-    const routeParam = normalizeBearerScopeParam(req.params?.group);
-    return routeParam ? isPersonalServerRouteAllowed(key, owner, routeParam) : true;
+    const routeParam = normalizeBearerScopeParam(raw);
+    if (!routeParam) return;
+    const group = await findBearerScopeGroup(routeParam);
+    if (group) return { code: 'personal_servers_group_not_allowed', target: groupTarget(group) };
+    // Personal keys name server IDs, but routes match names in the owner's live catalog.
+    const visible = await listVisiblePersonalKeyServers(owner ?? null);
+    const matched = visible.find(({ name }) => name === routeParam);
+    if (!matched) return { code: 'personal_servers_route_not_visible', target: unresolved };
+    if (!key.allowedServers.includes(matched.id)) {
+      return {
+        code: 'server_not_in_allowed_servers',
+        target: { kind: 'server', id: matched.id, name: matched.name },
+      };
+    }
+    return;
   }
   if (key.kind === 'user' && key.accessType !== 'all' && key.accessType !== 'groups') {
-    return false;
+    return { code: 'unsupported_scope', target: unresolved };
   }
+  if (key.accessType === 'all') return;
 
-  const paramValue =
-    resolvedGroup !== undefined ? req.params.group : normalizeBearerScopeParam(req.params?.group);
-
-  // accessType 'all' allows all requests
-  if (key.accessType === 'all') {
-    return true;
-  }
-
-  // No parameter value means global route. 'exclude' keys may use it; the
-  // per-server exclusions are applied to the listings and calls themselves.
-  // A 'servers' allowlist may use it too, bounded by the request scope that
-  // filters every listing and call to the named servers.
+  const paramValue = resolvedGroup !== undefined ? raw : normalizeBearerScopeParam(raw);
   if (!paramValue) {
-    if (key.accessType === 'exclude') {
-      return true;
-    }
-    return (
+    // Listings and calls apply the per-server restrictions on the shared endpoint.
+    if (key.accessType === 'exclude') return;
+    if (
       allowServerScopedGlobalRoute &&
       key.accessType === 'servers' &&
-      Boolean(key.allowedServers?.length) &&
-      !isSmartRoutingRoute(req.params?.group)
-    );
+      key.allowedServers?.length &&
+      !smart
+    )
+      return;
+    return {
+      code: smart ? 'smart_route_not_allowed' : 'global_route_not_allowed',
+      target: unresolved,
+    };
   }
 
   try {
     const serverDao = getServerDao();
-    const isExcludeScope = key.accessType === 'exclude';
-    const excludedGroups = isExcludeScope ? (key.excludedGroups ?? []) : [];
-    const excludedServers = isExcludeScope ? new Set(await resolveExcludedServerNames(key)) : null;
-
-    // Step 1: Try to match as a group (by name or id), since group has higher priority
-    const matchedGroup =
+    const excludedServers =
+      key.accessType === 'exclude' ? new Set(await resolveExcludedServerNames(key)) : null;
+    // Group lookup takes precedence over a server with the same name.
+    const group =
       resolvedGroup !== undefined ? resolvedGroup : await findBearerScopeGroup(paramValue);
-
-    if (matchedGroup) {
-      // Matched as a group
-      if (isExcludeScope) {
-        if (
-          excludedGroups.includes(matchedGroup.name) ||
-          excludedGroups.includes(matchedGroup.id)
-        ) {
-          return false;
+    if (group) {
+      const target = groupTarget(group);
+      if (excludedServers) {
+        if (key.excludedGroups?.includes(group.name) || key.excludedGroups?.includes(group.id)) {
+          return { code: 'excluded_group', target };
         }
-        const groupServerNames = getGroupServerNames(matchedGroup.servers);
-        // Reject when nothing would remain, rather than exposing an empty catalog.
-        if (
-          groupServerNames.length > 0 &&
-          groupServerNames.every((name) => excludedServers!.has(name))
-        ) {
-          return false;
+        const names = getGroupServerNames(group.servers);
+        if (names.length && names.every((name) => excludedServers.has(name))) {
+          return { code: 'group_all_servers_excluded', target };
         }
-        return true;
+        return;
       }
 
       // A UUID scope denotes an ID even when a legacy group uses it as a name.
       const allowedGroups = key.allowedGroups ?? [];
       const groupAllowed =
-        allowedGroups.includes(matchedGroup.id) ||
-        (key.kind !== 'user' &&
-          !isGroupRouteId(matchedGroup.name) &&
-          allowedGroups.includes(matchedGroup.name));
-      if (key.accessType === 'groups') return groupAllowed;
-
-      if (key.accessType === 'servers') {
-        // For server-scoped keys, the group is only accessible when every
-        // server in it is allowed (full containment). A key scoped to one
-        // group member must not gain access to the whole group (GHSA-454m-4vm6-842f).
-        const allowedServers = key.allowedServers || [];
-        if (allowedServers.length === 0) {
-          return false;
-        }
-
-        if (!Array.isArray(matchedGroup.servers)) {
-          return false;
-        }
-
-        const groupServerNames = matchedGroup.servers.map((server) =>
-          typeof server === 'string' ? server : server.name,
-        );
-        if (groupServerNames.length === 0) {
-          return false;
-        }
-        return groupServerNames.every((name) => allowedServers.includes(name));
-      }
-
-      if (key.accessType === 'custom') {
-        // For custom-scoped keys, check if the group is allowed OR if any server in the group is allowed
-        const allowedServers = key.allowedServers || [];
-        if (groupAllowed) {
-          return true;
-        }
-
-        // Check if any server in the group is allowed. Require full
-        // containment: a key scoped to one group member must not gain access
-        // to the whole group (GHSA-454m-4vm6-842f).
-        if (allowedServers.length > 0 && Array.isArray(matchedGroup.servers)) {
-          const groupServerNames = matchedGroup.servers.map((server) =>
-            typeof server === 'string' ? server : server.name,
-          );
-          if (groupServerNames.length === 0) {
-            return false;
-          }
-          return groupServerNames.every((name) => allowedServers.includes(name));
-        }
-
-        return false;
-      }
-
-      // Unknown accessType with matched group
-      return false;
-    }
-
-    // Step 2: Not a group, try to match as a server name
-    const matchedServer = await serverDao.findById(paramValue);
-
-    if (matchedServer) {
-      // Matched as a server
-      if (isExcludeScope) {
-        return !excludedServers!.has(matchedServer.name);
-      }
-
+        allowedGroups.includes(group.id) ||
+        (key.kind !== 'user' && !isGroupRouteId(group.name) && allowedGroups.includes(group.name));
       if (key.accessType === 'groups') {
-        // For group-scoped keys, server access is not allowed
-        return false;
+        return groupAllowed ? undefined : { code: 'group_not_in_allowed_groups', target };
       }
-
+      if (key.accessType === 'custom' && groupAllowed) return;
       if (key.accessType === 'servers' || key.accessType === 'custom') {
-        // For server-scoped or custom-scoped keys, check if the server is in allowedServers
-        const allowedServers = key.allowedServers || [];
-        return allowedServers.includes(matchedServer.name);
+        // Require full containment, including for custom keys without a group grant
+        // (GHSA-454m-4vm6-842f). Never drop malformed members before checking.
+        const allowed = key.allowedServers ?? [];
+        if (
+          allowed.length &&
+          Array.isArray(group.servers) &&
+          group.servers.length &&
+          group.servers.every((server) =>
+            allowed.includes(typeof server === 'string' ? server : server.name),
+          )
+        ) {
+          return;
+        }
+        return { code: 'group_not_contained_in_allowed_servers', target };
       }
-
-      // Unknown accessType with matched server
-      return false;
+      return { code: 'unsupported_scope', target };
     }
 
-    // Step 3: Not a valid group or server, deny access
-    logger.warn(
-      `Bearer key access denied: parameter '${paramValue}' does not match any group or server`,
-    );
-    return false;
+    const server = await serverDao.findById(paramValue);
+    if (!server) return { code: 'route_not_found', target: unresolved };
+    const target: ScopeTarget = { kind: 'server', name: server.name, id: server.id };
+    if (excludedServers) {
+      return excludedServers.has(server.name) ? { code: 'excluded_server', target } : undefined;
+    }
+    if (key.accessType === 'groups') return { code: 'groups_key_on_server_route', target };
+    if (key.accessType === 'servers' || key.accessType === 'custom') {
+      return key.allowedServers?.includes(server.name)
+        ? undefined
+        : { code: 'server_not_in_allowed_servers', target };
+    }
+    return { code: 'unsupported_scope', target };
   } catch (error) {
-    logger.error('Error checking bearer key request access:', error);
-    return false;
+    logger.error('Error checking bearer key request access', summarizeErrorForLogging(error));
+    return { code: 'scope_check_failed', target: unresolved };
   }
+};
+
+const authLogContext = (req: Request) => ({
+  route: req.route?.path,
+  param: req.params?.group?.slice(0, 160),
+  user: req.params?.user?.slice(0, 80),
+  ip: req.ip,
+});
+
+const invalidBearer = (
+  req: Request,
+  code: 'invalid' | 'unmatched' = 'invalid',
+): BearerAuthResult => {
+  logger.warn('Invalid bearer token', { code, outcome: 'denied', ...authLogContext(req) });
+  return { valid: false, reason: 'invalid' };
 };
 
 const attachExcludedServerNames = async (
@@ -984,12 +969,12 @@ const resolveUserLevelKeyUser = async (req: Request, key: BearerKey): Promise<Be
   }
 
   if (!key.owner) {
-    return { valid: false, reason: 'invalid' };
+    return invalidBearer(req);
   }
 
   const user = await getUserDao().findByUsername(key.owner);
   if (!user || !(await isUserAccessAllowed(user))) {
-    return { valid: false, reason: 'invalid' };
+    return invalidBearer(req);
   }
 
   const requestedUsername = req.params.user;
@@ -1067,13 +1052,13 @@ export const validateBearerAuth = async (
       return { valid: false, reason: 'missing' };
     }
     if (!isHostedApiKey(hostedToken)) {
-      return { valid: false, reason: 'invalid' };
+      return invalidBearer(req);
     }
 
     try {
       const hostedAuth = await validateHostedBearer(hostedToken);
       if (!hostedAuth) {
-        return { valid: false, reason: 'invalid' };
+        return invalidBearer(req);
       }
 
       return {
@@ -1106,7 +1091,7 @@ export const validateBearerAuth = async (
       : undefined,
   );
   if (forwardAuthResult.status === 'rejected') {
-    return { valid: false, reason: 'invalid' };
+    return invalidBearer(req);
   }
   if (forwardAuthResult.status === 'authenticated') {
     const requestedUsername = req.params.user;
@@ -1132,7 +1117,7 @@ export const validateBearerAuth = async (
     surface: 'mcp',
   });
   if (inboundIdentityResult.status === 'rejected') {
-    return { valid: false, reason: 'invalid' };
+    return invalidBearer(req);
   }
   if (inboundIdentityResult.status === 'authenticated') {
     const requestedUsername = req.params.user;
@@ -1154,99 +1139,16 @@ export const validateBearerAuth = async (
     };
   }
 
-  if (!enableBearerAuth) {
-    if (!hasBearerHeader) {
-      return { valid: true };
-    }
-
-    const token = presentedToken;
-    if (!token) {
-      return { valid: true };
-    }
-
-    const matchingKey = enabledKeys.find((key) => bearerKeyMatches(key, token));
-    if (matchingKey) {
-      const userKeyResult = await resolveUserLevelKeyUser(req, matchingKey);
-      if (!userKeyResult.valid) {
-        return matchingKey.kind === 'user' ? userKeyResult : { valid: true };
-      }
-      const allowed = await isBearerKeyAllowedForRequest(
-        req,
-        matchingKey,
-        resolvedGroup,
-        allowPersonalServerScope,
-        allowServerScopedGlobalRoute,
-        userKeyResult.user,
-      );
-      if (allowed) {
-        scheduleBearerKeyUsage(matchingKey.id);
-        logger.log(
-          `Bearer key recognized (auth disabled): id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
-        );
-        return attachAllowedServerNames(
-          matchingKey,
-          await attachExcludedServerNames(matchingKey, userKeyResult),
-        );
-      }
-
-      logger.warn(
-        `Bearer key matched but rejected due to scope restrictions (auth disabled): id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
-      );
-      return matchingKey.kind === 'user' || resolvedGroup !== undefined
-        ? { valid: false, reason: 'invalid' }
-        : { valid: true };
-    }
-
-    const oauthUser = await resolveOAuthUserFromToken(
-      token,
-      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
-    );
-    if (oauthUser) {
-      logger.log('Recognized OAuth bearer token (auth disabled)');
-      return oauthUserResult(req, oauthUser);
-    }
-
-    if (isOAuthServerEnabled()) {
-      const grant = await getOAuthTokenDao().findByAccessToken(token);
-      if (grant && (await getUserDao().findByUsername(grant.username))?.disabled) {
-        return { valid: false, reason: 'invalid' };
-      }
-    }
-    return { valid: true };
+  if (!presentedToken) {
+    return enableBearerAuth ? { valid: false, reason: 'missing' } : { valid: true };
   }
 
-  if (!hasBearerHeader) {
-    return { valid: false, reason: 'missing' };
-  }
-
-  const token = presentedToken;
-  if (!token) {
-    return { valid: false, reason: 'missing' };
-  }
-
-  if (enabledKeys.length === 0) {
-    const oauthUser = await resolveOAuthUserFromToken(
-      token,
-      resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
-    );
-    if (oauthUser) {
-      logger.log('Authenticated request using OAuth bearer token without configured keys');
-      return oauthUserResult(req, oauthUser);
-    }
-
-    logger.warn(
-      'Bearer authentication failed: no configured keys and token is not a valid OAuth token',
-    );
-    return { valid: false, reason: 'invalid' };
-  }
-
-  const matchingKey = enabledKeys.find((key) => bearerKeyMatches(key, token));
+  const matchingKey = enabledKeys.find((key) => bearerKeyMatches(key, presentedToken));
   if (matchingKey) {
     const userKeyResult = await resolveUserLevelKeyUser(req, matchingKey);
-    if (!userKeyResult.valid) {
-      return userKeyResult;
-    }
-    const allowed = await isBearerKeyAllowedForRequest(
+    if (!userKeyResult.valid) return userKeyResult;
+
+    const denial = await getBearerScopeDenial(
       req,
       matchingKey,
       resolvedGroup,
@@ -1254,16 +1156,30 @@ export const validateBearerAuth = async (
       allowServerScopedGlobalRoute,
       userKeyResult.user,
     );
-    if (!allowed) {
-      logger.warn(
-        `Bearer key rejected due to scope restrictions: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
-      );
-      return { valid: false, reason: 'invalid' };
+    if (denial) {
+      // With auth disabled, MCP can ignore an out-of-scope system key. REST
+      // callers pass a resolved group or null and still enforce its scope.
+      const ignored =
+        !enableBearerAuth && matchingKey.kind !== 'user' && resolvedGroup === undefined;
+      const { id, name, kind = 'system', owner, accessType } = matchingKey;
+      logger.warn('Bearer scope mismatch', {
+        ...denial,
+        outcome: ignored ? 'ignored' : 'denied',
+        authEnabled: enableBearerAuth,
+        principal: { id, name, kind, owner },
+        accessType,
+        allowedServerCount: matchingKey.allowedServers?.length,
+        allowedGroupCount: matchingKey.allowedGroups?.length,
+        excludedServerCount: matchingKey.excludedServers?.length,
+        excludedGroupCount: matchingKey.excludedGroups?.length,
+        ...authLogContext(req),
+      });
+      return ignored ? { valid: true } : { valid: false, reason: 'scope' };
     }
-
     scheduleBearerKeyUsage(matchingKey.id);
+    const action = enableBearerAuth ? 'authenticated' : 'recognized (auth disabled)';
     logger.log(
-      `Bearer key authenticated: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
+      `Bearer key ${action}: id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
     );
     return attachAllowedServerNames(
       matchingKey,
@@ -1272,16 +1188,28 @@ export const validateBearerAuth = async (
   }
 
   const oauthUser = await resolveOAuthUserFromToken(
-    token,
+    presentedToken,
     resolveExpectedResourceForRequest(req, systemConfig, allowLegacySseSessionResource),
   );
   if (oauthUser) {
-    logger.log('Authenticated request using OAuth bearer token (no matching static key)');
+    logger.log(
+      !enableBearerAuth
+        ? 'Recognized OAuth bearer token (auth disabled)'
+        : enabledKeys.length === 0
+          ? 'Authenticated request using OAuth bearer token without configured keys'
+          : 'Authenticated request using OAuth bearer token (no matching static key)',
+    );
     return oauthUserResult(req, oauthUser);
   }
 
-  logger.warn('Bearer authentication failed: token did not match any key or OAuth user');
-  return { valid: false, reason: 'invalid' };
+  if (enableBearerAuth) return invalidBearer(req, 'unmatched');
+  if (isOAuthServerEnabled()) {
+    const grant = await getOAuthTokenDao().findByAccessToken(presentedToken);
+    if (grant && (await getUserDao().findByUsername(grant.username))?.disabled) {
+      return invalidBearer(req);
+    }
+  }
+  return { valid: true };
 };
 
 const buildSessionOwner = (
@@ -1584,7 +1512,7 @@ const escapeHeaderValue = (value: string): string => {
 const sendBearerAuthError = async (
   req: Request,
   res: Response,
-  reason: 'missing' | 'invalid' | 'forbidden' | 'unavailable',
+  reason: Extract<BearerAuthResult, { valid: false }>['reason'],
 ): Promise<void> => {
   if (reason === 'forbidden') {
     res.status(403).json({
@@ -1617,11 +1545,9 @@ const sendBearerAuthError = async (
     headerParts.push(`resource_metadata="${escapeHeaderValue(resourceMetadataUrl)}"`);
   }
 
-  logger.warn(
-    reason === 'missing'
-      ? 'Bearer authentication required but no authorization header was provided'
-      : 'Bearer authentication failed due to invalid bearer token',
-  );
+  if (reason === 'missing') {
+    logger.warn('Bearer authentication required but no authorization header was provided');
+  }
 
   res.setHeader('WWW-Authenticate', `Bearer ${headerParts.join(', ')}`);
 
@@ -1722,7 +1648,7 @@ export const handleSseMessage = async (req: Request, res: Response): Promise<voi
   // Pre-populate group from session context BEFORE auth validation.
   // When a group-scoped bearer key is used to connect via /sse/:group, the session
   // stores the group. Subsequent /messages requests arrive on the global route
-  // (no :group param), so isBearerKeyAllowedForRequest would see an empty paramValue
+  // (no :group param), so getBearerScopeDenial would see an empty paramValue
   // and reject the key with 401. Injecting the group here lets the validator use
   // the correct scope from the already-authenticated session.
   attachSessionGroupToRequest(req);

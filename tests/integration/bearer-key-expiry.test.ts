@@ -386,7 +386,7 @@ describe('Bearer key expiry and isolated lastUsedAt (file mode)', () => {
         headers: { authorization: 'Bearer mcphub_scoped_alpha_token' },
       }),
     );
-    expect(rejectedMcp).toEqual({ valid: false, reason: 'invalid' });
+    expect(rejectedMcp).toEqual({ valid: false, reason: 'scope' });
     await flushPendingBearerKeyUsage();
     expect((await getKeyFromList(dao, scoped.id))?.lastUsedAt).toBeUndefined();
 
