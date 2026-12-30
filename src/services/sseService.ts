@@ -2199,18 +2199,12 @@ export const handleMcpOtherRequest = async (req: Request, res: Response) => {
       );
 
       try {
-        // Check if user context exists
-        if (!currentUser) {
-          res.status(401).send('User context not found');
-          return;
-        }
-
         // Create session with same ID using existing function
         const group = req.params.group;
         const rebuiltSession = await createSessionWithId(
           sessionId,
           group,
-          currentUser.username,
+          username, // a system key has none; the owner check above covers it
           bearerAuthResult.hostedAuth,
           currentOwner,
         );
