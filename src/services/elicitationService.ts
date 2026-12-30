@@ -1,5 +1,6 @@
-import { StatelessForm } from './statelessElicitationService.js';
+import { randomUUID } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { StatelessForm } from './statelessElicitationService.js';
 import type { LegacyMcpClient } from '../clients/legacyMcpClient.js';
 import { ProtocolError, ProtocolErrorCode, type Client } from '../clients/mcpSdkClient.js';
 import type {
@@ -13,7 +14,14 @@ import type {
 export type ElicitationTarget = Server | StatelessForm;
 type ElicitationCapabilities = NonNullable<ClientCapabilities['elicitation']>;
 type CallContext = Pick<ServerContext['mcpReq'], 'send' | 'signal'> | StatelessForm;
-type ActiveCall = { context: CallContext; options: RequestOptions };
+// `elicitation` is what this call declared to the upstream, so a question must fit it before it
+// reaches the session. A modern upstream reads the modes from the call's own envelope; an isolated
+// relay fixes them per connection instead and leaves the field out.
+type ActiveCall = {
+  context: CallContext;
+  options: RequestOptions;
+  elicitation?: ElicitationCapabilities;
+};
 
 const forward = (
   active: ActiveCall,
@@ -23,10 +31,22 @@ const forward = (
   const { context, options } = active;
   const signal = AbortSignal.any([context.signal, ...signals]);
   if (context instanceof StatelessForm) {
-    if (params.mode === 'url') throw new Error('Only form elicitation is supported');
+    // A stateless bridge carries form questions only: it has no channel for a URL the user opens
+    // elsewhere. Decline, so the upstream call finishes instead of failing on an error response.
+    if (params.mode === 'url') return Promise.resolve({ action: 'decline' as const });
     return context.ask(params, signal);
   }
-  return context.send({ method: 'elicitation/create', params }, { ...options, signal });
+  // A 2026-07-28 upstream carries no `elicitationId` for URL mode, while a 2025-era downstream
+  // requires one. Minting it keeps the request valid for both; the modern upstream has no
+  // completion channel, so the id is never completed and only the answer travels back.
+  const elicitation =
+    params.mode === 'url' && params.elicitationId === undefined
+      ? { ...params, elicitationId: randomUUID() }
+      : params;
+  return context.send(
+    { method: 'elicitation/create', params: elicitation },
+    { ...options, signal },
+  );
 };
 
 const relays = new WeakMap<Client, ElicitationRelay>();
@@ -137,20 +157,31 @@ export const isElicitationClientClosed = (client: Client): boolean =>
 const toolCalls = new AsyncLocalStorage<ActiveCall>();
 
 /**
- * Forward form elicitation per tool call on a connection that may serve several sessions. Call it
- * before connecting, on the client itself rather than on a proxy around it. Only connections that
- * negotiate 2026-07-28 forward; a legacy connection keeps declaring and answering as if the client
- * had no elicitation support.
+ * Forward elicitation per tool call on a connection that may serve several sessions. Call it
+ * before connecting, on the client itself rather than on a proxy around it.
+ *
+ * Both modes are registered because the client SDK validates an incoming `elicitation/create`
+ * against the declared capabilities before the handler below runs. What an individual tool call
+ * actually advertises is narrowed to the calling session's own declaration in `LegacyMcpClient`
+ * (`elicitationModes`), so a form-only session never receives a URL question and every other
+ * request still carries no elicitation capability at all.
+ *
+ * No `notifications/elicitation/complete` is relayed on this path: the 2026-07-28 revision has no
+ * such notification (the upstream learns the outcome by retrying the call), and only the isolated
+ * connection's legacy relay forwards the 2025-era one to its single owning session.
  */
 export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
-  // Form only: the SDK rejects a URL question with InvalidParams before the handler below runs.
-  client.registerCapabilities({ elicitation: { form: {} } });
+  client.registerCapabilities({ elicitation: { form: {}, url: {} } });
   client.canElicit = () => toolCalls.getStore() !== undefined;
+  client.elicitationModes = () => toolCalls.getStore()?.elicitation;
   client.setRequestHandler('elicitation/create', async (request, extra) => {
     const active = toolCalls.getStore();
     if (!active || client.getProtocolEra() !== 'modern') {
       throw new ProtocolError(ProtocolErrorCode.MethodNotFound, 'Method not found');
     }
+    // A mode the caller did not advertise is answered rather than shown to a session that cannot
+    // present it. Declining keeps the upstream tool call running.
+    if (!active.elicitation?.[request.params.mode ?? 'form']) return { action: 'decline' };
     try {
       return await forward(active, request.params, extra.mcpReq.signal);
     } catch (error) {
@@ -180,12 +211,13 @@ export const withElicitation = <T>(
   }
   const relay = relays.get(client);
   if (relay) return relay.run(context, options, call);
-  if (!context || !getElicitationCapabilities(downstream)?.form) return call(options);
+  const elicitation = getElicitationCapabilities(downstream);
+  if (!context || !elicitation) return call(options);
   // Read through the client so that a credential or lock proxy around it still answers.
   const { canElicit } = client as Partial<LegacyMcpClient>;
   if (!canElicit || client.getProtocolEra() !== 'modern') return call(options);
   const signal = options.signal
     ? AbortSignal.any([context.signal, options.signal])
     : context.signal;
-  return toolCalls.run({ context, options }, () => call({ ...options, signal }));
+  return toolCalls.run({ context, options, elicitation }, () => call({ ...options, signal }));
 };

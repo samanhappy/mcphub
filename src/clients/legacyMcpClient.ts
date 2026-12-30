@@ -13,6 +13,7 @@ import {
 } from '../utils/listFreshness.js';
 import {
   Client,
+  type ClientCapabilities,
   type ConnectOptions,
   type McpSubscription,
   type RequestOptions,
@@ -22,6 +23,8 @@ import {
 import { LEGACY_PROTOCOL_VERSIONS, isEraNegotiationFailure } from '../utils/mcpProtocol.js';
 
 const CLIENT_CAPABILITIES_META_KEY = 'io.modelcontextprotocol/clientCapabilities';
+
+type ElicitationModes = NonNullable<ClientCapabilities['elicitation']>;
 
 const MODERN_CACHEABLE_METHODS = new Set([
   'tools/list',
@@ -89,6 +92,29 @@ const stripElicitationCapability = <T>(message: T): T => {
   return meta ? ({ ...message, params: { ...params, _meta: meta } } as T) : message;
 };
 
+/**
+ * Replaces the elicitation capability of a modern `tools/call` envelope with the modes the calling
+ * session declared, keeping every other capability. A legacy `tools/call` has no envelope, so its
+ * modes were fixed by `initialize` and nothing here changes.
+ */
+const withElicitationModes = <T>(message: T, modes: ElicitationModes): T => {
+  if (!isPlainObject(message) || !isPlainObject(message.params)) return message;
+  const { params } = message;
+  if (!isPlainObject(params._meta)) return message;
+  const capabilities = params._meta[CLIENT_CAPABILITIES_META_KEY];
+  if (!isPlainObject(capabilities)) return message;
+  return {
+    ...message,
+    params: {
+      ...params,
+      _meta: {
+        ...params._meta,
+        [CLIENT_CAPABILITIES_META_KEY]: { ...capabilities, elicitation: modes },
+      },
+    },
+  } as T;
+};
+
 const getRequestMethod = (message: unknown): string | undefined => {
   if (!isPlainObject(message)) return undefined;
   const { method } = message;
@@ -122,6 +148,13 @@ export class LegacyMcpClient extends Client {
    * sent while this returns true.
    */
   canElicit?: () => boolean;
+
+  /**
+   * Set with `canElicit`: the modes the tool call in progress may advertise. The connection
+   * registers every mode the SDK should accept, and each call is narrowed to what its own
+   * downstream session declared.
+   */
+  elicitationModes?: () => ElicitationModes | undefined;
 
   constructor(...[info, options]: ConstructorParameters<typeof Client>) {
     super(info, {
@@ -261,14 +294,23 @@ export class LegacyMcpClient extends Client {
   private filterElicitationCapability(transport: TransportLike): TransportLike {
     if (!this.canElicit) return transport;
     const send = transport.send;
-    transport.send = (message, options) =>
-      send.call(
+    transport.send = (message, options) => {
+      const forwarding =
+        'method' in message && message.method === 'tools/call' && this.canElicit?.();
+      if (!forwarding) {
+        return send.call(transport, stripElicitationCapability(message), options);
+      }
+      // Without a mode source the capability is left as the caller advertised it.
+      if (!this.elicitationModes) return send.call(transport, message, options);
+      const modes = this.elicitationModes() ?? {};
+      return send.call(
         transport,
-        'method' in message && message.method === 'tools/call' && this.canElicit?.()
-          ? message
+        Object.keys(modes).length
+          ? withElicitationModes(message, modes)
           : stripElicitationCapability(message),
         options,
       );
+    };
     return transport;
   }
 
