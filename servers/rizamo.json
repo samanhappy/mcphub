@@ -1,0 +1,60 @@
+{
+  "name": "rizamo",
+  "display_name": "Rizamo",
+  "description": "Hosted MCP server of Rizamo (https://rizamo.com) for running social media accounts. Draft, check, schedule and publish posts on Instagram, Facebook, TikTok, Threads, LinkedIn, YouTube, Google Business Profile, Pinterest, X, Bluesky, Telegram, Discord, Mastodon and Slack, read analytics for posts and accounts, and answer comments, messages and reviews. A Rizamo account is required: 2 social accounts are free, with no card. Posts and replies on X are paid from a prepaid balance.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rizamohq/rizamo-mcp"
+  },
+  "homepage": "https://rizamo.com",
+  "author": {
+    "name": "Rizamo",
+    "url": "https://rizamo.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Marketing",
+    "Productivity"
+  ],
+  "tags": [
+    "social-media",
+    "scheduling",
+    "publishing",
+    "analytics",
+    "inbox",
+    "remote"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.rizamo.com/mcp",
+      "description": "Hosted server over Streamable HTTP. Add it in MCPHub and sign in to Rizamo, or send a Rizamo API key as a bearer token. The tools can publish, reply and delete on the connected social accounts, so give access only to people who may do that. Setup guide: https://docs.rizamo.com/connect-an-agent",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "See connected accounts",
+      "description": "List the brands and social accounts Rizamo can reach.",
+      "prompt": "Which Rizamo profiles and social accounts can you see?"
+    },
+    {
+      "title": "Check and schedule a post",
+      "description": "Write a post, check it against each network's rules and schedule it after approval.",
+      "prompt": "Write a post about our new opening hours for Instagram, Facebook and Google Business Profile. Check it for each network, show it to me, and schedule it for Friday at 9:00 once I approve."
+    },
+    {
+      "title": "Compare results",
+      "description": "Read a period's analytics against the one before.",
+      "prompt": "How did our posts do in the last 7 days compared with the 7 days before, and which one did best?"
+    },
+    {
+      "title": "Answer comments",
+      "description": "Find open comments and messages and draft the replies.",
+      "prompt": "Which comments and messages still need an answer? Draft the replies and wait for my OK before sending."
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}
