@@ -1045,7 +1045,8 @@
     "moreServers": "+{{count}} daha",
     "sourceBreakdown": "{{upstream}} üst akış · {{builtin}} yerleşik",
     "pausedCount": "{{count}} duraklatıldı",
-    "onlineRatio": "{{online}}/{{total}} çevrimiçi"
+    "onlineRatio": "{{online}}/{{total}} çevrimiçi",
+    "builtinSkills": "Yerleşik Beceriler"
   },
   "market": {
     "title": "Yerel Kurulum",

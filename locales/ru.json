@@ -538,7 +538,8 @@
     "moreServers": "ещё +{{count}}",
     "sourceBreakdown": "{{upstream}} внешних · {{builtin}} встроенных",
     "pausedCount": "{{count}} на паузе",
-    "onlineRatio": "{{online}}/{{total}} в сети"
+    "onlineRatio": "{{online}}/{{total}} в сети",
+    "builtinSkills": "Встроенные Skills"
   },
   "market": {
     "title": "Локальная установка",

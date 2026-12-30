@@ -518,7 +518,7 @@ const GroupCard = ({
                       title={t('groups.configure')}
                       onClick={(event) => {
                         event.currentTarget.focus();
-                        onEdit(group, 'skills');
+                        onEdit(group, skillsDelivery === 'off' ? 'general' : 'skills');
                       }}
                     >
                       <BookOpen size={12} aria-hidden="true" />

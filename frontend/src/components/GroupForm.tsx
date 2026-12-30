@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiResponse, Group, GroupFormData, IGroupServerConfig } from '@/types';
 import { useGroupData } from '@/hooks/useGroupData';
@@ -16,8 +16,6 @@ import {
   type BuiltinPublicationItem,
 } from '@/hooks/useBuiltinCatalog';
 import GroupSkillSelection from './GroupSkillSelection';
-import GroupSkillPreview from './GroupSkillPreview';
-import { useGroupSkillPreview } from '@/hooks/useGroupSkillPreview';
 import { apiPut, apiRequest } from '@/utils/fetchInterceptor';
 import type { GroupSkillChanges, HostedSkill } from '../../../src/types/hostedSkill';
 
@@ -52,7 +50,9 @@ const GroupForm = ({
   const dialog = useRef<HTMLDialogElement>(null);
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const backdropPress = useRef(false);
-  const [section, setSection] = useState(initialSection);
+  const resolvedInitialSection: GroupFormSection =
+    initialSection === 'skills' && !canManageSkills ? 'general' : initialSection;
+  const [section, setSection] = useState(resolvedInitialSection);
   const [groupId, setGroupId] = useState(group?.id);
   const [selection, setSelection] = useState<Record<string, boolean>>({});
   const canManageBuiltins = Boolean(auth.user?.isAdmin);
@@ -77,34 +77,6 @@ const GroupForm = ({
   });
 
   const [savedGroup, setSavedGroup] = useState(formData);
-  const skillPreviewId = useId();
-  const showSkillPreview = Boolean(
-    groupId &&
-      section === 'skills' &&
-      savedGroup.skillsDelivery !== 'off' &&
-      (!canManageSkills || savedGroup.servers.length > 0),
-  );
-  const { retry: retrySkills, ...skillPreview } = useGroupSkillPreview(
-    groupId ?? '',
-    showSkillPreview,
-    JSON.stringify([
-      savedGroup.servers,
-      savedGroup.skillsDelivery,
-      skills?.map(({ id, version, enabled, groupIds }) => [
-        id,
-        version,
-        enabled,
-        groupId ? groupIds.includes(groupId) : false,
-      ]),
-      allServers.map((s) => [s.name, s.status, s.config?.proxySkills]),
-    ]),
-  );
-  const getServerLabel = (serverName: string) => {
-    const entry = savedGroup.servers.find((s) =>
-      typeof s === 'string' ? s === serverName : s.name === serverName,
-    );
-    return typeof entry === 'object' && entry.alias?.trim() ? entry.alias.trim() : serverName;
-  };
   const changedFields = (Object.keys(formData) as (keyof GroupFormData)[]).filter(
     (key) => JSON.stringify(formData[key]) !== JSON.stringify(savedGroup[key]),
   );
@@ -311,7 +283,7 @@ const GroupForm = ({
               [
                 ['general', 'groups.generalSettings'],
                 ['servers', 'nav.servers'],
-                ['skills', 'skills.title'],
+                ...(canManageSkills ? ([['skills', 'groups.builtinSkills']] as const) : []),
                 ...(canManageBuiltins
                   ? ([
                       ['prompts', 'pages.prompts.title'],
@@ -323,7 +295,7 @@ const GroupForm = ({
               <button
                 key={item}
                 type="button"
-                autoFocus={initialSection === item}
+                autoFocus={resolvedInitialSection === item}
                 aria-pressed={section === item}
                 className="skill-tab"
                 onClick={() => setSection(item)}
@@ -413,6 +385,16 @@ const GroupForm = ({
                 </p>
               </div>
 
+              <GroupSkillsDelivery
+                value={formData.skillsDelivery}
+                onChange={(skillsDelivery) =>
+                  setFormData((draft) => ({ ...draft, skillsDelivery }))
+                }
+                affectedSkills={
+                  groupId && savedGroup.skillsDelivery !== 'off' ? affectedSkills : 0
+                }
+              />
+
               <GroupVisibilityFields
                 groupId={groupId}
                 defaultExpanded={!formData.visibility}
@@ -431,17 +413,8 @@ const GroupForm = ({
                 skillsDelivery={formData.skillsDelivery}
               />
             </div>
-            <div className={section === 'skills' ? 'space-y-4' : 'hidden'}>
-              <GroupSkillsDelivery
-                value={formData.skillsDelivery}
-                onChange={(skillsDelivery) =>
-                  setFormData((draft) => ({ ...draft, skillsDelivery }))
-                }
-                affectedSkills={
-                  groupId && savedGroup.skillsDelivery !== 'off' ? affectedSkills : 0
-                }
-              />
-              {canManageSkills && (
+            {canManageSkills && (
+              <div className={section === 'skills' ? 'space-y-4' : 'hidden'}>
                 <GroupSkillSelection
                   groupId={groupId}
                   skills={skills}
@@ -451,18 +424,8 @@ const GroupForm = ({
                     setSelection((current) => ({ ...current, [id]: checked }))
                   }
                 />
-              )}
-              {showSkillPreview && (
-                <GroupSkillPreview
-                  {...skillPreview}
-                  id={skillPreviewId}
-                  serverLabel={getServerLabel}
-                  onRetry={retrySkills}
-                  hideHosted={canManageSkills}
-                  className="border-t border-[var(--hub-line-2)] pt-4"
-                />
-              )}
-            </div>
+              </div>
+            )}
           </fieldset>
 
           <div className="flex justify-end space-x-2 p-5 pt-3 border-t border-[var(--hub-line-2)] flex-shrink-0">

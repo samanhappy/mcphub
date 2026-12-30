@@ -1045,7 +1045,8 @@
     "moreServers": "+{{count}} more",
     "sourceBreakdown": "{{upstream}} upstream · {{builtin}} built-in",
     "pausedCount": "{{count}} paused",
-    "onlineRatio": "{{online}}/{{total}} online"
+    "onlineRatio": "{{online}}/{{total}} online",
+    "builtinSkills": "Built-in Skills"
   },
   "market": {
     "title": "Local Installation",

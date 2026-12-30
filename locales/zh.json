@@ -1044,7 +1044,8 @@
     "moreServers": "+{{count}} 个更多",
     "sourceBreakdown": "{{upstream}} 上游 · {{builtin}} 内置",
     "pausedCount": "{{count}} 已暂停",
-    "onlineRatio": "{{online}}/{{total}} 在线"
+    "onlineRatio": "{{online}}/{{total}} 在线",
+    "builtinSkills": "内置技能"
   },
   "market": {
     "title": "本地安装",

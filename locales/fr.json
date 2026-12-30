@@ -1049,7 +1049,8 @@
     "moreServers": "+{{count}} de plus",
     "sourceBreakdown": "{{upstream}} amont · {{builtin}} intégrés",
     "pausedCount": "{{count}} en pause",
-    "onlineRatio": "{{online}}/{{total}} en ligne"
+    "onlineRatio": "{{online}}/{{total}} en ligne",
+    "builtinSkills": "Compétences intégrées"
   },
   "market": {
     "title": "Installation locale",

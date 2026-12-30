@@ -1051,7 +1051,8 @@
     "moreServers": "ще +{{count}}",
     "sourceBreakdown": "{{upstream}} зовнішніх · {{builtin}} вбудованих",
     "pausedCount": "{{count}} на паузі",
-    "onlineRatio": "{{online}}/{{total}} онлайн"
+    "onlineRatio": "{{online}}/{{total}} онлайн",
+    "builtinSkills": "Вбудовані навички"
   },
   "market": {
     "title": "Локальне встановлення",
