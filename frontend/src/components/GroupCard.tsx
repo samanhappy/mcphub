@@ -514,7 +514,7 @@ const GroupCard = ({
                     {linksToMcp ? (
                       <button
                         type="button"
-                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 text-xs transition-colors ${
+                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs transition-colors ${
                           skillsOpen
                             ? 'bg-[var(--hub-accent-soft)] text-[var(--hub-ink)]'
                             : 'text-[var(--hub-ink)] hover:bg-[var(--hub-surface-hover)]'
@@ -524,14 +524,18 @@ const GroupCard = ({
                         onClick={() => setShowSkills((open) => !open)}
                       >
                         <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                        {typeof skillPreview.preview?.skills.length === 'number' ? (
-                          <strong className="font-semibold tabular-nums">
-                            {skillPreview.preview.skills.length}
-                          </strong>
-                        ) : !servesUpstreamSkills && typeof availableSkills === 'number' ? (
-                          <strong className="font-semibold tabular-nums">{availableSkills}</strong>
-                        ) : null}
-                        <span className="lowercase text-[var(--hub-ink-2)]">{t('skills.title')}</span>
+                        {!servesUpstreamSkills && typeof availableSkills === 'number' ? (
+                          <>
+                            <strong className="font-semibold tabular-nums">{availableSkills}</strong>
+                            <span className="lowercase text-[var(--hub-ink-2)]">
+                              {t('groups.skillsCountLabel', { count: availableSkills })}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="lowercase text-[var(--hub-ink-2)]">
+                            {t('skills.title')}
+                          </span>
+                        )}
                         {skillsOpen ? (
                           <ChevronDown
                             size={11}
