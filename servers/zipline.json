@@ -1,0 +1,50 @@
+{
+  "name": "zipline",
+  "display_name": "Zipline",
+  "description": "Official hosted MCP server from Zipline (zipline.fast), which runs GitHub Actions jobs on Linux runners. List runs, read job logs, rerun jobs, cancel runs, and check costs and caches. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://zipline.fast/mcp and sign in with GitHub via OAuth. A Zipline account is required. Some tools make changes: reruns, cancels and deleting caches or disks are allowed from the start, others only after you turn them on in Zipline.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zipline-ci"
+  },
+  "homepage": "https://zipline.fast/docs/mcp",
+  "author": {
+    "name": "Zipline",
+    "url": "https://zipline.fast"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Dev Tools"
+  ],
+  "tags": [
+    "ci",
+    "ci-cd",
+    "github-actions",
+    "runners",
+    "job-logs",
+    "oauth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://zipline.fast/mcp",
+      "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub and sign in with GitHub via OAuth. There is no API key.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Find out why a job failed",
+      "description": "Read the log of a failed GitHub Actions job.",
+      "prompt": "Why did the latest run on my main branch fail? Show me the error lines from the log."
+    },
+    {
+      "title": "See what CI costs",
+      "description": "Compare the cost of workflows or repositories.",
+      "prompt": "Which of my workflows cost the most on Zipline this month?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

@@ -10,7 +10,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 [![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/zh/pricing)
 
-[English](README.md) | [Français](README.fr.md) | 中文版 | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md)
+[English](README.md) | [Français](README.fr.md) | 中文版 | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
 MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接本地和远程 MCP 服务器，通过稳定端点组织和路由其能力，借助身份认证、限定作用域的凭据和用户级可见性控制访问，并通过集中日志、活动追踪和健康监控统一运行与管理。
 
@@ -192,6 +192,10 @@ MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise
 ## 👥 贡献指南
 
 欢迎加入企微交流共建群，由于群人数限制，有兴趣的同学可以扫码添加管理员为好友后拉入群聊。
+
+### 提交 MCP 服务器到市场
+
+请直接提交 PR，仅新增一个 `servers/<server-id>.json` 文件。可参考[现有配置](servers/)，说明安装条件、认证方式和费用。提交前在仓库根目录运行 `node scripts/validate-servers.js` 校验配置。请勿提交自动生成的 `servers.json`。
 
 <img src="assets/wexin.png" width="350">
 

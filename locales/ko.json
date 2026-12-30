@@ -371,6 +371,7 @@
     "argumentsPlaceholder": "인수 입력",
     "errorDetails": "오류 세부 정보",
     "viewErrorDetails": "오류 세부 정보 보기",
+    "viewLogs": "로그 보기",
     "copyConfig": "구성 복사",
     "confirmVariables": "변수 구성 확인",
     "variablesDetected": "구성에서 변수 감지됨. 다음 변수가 올바르게 구성되었는지 확인 필요:",

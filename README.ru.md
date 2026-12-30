@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![Звёзды на GitHub](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | Русский | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md)
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | Русский | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
 MCPHub — единая точка управления между ИИ-клиентами и MCP-серверами. Подключите локальные и удалённые серверы один раз, организуйте их возможности и направляйте к ним запросы через постоянные адреса. Настраивайте доступ с помощью аутентификации, учётных данных с ограниченными правами и видимости для отдельных пользователей. Следите за работой системы с помощью общих журналов, отслеживания активности и мониторинга состояния.
 
@@ -197,6 +197,10 @@ pnpm dev
 ## 👥 Участие в разработке
 
 Мы рады вашему участию! Присоединяйтесь к нашему [сообществу в Discord](https://discord.gg/2BJehJZVH5), чтобы обсудить проект или получить помощь.
+
+### Добавление сервера в Market
+
+Чтобы добавить MCP-сервер в каталог, откройте пул-реквест с одним новым файлом `servers/<server-id>.json`. Возьмите за образец [существующие конфигурации](servers/). Укажите требования к установке, способ аутентификации и возможные расходы. Перед отправкой выполните `node scripts/validate-servers.js` в корне репозитория. Не включайте в пул-реквест автоматически созданный файл `servers.json`.
 
 ## ❤️ Поддержать проект
 

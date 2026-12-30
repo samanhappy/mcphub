@@ -10,7 +10,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 [![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-English | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md)
+English | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
 MCPHub provides a unified control point between AI clients and MCP servers. Connect local and remote MCP servers once, organize and route their capabilities through stable endpoints, control access with authentication, scoped credentials, and per-user visibility, and operate everything with centralized logs, activity tracking, and health monitoring.
 
@@ -204,6 +204,10 @@ MCPHub Community Edition stays free and open source under Apache 2.0. **MCPHub E
 ## 👥 Contributing
 
 Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5) for discussions and support.
+
+### Market submissions
+
+To list an MCP server in the Market, open a pull request adding one file, `servers/<server-id>.json`. Use an existing [server definition](servers/) as a template. Describe any installation requirements, authentication, and costs. Run `node scripts/validate-servers.js` from the repository root before submitting. Leave the generated `servers.json` out of the PR.
 
 ## ❤️ Sponsor
 

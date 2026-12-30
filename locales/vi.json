@@ -371,6 +371,7 @@
     "argumentsPlaceholder": "Nhập đối số",
     "errorDetails": "Chi tiết lỗi",
     "viewErrorDetails": "Xem chi tiết lỗi",
+    "viewLogs": "Xem nhật ký",
     "copyConfig": "Sao chép cấu hình",
     "confirmVariables": "Xác nhận cấu hình Biến",
     "variablesDetected": "Phát hiện biến trong cấu hình. Vui lòng xác nhận các biến này đã được cấu hình đúng:",

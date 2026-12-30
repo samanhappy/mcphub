@@ -10,7 +10,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 [![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | 한국어
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | 한국어 | [Türkçe](README.tr.md)
 
 MCPHub는 AI 클라이언트와 MCP 서버 사이에 단일 제어 지점을 제공합니다. 로컬 및 원격 MCP 서버를 한 번만 연결하면 안정적인 엔드포인트로 기능을 구성하고 라우팅할 수 있습니다. 인증, 범위가 지정된 자격 증명, 사용자별 공개 범위로 접근을 제어하고, 중앙 집중식 로그, 활동 추적, 상태 모니터링으로 전체를 운영할 수 있습니다.
 
@@ -204,6 +204,10 @@ MCPHub Community Edition은 앞으로도 Apache 2.0 라이선스의 무료 오�
 ## 👥 기여하기
 
 기여를 환영합니다! 논의와 지원은 [Discord 커뮤니티](https://discord.gg/2BJehJZVH5)를 이용하세요.
+
+### Market에 서버 등록하기
+
+MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가하는 풀 리퀘스트를 제출하세요. [기존 설정](servers/)을 참고해 설치 요건, 인증 방식, 비용 발생 여부를 명시하세요. 제출 전에 저장소 루트에서 `node scripts/validate-servers.js`를 실행하세요. 자동으로 생성되는 `servers.json`은 커밋하지 마세요.
 
 ## ❤️ 후원
 

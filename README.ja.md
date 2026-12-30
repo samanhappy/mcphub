@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | 日本語 | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md)
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | 日本語 | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
 MCPHub は、AI クライアントと MCP サーバーのあいだに統一されたコントロールポイントを提供します。ローカル／リモートの MCP サーバーを一度つなげば、その機能を安定したエンドポイント経由で整理・ルーティングでき、認証、スコープ付きクレデンシャル、ユーザーごとの表示制御でアクセスを管理し、集約されたログ、アクティビティ追跡、ヘルスモニタリングで全体を運用できます。
 
@@ -197,6 +197,10 @@ pnpm dev
 ## 👥 コントリビューション
 
 コントリビューション歓迎です！議論とサポートは [Discord コミュニティ](https://discord.gg/2BJehJZVH5) をご覧ください。
+
+### Market へのサーバー登録
+
+MCP サーバーを掲載するには、`servers/<server-id>.json` を 1 ファイルだけ追加するプルリクエストを作成してください。[既存の設定](servers/)を参考に、インストールの前提条件、認証方法、料金の有無を明記してください。提出前にリポジトリのルートで `node scripts/validate-servers.js` を実行してください。自動生成される `servers.json` はコミットしないでください。
 
 ## ❤️ スポンサー
 
