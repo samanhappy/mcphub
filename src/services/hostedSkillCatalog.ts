@@ -112,9 +112,15 @@ const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmat
   if (!yaml) {
     throw new SkillInputError('SKILL.md needs YAML frontmatter of up to 64 KiB');
   }
+  let value: unknown;
+  try {
+    value = load(yaml, { schema: CORE_SCHEMA });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new SkillInputError(`Invalid SKILL.md frontmatter: ${message}`);
+  }
   try {
     const seen = new Set<object>();
-    const value = load(yaml, { schema: CORE_SCHEMA });
     const frontmatter = JSON.parse(
       JSON.stringify(value, (_, field: unknown) => {
         if (typeof field === 'number' && !Number.isFinite(field)) throw new Error();
@@ -140,7 +146,7 @@ const readFrontmatter = (bytes: Buffer, directory: string): SkillEntry['frontmat
       return frontmatter;
     }
   } catch {
-    // Return the same input error for malformed and non-JSON frontmatter.
+    // Return the directory/field validation error when parsed YAML violates manifest rules.
   }
   throw new SkillInputError('Invalid SKILL.md frontmatter or name does not match its directory');
 };
