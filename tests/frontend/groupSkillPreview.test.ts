@@ -56,4 +56,21 @@ describe('Group Card Skill preview', () => {
     expect(html).toContain('builtinPublication.retry');
     expect(html).not.toContain('app.loading');
   });
+
+  it('omits hosted skills when hideHosted is set and renders nothing if no upstream skills or errors exist', () => {
+    const withUpstream = render({
+      hideHosted: true,
+      preview: { skills: [upstream, hosted], unavailableServers: [] },
+    });
+    expect(withUpstream).not.toContain('groups.hostedSkills');
+    expect(withUpstream).not.toContain('weekly');
+    expect(withUpstream).toContain('groups.upstreamSkills · 1');
+    expect(withUpstream).toContain('>style<');
+
+    const hostedOnly = render({
+      hideHosted: true,
+      preview: { skills: [hosted], unavailableServers: [] },
+    });
+    expect(hostedOnly).toBe('');
+  });
 });

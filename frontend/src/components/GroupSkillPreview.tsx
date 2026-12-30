@@ -6,6 +6,8 @@ interface GroupSkillPreviewProps extends GroupSkillPreviewState {
   id: string;
   serverLabel: (serverName: string) => string;
   onRetry: () => void;
+  hideHosted?: boolean;
+  className?: string;
 }
 
 /** Read-only list of the Skills a group serves (hosted + upstream), with source attribution. */
@@ -15,22 +17,32 @@ const GroupSkillPreview = ({
   failed,
   serverLabel,
   onRetry,
+  hideHosted = false,
+  className,
 }: GroupSkillPreviewProps) => {
   const { t } = useTranslation();
   const labels = (servers: string[]) => servers.map(serverLabel).join(', ');
-  const sections: [string, GroupSkillSource[]][] = [
-    ['groups.hostedSkills', preview?.skills.filter((skill) => !skill.server) ?? []],
-    ['groups.upstreamSkills', preview?.skills.filter((skill) => skill.server) ?? []],
-  ];
+  const hostedSkills = preview?.skills.filter((skill) => !skill.server) ?? [];
+  const upstreamSkills = preview?.skills.filter((skill) => skill.server) ?? [];
+  const sections: [string, GroupSkillSource[]][] = hideHosted
+    ? [['groups.upstreamSkills', upstreamSkills]]
+    : [
+        ['groups.hostedSkills', hostedSkills],
+        ['groups.upstreamSkills', upstreamSkills],
+      ];
+
+  if (hideHosted && preview && !upstreamSkills.length && !preview.unavailableServers.length) {
+    return null;
+  }
 
   return (
     <div
       id={id}
       data-skill-preview
-      className="space-y-2.5 text-xs text-[var(--hub-ink-3)]"
+      className={`space-y-2.5 text-xs text-[var(--hub-ink-3)]${className ? ` ${className}` : ''}`}
       aria-live="polite"
     >
-      <div className="text-[11px]">{t('groups.skillPreviewHint')}</div>
+      {!hideHosted && <div className="text-[11px]">{t('groups.skillPreviewHint')}</div>}
       {failed ? (
         <div className="flex items-center gap-2">
           <span>{t('groups.skillPreviewFailed')}</span>
@@ -42,7 +54,7 @@ const GroupSkillPreview = ({
         <div>{t('app.loading')}</div>
       ) : (
         <>
-          {!preview.skills.length && <div>{t('groups.noSkillsServed')}</div>}
+          {!hideHosted && !preview.skills.length && <div>{t('groups.noSkillsServed')}</div>}
           {sections.map(
             ([title, skills]) =>
               !!skills.length && (

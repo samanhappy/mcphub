@@ -79,7 +79,10 @@ const GroupForm = ({
   const [savedGroup, setSavedGroup] = useState(formData);
   const skillPreviewId = useId();
   const showSkillPreview = Boolean(
-    groupId && section === 'skills' && savedGroup.skillsDelivery !== 'off',
+    groupId &&
+      section === 'skills' &&
+      savedGroup.skillsDelivery !== 'off' &&
+      (!canManageSkills || savedGroup.servers.length > 0),
   );
   const { retry: retrySkills, ...skillPreview } = useGroupSkillPreview(
     groupId ?? '',
@@ -450,14 +453,14 @@ const GroupForm = ({
                 />
               )}
               {showSkillPreview && (
-                <div className="border-t border-[var(--hub-line-2)] pt-4">
-                  <GroupSkillPreview
-                    {...skillPreview}
-                    id={skillPreviewId}
-                    serverLabel={getServerLabel}
-                    onRetry={retrySkills}
-                  />
-                </div>
+                <GroupSkillPreview
+                  {...skillPreview}
+                  id={skillPreviewId}
+                  serverLabel={getServerLabel}
+                  onRetry={retrySkills}
+                  hideHosted={canManageSkills}
+                  className="border-t border-[var(--hub-line-2)] pt-4"
+                />
               )}
             </div>
           </fieldset>
