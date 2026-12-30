@@ -1,0 +1,18 @@
+frontend/src/components/GroupForm.tsx
+  h_18676a549cd52a 82-85,456-463
+frontend/src/components/GroupSkillPreview.tsx
+  h_18676a549cd52a 9-10,20-21,25-36,42,45,57
+tests/frontend/groupSkillPreview.test.ts
+  h_18676a549cd52a 59-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5fe9c54884f647769d2f77ee8c276b5d16a2f8e7",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
