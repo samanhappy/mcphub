@@ -205,6 +205,10 @@ MCPHub Community Edition stays free and open source under Apache 2.0. **MCPHub E
 
 Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5) for discussions and support.
 
+### Market submissions
+
+To list an MCP server in the Market, open a pull request adding one file, `servers/<server-id>.json`. Use an existing [server definition](servers/) as a template. Describe any installation requirements, authentication, and costs. Run `node scripts/validate-servers.js` from the repository root before submitting. Leave the generated `servers.json` out of the PR.
+
 ## ❤️ Sponsor
 
 [![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
