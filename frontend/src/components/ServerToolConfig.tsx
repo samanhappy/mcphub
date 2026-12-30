@@ -438,13 +438,13 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
 
   const getServerSummaryBadges = (server: Server) => {
     const config = normalizedValue.find(({ name }) => name === server.name);
-    const upstreamSkills = server.upstreamSkills ?? [];
+    const skillItems = getSkillItems(server);
     const activeSkillCount = config
-      ? upstreamSkills.filter(({ uri }) => servesSkill(config, uri)).length
+      ? skillItems.filter(({ value }) => servesSkill(config, value)).length
       : 0;
     const selectedSkillCount = config
-      ? upstreamSkills.filter(
-          ({ uri }) => !Array.isArray(config.skills) || config.skills.includes(uri),
+      ? skillItems.filter(
+          ({ value }) => !Array.isArray(config.skills) || config.skills.includes(value),
         ).length
       : 0;
     const upstreamSkillsServed = skillsDelivery === 'native' || skillsDelivery === 'both';
