@@ -24,6 +24,8 @@ To see the Skills a group serves, open **Groups** and click **Skills** on the gr
 
 File reads use the authorized server connection. MCPHub searches up to 32 pages of the live Skills catalog and checks the byte length and SHA-256 digest of files in static manifests. Dynamic Skills have no digest guarantee. Their entry file is readable, and supporting files must be available through ordinary resource access.
 
+**Skills → Installed** also lists the upstream Skills of the servers you can see, each labelled with the server that serves it, with the servers that publish the same Skill URI and any server that could not be checked. Selecting one opens a read-only preview of `SKILL.md` and the files its manifest names. The preview never imports or changes the Skill, applies the same requirements as the server route, and keeps each Skill tied to the server that served it. Only `SKILL.md` can be previewed for a dynamic manifest, and a server that is offline or slow loses only its own Skills.
+
 ## Ownership and visibility
 
 Each Skill stores `owner`, `visibility` (`private`, `group`, or `public`, defaulting to `private`), `sharedWithUsers`, and `sharedWithUserGroups` in its `.mcphub.json` metadata with the same semantics as [per-server visibility](/features/authentication#per-server-visibility). Existing Skills without ownership metadata migrate as `admin`-owned and `private`, preserving their current publication settings.

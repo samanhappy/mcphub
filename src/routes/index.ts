@@ -272,6 +272,10 @@ import {
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
 import {
+  listAccessibleUpstreamSkills,
+  previewAccessibleUpstreamSkillFile,
+} from '../controllers/upstreamSkillController.js';
+import {
   getBetterAuthRuntimeConfig,
   setMountedSsoProviders,
 } from '../services/betterAuthConfig.js';
@@ -1023,6 +1027,17 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
   authenticatedRouter.post('/resources/read', readResource);
 
+  // Before `/skills/:id/file`, which would otherwise take `upstream` for a Skill id.
+  authenticatedRouter.get(
+    '/skills/upstream',
+    requireManagementPermission('skill.list'),
+    listAccessibleUpstreamSkills,
+  );
+  authenticatedRouter.get(
+    '/skills/upstream/file',
+    requireManagementPermission('skill.list'),
+    previewAccessibleUpstreamSkillFile,
+  );
   authenticatedRouter.get('/skills', requireManagementPermission('skill.list'), listHostedSkills);
   authenticatedRouter.get(
     '/skills/discover',
