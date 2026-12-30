@@ -70,7 +70,7 @@ Subcommands:
   add <name> --from-file <path>    add a server from a JSON file
   add <name> --type stdio --command <cmd> [--arg <a> ...] [--env K=V ...]
   remove <name>                    delete a server
-  toggle <name> [--on|--off]       enable/disable a server
+  toggle <name> [--on|--off]       enable/disable a server (no flag: flip its state)
   reload <name>                    reconnect a server
   reinstall <name>                 clear package cache and reconnect (npx/uvx only)`,
 

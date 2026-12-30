@@ -169,15 +169,26 @@ async function toggle(client: ApiClient, args: string[], globals: GlobalFlags): 
   const { positional, flags } = extractFlags(args, { boolean: ['--on', '--off'] });
   const name = positional[0];
   if (!name) throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
-  if (flags['--on'] && flags['--off']) {
+  const on = flags['--on'];
+  const off = flags['--off'];
+  if (on !== undefined && off !== undefined) {
     throw new CliUsageError('--on and --off cannot be used together');
   }
-  const body: Record<string, unknown> = {};
-  if (flags['--on']) body.enabled = true;
-  if (flags['--off']) body.enabled = false;
-  const res = await client.post(`/api/servers/${encodeURIComponent(name)}/toggle`, body);
+  const path = `/api/servers/${encodeURIComponent(name)}`;
+  let enabled: boolean;
+  if (on !== undefined) {
+    enabled = on === true;
+  } else if (off !== undefined) {
+    enabled = off !== true;
+  } else {
+    // The hub needs the new state, so look up the current one and flip it.
+    // A server without an "enabled" field is enabled.
+    const current = await client.get<ApiResponse<{ config?: ServerConfig }>>(path);
+    enabled = current.data?.config?.enabled === false;
+  }
+  const res = await client.post(`${path}/toggle`, { enabled });
   if (globals.json) return printJson(res);
-  printLine(green(`Toggled server "${name}".`));
+  printLine(green(`Toggled server "${name}" (now ${enabled ? 'enabled' : 'disabled'}).`));
 }
 
 async function reload(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
