@@ -528,9 +528,15 @@ export class OpenAPIClient {
       // Absolute path
       return serverUrl;
     } else {
-      // Relative to the folder of the spec document. The leading ./ keeps it a path on that host.
+      // Relative path but doesn't start with /, so it is relative to the spec document.
+      // An empty URL keeps meaning the root of the spec host.
       if (this.config.openapi?.url) {
-        return new URL(serverUrl ? `./${serverUrl}` : '/', this.config.openapi.url).href;
+        const originalUrl = new URL(this.config.openapi.url);
+        // './' keeps a value like 'localhost:8080' a path instead of a URL scheme.
+        const { pathname } = new URL(serverUrl ? `./${serverUrl}` : '/', originalUrl);
+        // callTool would read leading double slashes as another host.
+        const basePath = pathname.replace(/^\/+/, '/');
+        return `${originalUrl.protocol}//${originalUrl.host}${basePath}`;
       }
     }
     return undefined;
