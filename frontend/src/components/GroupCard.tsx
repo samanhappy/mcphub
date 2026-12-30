@@ -129,6 +129,7 @@ const GroupCard = ({
         : undefined;
   const [showSkills, setShowSkills] = useState(false);
   const skillsId = useId();
+  const skillsRef = useRef<HTMLDivElement>(null);
   const skillsOpen = showSkills && linksToMcp;
   const { retry: retrySkills, ...skillPreview } = useGroupSkillPreview(
     group.id,
@@ -140,6 +141,23 @@ const GroupCard = ({
       groupServers.map((s) => [s.name, s.status, s.config?.proxySkills]),
     ]),
   );
+  useEffect(() => {
+    if (!skillsOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (skillsRef.current && !skillsRef.current.contains(e.target as Node)) {
+        setShowSkills(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowSkills(false);
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [skillsOpen]);
   const { showToast } = useToast();
   const { installConfig, nameSeparator, routingConfig, oauthServerConfig } = useRuntimeSettings();
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
@@ -250,9 +268,10 @@ const GroupCard = ({
     totalVisibleResources > 0 ||
     builtinPrompts.paused > 0 ||
     builtinResources.paused > 0 ||
+    showSkillPill ||
     groupServers.length > 0;
-  const hasExtensionsSurface = showSkillPill || hasApps || hasTasks || hasEvents;
-  const hasAnyCapability = hasCoreSurface || hasExtensionsSurface;
+  const hasExtensionBadges = hasApps || hasTasks || hasEvents;
+  const hasAnyCapability = hasCoreSurface || hasExtensionBadges;
 
   const visibleServers = groupServers.slice(0, MAX_VISIBLE_SERVERS);
   const hiddenServers = groupServers.slice(MAX_VISIBLE_SERVERS);
@@ -490,45 +509,74 @@ const GroupCard = ({
                     )}
                   </span>
                 )}
+                {showSkillPill && (
+                  <div className="relative" ref={skillsRef}>
+                    {linksToMcp ? (
+                      <button
+                        type="button"
+                        className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 -mx-1.5 text-xs transition-colors ${
+                          skillsOpen
+                            ? 'bg-[var(--hub-accent-soft)] text-[var(--hub-ink)]'
+                            : 'text-[var(--hub-ink)] hover:bg-[var(--hub-surface-hover)]'
+                        }`}
+                        aria-expanded={skillsOpen}
+                        aria-controls={skillsId}
+                        onClick={() => setShowSkills((open) => !open)}
+                      >
+                        <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                        {typeof skillPreview.preview?.skills.length === 'number' ? (
+                          <strong className="font-semibold tabular-nums">
+                            {skillPreview.preview.skills.length}
+                          </strong>
+                        ) : !servesUpstreamSkills && typeof availableSkills === 'number' ? (
+                          <strong className="font-semibold tabular-nums">{availableSkills}</strong>
+                        ) : null}
+                        <span className="lowercase text-[var(--hub-ink-2)]">{t('skills.title')}</span>
+                        {skillsOpen ? (
+                          <ChevronDown
+                            size={11}
+                            className="shrink-0 text-[var(--hub-ink-3)]"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <ChevronRight
+                            size={11}
+                            className="shrink-0 text-[var(--hub-ink-3)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink-3)] tabular-nums">
+                        <BookOpen size={12} aria-hidden="true" />
+                        <span className="lowercase">{t('skills.title')}</span>
+                        <span className="text-[11px]">({skillPillLabel})</span>
+                      </span>
+                    )}
+                    {skillsOpen && (
+                      <div className="absolute left-0 top-full z-30 mt-1.5 w-80 max-w-[calc(100vw-3rem)] hub-card shadow-lg">
+                        <GroupSkillPreview
+                          {...skillPreview}
+                          id={skillsId}
+                          serverLabel={(name) => getServerDisplayName(group, name)}
+                          onRetry={retrySkills}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
-            {hasCoreSurface && hasExtensionsSurface && (
+            {hasCoreSurface && hasExtensionBadges && (
               <span
                 className="h-3.5 w-px bg-[var(--hub-line)] shrink-0"
                 aria-hidden="true"
               />
             )}
 
-            {hasExtensionsSurface && (
+            {hasExtensionBadges && (
               <div className="group-ext-row flex flex-wrap items-center gap-1.5">
-                {showSkillPill &&
-                  (linksToMcp ? (
-                    <button
-                      type="button"
-                      className="group-cap-pill interactive"
-                      aria-expanded={skillsOpen}
-                      aria-controls={skillsId}
-                      onClick={() => setShowSkills((open) => !open)}
-                    >
-                      <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                      <span>{t('skills.title')}</span>
-                      <span className="tabular-nums font-normal text-[var(--hub-ink-2)]">
-                        · {skillPillLabel}
-                      </span>
-                      {skillsOpen ? (
-                        <ChevronDown size={11} className="shrink-0 text-[var(--hub-ink-3)]" aria-hidden="true" />
-                      ) : (
-                        <ChevronRight size={11} className="shrink-0 text-[var(--hub-ink-3)]" aria-hidden="true" />
-                      )}
-                    </button>
-                  ) : (
-                    <span className="group-cap-pill muted">
-                      <BookOpen size={12} aria-hidden="true" />
-                      <span>{t('skills.title')}</span>
-                      <span className="tabular-nums">· {skillPillLabel}</span>
-                    </span>
-                  ))}
                 <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} />
               </div>
             )}
@@ -666,15 +714,6 @@ const GroupCard = ({
           </div>
         </div>
       </div>
-
-      {skillsOpen && (
-        <GroupSkillPreview
-          {...skillPreview}
-          id={skillsId}
-          serverLabel={(name) => getServerDisplayName(group, name)}
-          onRetry={retrySkills}
-        />
-      )}
 
       {/* Zone 3: Quiet Context Budget & Actions Footer */}
       <div
