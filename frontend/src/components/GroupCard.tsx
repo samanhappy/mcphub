@@ -34,6 +34,7 @@ import type { BuiltinPublicationItem } from '@/hooks/useBuiltinCatalog';
 import type { GroupFormSection } from './GroupForm';
 import type { HostedSkill } from '../../../src/types/hostedSkill';
 import { formatTokens, percentSaved } from '@/utils/contextCost';
+import { servesSkill, serverSkillItems } from '@/utils/groupServerSkills';
 
 interface GroupCardProps {
   group: Group;
@@ -174,6 +175,7 @@ const GroupCard = ({
     const allTools = server.tools || [];
     const allPrompts = server.prompts || [];
     const allResources = server.resources || [];
+    const upstreamSkillsServed = skillsDelivery === 'native' || skillsDelivery === 'both';
 
     const visibleTools = Array.isArray(cfg.tools)
       ? allTools.filter((tool) => {
@@ -194,6 +196,10 @@ const GroupCard = ({
     const visibleResources = Array.isArray(cfg.resources)
       ? allResources.filter((r) => r.enabled !== false && cfg.resources!.includes(r.uri)).length
       : allResources.filter((r) => r.enabled !== false).length;
+    const visibleSkills =
+      upstreamSkillsServed && server.config?.proxySkills !== false
+        ? serverSkillItems(server, cfg.skills).filter(({ value }) => servesSkill(cfg, value)).length
+        : 0;
 
     return {
       visibleTools,
@@ -202,6 +208,7 @@ const GroupCard = ({
       totalPrompts: allPrompts.length,
       visibleResources,
       totalResources: allResources.length,
+      visibleSkills,
     };
   };
 
@@ -212,14 +219,19 @@ const GroupCard = ({
       acc.tools += counts.visibleTools;
       acc.prompts += counts.visiblePrompts;
       acc.resources += counts.visibleResources;
+      acc.skills += counts.visibleSkills;
       return acc;
     },
-    { tools: 0, prompts: 0, resources: 0 },
+    { tools: 0, prompts: 0, resources: 0, skills: 0 },
   );
 
+  const builtinSkillCount = availableSkills ?? 0;
   const totalVisibleTools = upstreamTotals.tools;
   const totalVisiblePrompts = upstreamTotals.prompts + builtinPrompts.enabled;
   const totalVisibleResources = upstreamTotals.resources + builtinResources.enabled;
+  const totalVisibleSkills = upstreamTotals.skills + builtinSkillCount;
+  const hasBuiltinRow =
+    builtinPrompts.enabled > 0 || builtinResources.enabled > 0 || builtinSkillCount > 0;
 
   // Aggregate read-only 2026 MCP extension signals from active upstream members.
   const hasApps = activeServers.some((s) => s.capabilitySummary?.apps);
@@ -298,6 +310,14 @@ const GroupCard = ({
       ? t('groups.sourceBreakdown', {
           upstream: upstreamTotals.resources,
           builtin: builtinResources.enabled,
+        })
+      : undefined;
+
+  const skillsBreakdownTitle =
+    builtinSkillCount > 0 || upstreamTotals.skills > 0
+      ? t('groups.sourceBreakdown', {
+          upstream: upstreamTotals.skills,
+          builtin: builtinSkillCount,
         })
       : undefined;
 
@@ -473,42 +493,29 @@ const GroupCard = ({
                     canManage ? (
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] transition-colors hover:text-[var(--hub-accent)]"
-                        title={t('groups.configure')}
+                        className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums transition-colors hover:text-[var(--hub-accent)]"
+                        title={skillsBreakdownTitle ?? t('groups.configure')}
                         onClick={(event) => {
                           event.currentTarget.focus();
                           onEdit(group, 'skills');
                         }}
                       >
                         <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                        {!servesUpstreamSkills && typeof availableSkills === 'number' ? (
-                          <>
-                            <strong className="font-semibold tabular-nums">{availableSkills}</strong>
-                            <span className="lowercase text-[var(--hub-ink-2)]">
-                              {t('groups.skillsCountLabel', { count: availableSkills })}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="lowercase text-[var(--hub-ink-2)]">
-                            {t('skills.title')}
-                          </span>
-                        )}
+                        <strong className="font-semibold">{totalVisibleSkills}</strong>
+                        <span className="lowercase text-[var(--hub-ink-2)]">
+                          {t('groups.skillsCountLabel', { count: totalVisibleSkills })}
+                        </span>
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink)]">
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
+                        title={skillsBreakdownTitle}
+                      >
                         <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                        {!servesUpstreamSkills && typeof availableSkills === 'number' ? (
-                          <>
-                            <strong className="font-semibold tabular-nums">{availableSkills}</strong>
-                            <span className="lowercase text-[var(--hub-ink-2)]">
-                              {t('groups.skillsCountLabel', { count: availableSkills })}
-                            </span>
-                          </>
-                        ) : (
-                          <span className="lowercase text-[var(--hub-ink-2)]">
-                            {t('skills.title')}
-                          </span>
-                        )}
+                        <strong className="font-semibold">{totalVisibleSkills}</strong>
+                        <span className="lowercase text-[var(--hub-ink-2)]">
+                          {t('groups.skillsCountLabel', { count: totalVisibleSkills })}
+                        </span>
                       </span>
                     )
                   ) : canManage ? (
@@ -522,7 +529,10 @@ const GroupCard = ({
                       }}
                     >
                       <BookOpen size={12} aria-hidden="true" />
-                      <span className="lowercase">{t('skills.title')}</span>
+                      <strong className="font-semibold text-[var(--hub-ink-2)]">0</strong>
+                      <span className="lowercase">
+                        {t('groups.skillsCountLabel', { count: 0 })}
+                      </span>
                       {skillStatusDetail && (
                         <span className="text-[11px]">({skillStatusDetail})</span>
                       )}
@@ -530,7 +540,10 @@ const GroupCard = ({
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink-3)] tabular-nums">
                       <BookOpen size={12} aria-hidden="true" />
-                      <span className="lowercase">{t('skills.title')}</span>
+                      <strong className="font-semibold text-[var(--hub-ink-2)]">0</strong>
+                      <span className="lowercase">
+                        {t('groups.skillsCountLabel', { count: 0 })}
+                      </span>
                       {skillStatusDetail && (
                         <span className="text-[11px]">({skillStatusDetail})</span>
                       )}
@@ -626,6 +639,15 @@ const GroupCard = ({
                             {tn.visibleResources}
                           </span>
                         )}
+                        {tn.visibleSkills > 0 && (
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            title={t('skills.title')}
+                          >
+                            <BookOpen size={11} aria-hidden="true" />
+                            {tn.visibleSkills}
+                          </span>
+                        )}
                       </span>
                     ) : isConnecting ? (
                       <span className="group-route-value">{t('status.connecting')}</span>
@@ -647,7 +669,54 @@ const GroupCard = ({
                   </span>
                 </div>
               )}
-              {groupServers.length === 0 && (
+              {hasBuiltinRow && (
+                <div className="group-route-node">
+                  <span className="group-route-marker">
+                    <span
+                      className="inline-block flex-shrink-0"
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: 2,
+                        background: 'var(--hub-accent)',
+                      }}
+                    />
+                  </span>
+                  <span className="truncate flex-1 font-medium text-[var(--hub-ink-2)]">
+                    {t('groups.builtinSource')}
+                  </span>
+                  <span className="group-route-value hub-mono inline-flex items-center gap-2">
+                    {builtinPrompts.enabled > 0 && (
+                      <span
+                        className="inline-flex items-center gap-0.5"
+                        title={t('pages.prompts.title')}
+                      >
+                        <MessageSquare size={11} aria-hidden="true" />
+                        {builtinPrompts.enabled}
+                      </span>
+                    )}
+                    {builtinResources.enabled > 0 && (
+                      <span
+                        className="inline-flex items-center gap-0.5"
+                        title={t('pages.resources.title')}
+                      >
+                        <FileText size={11} aria-hidden="true" />
+                        {builtinResources.enabled}
+                      </span>
+                    )}
+                    {builtinSkillCount > 0 && (
+                      <span
+                        className="inline-flex items-center gap-0.5"
+                        title={t('groups.builtinSkills')}
+                      >
+                        <BookOpen size={11} aria-hidden="true" />
+                        {builtinSkillCount}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              )}
+              {groupServers.length === 0 && !hasBuiltinRow && (
                 <span className="py-1 text-xs text-[var(--hub-ink-3)]">
                   {hasAnyCapability
                     ? t('groups.standaloneCapabilitiesOnly')

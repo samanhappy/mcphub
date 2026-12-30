@@ -1046,7 +1046,8 @@
     "sourceBreakdown": "{{upstream}} upstream · {{builtin}} built-in",
     "pausedCount": "{{count}} paused",
     "onlineRatio": "{{online}}/{{total}} online",
-    "builtinSkills": "Built-in Skills"
+    "builtinSkills": "Built-in Skills",
+    "builtinSource": "Built-in"
   },
   "market": {
     "title": "Local Installation",

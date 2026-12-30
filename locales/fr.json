@@ -1050,7 +1050,8 @@
     "sourceBreakdown": "{{upstream}} amont · {{builtin}} intégrés",
     "pausedCount": "{{count}} en pause",
     "onlineRatio": "{{online}}/{{total}} en ligne",
-    "builtinSkills": "Compétences intégrées"
+    "builtinSkills": "Compétences intégrées",
+    "builtinSource": "Intégré"
   },
   "market": {
     "title": "Installation locale",

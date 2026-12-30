@@ -56,6 +56,7 @@ describe('dashboard locale strings', () => {
       'pausedCount',
       'onlineRatio',
       'builtinSkills',
+      'builtinSource',
     ],
     builtinPublication: ['paused'],
     'pages.dashboard': ['endpoints', 'endpointsHint'],

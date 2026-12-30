@@ -40,6 +40,7 @@ describe('GroupCard 4-layer MCP 2026 IA', () => {
       ],
       prompts: [{ name: 'alpha-review', description: 'Review' }],
       resources: [{ uri: 'k8s://overview', name: 'Overview' }],
+      upstreamSkills: [{ uri: 'skill://alpha/deploy/SKILL.md', name: 'deploy', description: 'Deploy' }],
       capabilitySummary: { apps: true, tasks: true, events: true, skills: true },
     },
     {
@@ -117,11 +118,13 @@ describe('GroupCard 4-layer MCP 2026 IA', () => {
     expect(html).toContain('groups.instructionsBadge');
     expect(html).toContain('aria-label="clientConfig.menuItem"');
 
-    // Layer 2: Unified Core totals (1 tool, 2 prompts = 1 upstream + 1 built-in, 2 resources = 1 upstream + 1 built-in)
+    // Layer 2: Unified Core totals (1 tool, 2 prompts, 2 resources, 2 skills = 1 upstream + 1 built-in)
     expect(html).toContain('>2</strong><span class="lowercase text-[var(--hub-ink-2)]">groups.promptsCountLabel:{"count":2}');
     expect(html).toContain('>2</strong><span class="lowercase text-[var(--hub-ink-2)]">groups.resourcesCountLabel:{"count":2}');
+    expect(html).toContain('>2</strong><span class="lowercase text-[var(--hub-ink-2)]">groups.skillsCountLabel:{"count":2}');
     expect(html).toContain('groups.pausedCount:{"count":1}');
     expect(html).toContain('groups.sourceBreakdown:{"upstream":1,"builtin":1}');
+    expect(html).toContain('groups.builtinSource');
 
     // Layer 2: Read-only compact icon MCP 2026 extension badges (Apps, Tasks, Events)
     expect(html).toContain('aria-label="server.mcpApp"');
@@ -137,7 +140,7 @@ describe('GroupCard 4-layer MCP 2026 IA', () => {
     expect(html).toContain('groups.onlineRatio:{"online":1,"total":3}');
   });
 
-  it('shows standalone capabilities notice when a group has no servers but has built-in resources', () => {
+  it('shows built-in source row when a group has no servers but has built-in resources', () => {
     const html = renderToStaticMarkup(
       React.createElement(GroupCard, {
         group: { ...group, servers: [], instructions: undefined, visibility: undefined },
@@ -149,7 +152,7 @@ describe('GroupCard 4-layer MCP 2026 IA', () => {
       }),
     );
 
-    expect(html).toContain('groups.standaloneCapabilitiesOnly');
+    expect(html).toContain('groups.builtinSource');
     expect(html).toContain('groups.legacyVisibility');
   });
 

@@ -1043,7 +1043,8 @@
     "sourceBreakdown": "{{upstream}} upstream · {{builtin}} tích hợp",
     "pausedCount": "{{count}} tạm dừng",
     "onlineRatio": "{{online}}/{{total}} trực tuyến",
-    "builtinSkills": "Kỹ năng tích hợp (Built-in)"
+    "builtinSkills": "Kỹ năng tích hợp (Built-in)",
+    "builtinSource": "Tích hợp"
   },
   "market": {
     "title": "Cài đặt Cục bộ",

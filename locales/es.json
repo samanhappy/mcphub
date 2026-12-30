@@ -1049,7 +1049,8 @@
     "sourceBreakdown": "{{upstream}} externos · {{builtin}} integrados",
     "pausedCount": "{{count}} en pausa",
     "onlineRatio": "{{online}}/{{total}} en línea",
-    "builtinSkills": "Habilidades integradas"
+    "builtinSkills": "Habilidades integradas",
+    "builtinSource": "Integrado"
   },
   "market": {
     "title": "Instalación local",

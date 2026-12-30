@@ -1052,7 +1052,8 @@
     "sourceBreakdown": "{{upstream}} зовнішніх · {{builtin}} вбудованих",
     "pausedCount": "{{count}} на паузі",
     "onlineRatio": "{{online}}/{{total}} онлайн",
-    "builtinSkills": "Вбудовані навички"
+    "builtinSkills": "Вбудовані навички",
+    "builtinSource": "Вбудовані"
   },
   "market": {
     "title": "Локальне встановлення",

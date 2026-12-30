@@ -1046,7 +1046,8 @@
     "sourceBreakdown": "{{upstream}} üst akış · {{builtin}} yerleşik",
     "pausedCount": "{{count}} duraklatıldı",
     "onlineRatio": "{{online}}/{{total}} çevrimiçi",
-    "builtinSkills": "Yerleşik Beceriler"
+    "builtinSkills": "Yerleşik Beceriler",
+    "builtinSource": "Yerleşik"
   },
   "market": {
     "title": "Yerel Kurulum",

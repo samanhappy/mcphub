@@ -1045,7 +1045,8 @@
     "sourceBreakdown": "{{upstream}} 上游 · {{builtin}} 内置",
     "pausedCount": "{{count}} 已暂停",
     "onlineRatio": "{{online}}/{{total}} 在线",
-    "builtinSkills": "内置技能"
+    "builtinSkills": "内置技能",
+    "builtinSource": "内置"
   },
   "market": {
     "title": "本地安装",

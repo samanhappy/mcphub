@@ -539,7 +539,8 @@
     "sourceBreakdown": "{{upstream}} внешних · {{builtin}} встроенных",
     "pausedCount": "{{count}} на паузе",
     "onlineRatio": "{{online}}/{{total}} в сети",
-    "builtinSkills": "Встроенные Skills"
+    "builtinSkills": "Встроенные Skills",
+    "builtinSource": "Встроенные"
   },
   "market": {
     "title": "Локальная установка",

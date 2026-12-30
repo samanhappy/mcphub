@@ -1046,7 +1046,8 @@
     "sourceBreakdown": "업스트림 {{upstream}} · 내장 {{builtin}}",
     "pausedCount": "{{count}}개 일시 중지됨",
     "onlineRatio": "{{online}}/{{total}} 온라인",
-    "builtinSkills": "내장 스킬"
+    "builtinSkills": "내장 스킬",
+    "builtinSource": "내장"
   },
   "market": {
     "title": "로컬 설치",

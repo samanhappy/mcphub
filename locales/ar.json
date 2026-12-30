@@ -1068,7 +1068,8 @@
     "sourceBreakdown": "{{upstream}} من المنبع · {{builtin}} مدمج",
     "pausedCount": "{{count}} متوقف مؤقتًا",
     "onlineRatio": "{{online}}/{{total}} متصل",
-    "builtinSkills": "المهارات المضمنة"
+    "builtinSkills": "المهارات المضمنة",
+    "builtinSource": "مضمّن"
   },
   "market": {
     "title": "التثبيت المحلي",
