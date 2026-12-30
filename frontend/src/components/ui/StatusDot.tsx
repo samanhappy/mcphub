@@ -47,7 +47,6 @@ interface ServerStatusDotProps {
   requestScoped?: boolean;
   onAuthClick?: (e: React.MouseEvent) => void;
   authorizationState?: AuthorizationState;
-  hasStoredCredentials?: boolean;
   className?: string;
 }
 
@@ -58,7 +57,6 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   requestScoped,
   onAuthClick,
   authorizationState,
-  hasStoredCredentials,
   className,
 }) => {
   const { t } = useTranslation();
@@ -91,11 +89,9 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   }
   const required = status === 'oauth_required';
   const rejected = authorizationState === 'unauthorized';
-  const missing = authorizationState === 'unknown' && !hasStoredCredentials;
-  const showAction = onAuthClick && (required || (status === 'connected' && (missing || rejected)));
+  const needsAuth = required || (status === 'connected' && rejected);
 
-  if (!showAction) {
-    const needsAuth = required || (status === 'connected' && rejected);
+  if (!onAuthClick || !needsAuth) {
     return (
       <StatusDot
         kind={needsAuth ? 'warn' : STATUS_TO_KIND[status]}
@@ -112,14 +108,13 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
         className,
       )}
     >
-      {!required && !rejected && <StatusDot kind="ok" label={t('status.online')} />}
       <button
         type="button"
         className="hub-status warn hub-authorization-action"
         title={t(rejected ? 'status.authUnauthorizedHint' : 'status.clickToAuthorize')}
         onClick={onAuthClick}
       >
-        {(required || rejected) && <span className="hub-dot" />}
+        <span className="hub-dot" />
         <span className="hub-status-label">
           {t(rejected ? 'status.reauthorize' : 'status.authorize')}
         </span>
