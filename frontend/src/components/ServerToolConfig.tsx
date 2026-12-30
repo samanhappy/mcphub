@@ -438,16 +438,46 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
 
   const getServerSummaryBadges = (server: Server) => {
     const config = normalizedValue.find(({ name }) => name === server.name);
-    const skillCount = config
-      ? (server.upstreamSkills ?? []).filter(({ uri }) => servesSkill(config, uri)).length
+    const upstreamSkills = server.upstreamSkills ?? [];
+    const activeSkillCount = config
+      ? upstreamSkills.filter(({ uri }) => servesSkill(config, uri)).length
       : 0;
-    return [
-      ...capabilityConfigs.map(({ key }) => ({
+    const selectedSkillCount = config
+      ? upstreamSkills.filter(
+          ({ uri }) => !Array.isArray(config.skills) || config.skills.includes(uri),
+        ).length
+      : 0;
+    const upstreamSkillsServed = skillsDelivery === 'native' || skillsDelivery === 'both';
+
+    const badges: Array<{
+      key: ServerTab;
+      count: number;
+      tone?: 'ok' | 'warn' | 'muted';
+      title?: string;
+    }> = capabilityConfigs
+      .map(({ key }) => ({
         key: key as ServerTab,
         count: getSelectedCapabilityCount(server, key),
-      })),
-      { key: 'skills' as ServerTab, count: skillCount },
-    ].filter((entry) => entry.count > 0);
+      }))
+      .filter((entry) => entry.count > 0);
+
+    if (activeSkillCount > 0) {
+      badges.push({
+        key: 'skills',
+        count: upstreamSkillsServed ? activeSkillCount : 0,
+        tone: upstreamSkillsServed ? 'ok' : 'muted',
+        title: upstreamSkillsServed ? undefined : t('groups.upstreamSkillsNotServed'),
+      });
+    } else if (selectedSkillCount > 0) {
+      badges.push({
+        key: 'skills',
+        count: 0,
+        tone: 'warn',
+        title: t('groups.skillBlockedByResourcesHint'),
+      });
+    }
+
+    return badges;
   };
 
   const handleTabKeyDown = (event: React.KeyboardEvent, tabs: ServerTab[], current: ServerTab) => {
@@ -535,13 +565,19 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                       Σ {formatTokens(getServerSelectedCost(server))}
                     </span>
                   )}
-                  {summaryBadges.map(({ key, count }) => {
+                  {summaryBadges.map(({ key, count, tone = 'ok', title }) => {
                     const { Icon, labelKey } = TABS[key];
+                    const toneClass =
+                      tone === 'warn'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : tone === 'muted'
+                          ? 'text-[var(--hub-ink-3)]'
+                          : 'text-green-600 dark:text-green-400';
                     return (
                       <span
                         key={key}
-                        title={t(labelKey)}
-                        className="text-sm text-green-600 dark:text-green-400 flex items-center gap-1"
+                        title={title ?? t(labelKey)}
+                        className={`text-sm ${toneClass} flex items-center gap-1`}
                       >
                         <Icon size={14} /> {count}
                       </span>
