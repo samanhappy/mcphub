@@ -122,8 +122,8 @@ describe('GroupCard 4-layer MCP 2026 IA', () => {
     expect(html).toContain('aria-label="clientConfig.menuItem"');
 
     // Layer 2: Unified Core totals (1 tool, 2 prompts = 1 upstream + 1 built-in, 2 resources = 1 upstream + 1 built-in)
-    expect(html).toContain('>2</strong><span class="text-[var(--hub-ink-2)]">groups.promptsCountLabel:{"count":2}');
-    expect(html).toContain('>2</strong><span class="text-[var(--hub-ink-2)]">groups.resourcesCountLabel:{"count":2}');
+    expect(html).toContain('>2</strong><span class="lowercase text-[var(--hub-ink-2)]">groups.promptsCountLabel:{"count":2}');
+    expect(html).toContain('>2</strong><span class="lowercase text-[var(--hub-ink-2)]">groups.resourcesCountLabel:{"count":2}');
     expect(html).toContain('groups.pausedCount:{"count":1}');
     expect(html).toContain('groups.sourceBreakdown:{"upstream":1,"builtin":1}');
 

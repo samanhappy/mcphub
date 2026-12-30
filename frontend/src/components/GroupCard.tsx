@@ -9,7 +9,7 @@ import {
   Copy,
   Check,
   Link as LinkIcon,
-  FileCode,
+  Code2,
   Settings2,
   BookOpen,
   ChevronDown,
@@ -260,32 +260,36 @@ const GroupCard = ({
   const costId = useId();
   const saved = cost?.smartRouting ? percentSaved(cost.direct.exposed, cost.smartRouting.base) : 0;
 
+  const hasCostEstimate = Boolean(cost && (cost.direct.exposed > 0 || groupServers.length > 0));
+
   const footerSummary = (
     <span className="tabular-nums">
-      {groupServers.length > 0 && (
+      {groupServers.length > 0 ? (
         <>
           {t('groups.onlineRatio', {
             online: activeServers.length,
             total: groupServers.length,
           })}
-          {cost ? ' · ' : ''}
-        </>
-      )}
-      {cost ? (
-        <>
-          ~{formatTokens(cost.direct.exposed)}
-          {saved > 0 && (
-            <span className="ml-1.5 text-[var(--hub-ok)]">
-              {t('cost.saved', { percent: saved })}
-            </span>
+          {hasCostEstimate && cost && (
+            <>
+              {' · ~'}
+              {formatTokens(cost.direct.exposed)} tokens
+              {saved > 0 && (
+                <span className="ml-1.5 text-[var(--hub-ok)]">
+                  {t('cost.saved', { percent: saved })}
+                </span>
+              )}
+            </>
           )}
         </>
+      ) : hasCostEstimate && cost ? (
+        <>
+          ~{formatTokens(cost.direct.exposed)} tokens
+        </>
       ) : (
-        groupServers.length === 0 && (
-          <>
-            {totalVisibleTools} {t('common.countTool', { count: totalVisibleTools })}
-          </>
-        )
+        <>
+          0 {t('common.countServer', { count: 0 })}
+        </>
       )}
     </span>
   );
@@ -321,9 +325,9 @@ const GroupCard = ({
 
   return (
     <div className="hub-card flex flex-col overflow-visible">
-      {/* Layer 1: Identity & Governance Header */}
+      {/* Zone 1: Identity & Governance Header */}
       <div
-        className="flex items-start gap-3 px-4 py-3"
+        className="flex items-start gap-3 px-4 pt-3.5 pb-3"
         style={{ borderBottom: '1px solid var(--hub-line-2)' }}
       >
         <div className="flex-1 min-w-0">
@@ -331,7 +335,7 @@ const GroupCard = ({
             <span
               title={group.id}
               className="wrap-anywhere"
-              style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.015em' }}
+              style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.018em' }}
             >
               {group.name}
             </span>
@@ -340,7 +344,7 @@ const GroupCard = ({
             ) : canManage ? (
               <button
                 type="button"
-                className="text-xs text-amber-600 dark:text-amber-400 hover:underline"
+                className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline"
                 title={t('groups.legacyVisibilityHint')}
                 onClick={(event) => {
                   event.currentTarget.focus();
@@ -359,7 +363,7 @@ const GroupCard = ({
             )}
             {group.instructions?.trim() && (
               <span
-                className="hub-tag inline-flex items-center gap-1"
+                className="group-cap-pill muted"
                 title={group.instructions.trim()}
               >
                 <Terminal size={11} aria-hidden="true" />
@@ -371,13 +375,13 @@ const GroupCard = ({
             <div
               className="line-clamp-2 wrap-anywhere"
               title={group.description}
-              style={{ fontSize: 12.5, color: 'var(--hub-ink-3)', marginTop: 2 }}
+              style={{ fontSize: 12.5, lineHeight: 1.45, color: 'var(--hub-ink-3)', marginTop: 3 }}
             >
               {group.description}
             </div>
           )}
         </div>
-        <div className="flex items-center gap-1 shrink-0" ref={dropdownRef}>
+        <div className="flex items-center gap-0.5 shrink-0" ref={dropdownRef}>
           <button
             type="button"
             onClick={openClientConfig}
@@ -385,7 +389,7 @@ const GroupCard = ({
             title={t('clientConfig.menuItem')}
             aria-label={t('clientConfig.menuItem')}
           >
-            <FileCode size={13} aria-hidden="true" />
+            <Code2 size={14} aria-hidden="true" />
           </button>
           <div className="relative">
             <button
@@ -427,238 +431,240 @@ const GroupCard = ({
             )}
           </div>
           {canManage && (
-            <button
-              type="button"
-              onClick={() => setShowDeleteDialog(true)}
-              className="hub-icon-btn sm danger"
-              title={t('groups.delete')}
-              aria-label={t('groups.delete')}
-            >
-              <Trash2 size={13} />
-            </button>
+            <>
+              <span
+                className="mx-0.5 h-3.5 w-px bg-[var(--hub-line)]"
+                aria-hidden="true"
+              />
+              <button
+                type="button"
+                onClick={() => setShowDeleteDialog(true)}
+                className="hub-icon-btn sm danger"
+                title={t('groups.delete')}
+                aria-label={t('groups.delete')}
+              >
+                <Trash2 size={13} />
+              </button>
+            </>
           )}
         </div>
       </div>
 
-      {/* Layer 2: Exposed Capability Surface (Core Primitives + MCP 2026 Extensions) */}
-      {hasAnyCapability && (
-        <div
-          className="px-4 py-2.5 space-y-2 bg-[var(--hub-bg-2)]/60"
-          style={{ borderBottom: '1px solid var(--hub-line-2)' }}
-        >
-          {hasCoreSurface && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-              {(totalVisibleTools > 0 || groupServers.length > 0) && (
-                <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums">
-                  <Wrench size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                  <strong className="font-semibold">{totalVisibleTools}</strong>
-                  <span className="text-[var(--hub-ink-2)]">
-                    {t('common.countTool', { count: totalVisibleTools })}
-                  </span>
-                </span>
-              )}
-              {(totalVisiblePrompts > 0 || builtinPrompts.paused > 0) && (
-                <span
-                  className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
-                  title={promptsBreakdownTitle}
-                >
-                  <MessageSquare size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                  <strong className="font-semibold">{totalVisiblePrompts}</strong>
-                  <span className="text-[var(--hub-ink-2)]">
-                    {t('groups.promptsCountLabel', { count: totalVisiblePrompts })}
-                  </span>
-                  {builtinPrompts.paused > 0 && (
-                    <span className="hub-tag">
-                      {t('groups.pausedCount', { count: builtinPrompts.paused })}
+      {/* Zone 2: Unified Capability Surface + Upstream Sources & Endpoints */}
+      <div className="flex flex-1 flex-col gap-3.5 px-4 py-3.5">
+        {hasAnyCapability && (
+          <div className="space-y-2">
+            {hasCoreSurface && (
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs">
+                {(totalVisibleTools > 0 || groupServers.length > 0) && (
+                  <span className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums">
+                    <Wrench size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                    <strong className="font-semibold">{totalVisibleTools}</strong>
+                    <span className="lowercase text-[var(--hub-ink-2)]">
+                      {t('common.countTool', { count: totalVisibleTools })}
                     </span>
-                  )}
-                </span>
-              )}
-              {(totalVisibleResources > 0 || builtinResources.paused > 0) && (
-                <span
-                  className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
-                  title={resourcesBreakdownTitle}
-                >
-                  <FileText size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                  <strong className="font-semibold">{totalVisibleResources}</strong>
-                  <span className="text-[var(--hub-ink-2)]">
-                    {t('groups.resourcesCountLabel', { count: totalVisibleResources })}
                   </span>
-                  {builtinResources.paused > 0 && (
-                    <span className="hub-tag">
-                      {t('groups.pausedCount', { count: builtinResources.paused })}
-                    </span>
-                  )}
-                </span>
-              )}
-            </div>
-          )}
-
-          {hasExtensionsSurface && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {showSkillPill &&
-                (linksToMcp ? (
-                  <button
-                    type="button"
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
-                      skillsOpen
-                        ? 'border-[var(--hub-accent)] bg-[var(--hub-accent-soft)] text-[var(--hub-ink)]'
-                        : 'border-[var(--hub-line)] bg-[var(--hub-surface)] text-[var(--hub-ink)] hover:border-[var(--hub-ink-3)]'
-                    }`}
-                    aria-expanded={skillsOpen}
-                    aria-controls={skillsId}
-                    onClick={() => setShowSkills((open) => !open)}
+                )}
+                {(totalVisiblePrompts > 0 || builtinPrompts.paused > 0) && (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
+                    title={promptsBreakdownTitle}
                   >
-                    <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
-                    <span>{t('skills.title')}</span>
-                    <span className="tabular-nums text-[var(--hub-ink-2)]">· {skillPillLabel}</span>
-                    {skillsOpen ? (
-                      <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight size={12} className="shrink-0" aria-hidden="true" />
-                    )}
-                  </button>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-[var(--hub-line)] px-2 py-0.5 text-xs text-[var(--hub-ink-3)]">
-                    <BookOpen size={12} aria-hidden="true" />
-                    <span>{t('skills.title')}</span>
-                    <span className="tabular-nums">· {skillPillLabel}</span>
-                  </span>
-                ))}
-              <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} showLabels />
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Layer 3: Upstream Sources -> Endpoint Routing */}
-      <div className="group-route flex flex-1">
-        <div className="group-route-diagram grid flex-1 items-center px-4 py-3">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            {visibleServers.map((s) => {
-              const isDisabled = s.enabled === false;
-              const isConnected = !isDisabled && s.status === 'connected';
-              const isConnecting = !isDisabled && s.status === 'connecting';
-              const tn = tally(s);
-              return (
-                <div
-                  key={s.name}
-                  className={`group-route-node ${isDisabled ? 'opacity-60' : ''}`}
-                >
-                  <span className="group-route-marker">
-                    {isDisabled ? (
-                      <span
-                        className="inline-block flex-shrink-0"
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: 50,
-                          border: '1.5px solid var(--hub-ink-3)',
-                        }}
-                      />
-                    ) : (
-                      <span
-                        className="inline-block flex-shrink-0"
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: 50,
-                          background: isConnected
-                            ? 'var(--hub-ok)'
-                            : isConnecting
-                              ? 'var(--hub-warn)'
-                              : 'var(--hub-err)',
-                        }}
-                      />
-                    )}
-                  </span>
-                  <span className="hub-mono truncate flex-1">
-                    <span title={s.name}>{getServerDisplayName(group, s.name)}</span>
-                  </span>
-                  {isDisabled ? (
-                    <span className="group-route-value">{t('server.disabled')}</span>
-                  ) : isConnected ? (
-                    <span className="group-route-value hub-mono inline-flex items-center gap-2">
-                      <span
-                        className="inline-flex items-center gap-0.5"
-                        title={t('server.tools')}
-                      >
-                        <Wrench size={11} aria-hidden="true" />
-                        {tn.visibleTools}/{tn.totalTools}
+                    <MessageSquare size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                    <strong className="font-semibold">{totalVisiblePrompts}</strong>
+                    <span className="lowercase text-[var(--hub-ink-2)]">
+                      {t('groups.promptsCountLabel', { count: totalVisiblePrompts })}
+                    </span>
+                    {builtinPrompts.paused > 0 && (
+                      <span className="text-[11px] text-[var(--hub-ink-3)]">
+                        ({t('groups.pausedCount', { count: builtinPrompts.paused })})
                       </span>
-                      {tn.visiblePrompts > 0 && (
-                        <span
-                          className="inline-flex items-center gap-0.5"
-                          title={t('nav.prompts')}
-                        >
-                          <MessageSquare size={11} aria-hidden="true" />
-                          {tn.visiblePrompts}
-                        </span>
-                      )}
-                      {tn.visibleResources > 0 && (
-                        <span
-                          className="inline-flex items-center gap-0.5"
-                          title={t('nav.resources')}
-                        >
-                          <FileText size={11} aria-hidden="true" />
-                          {tn.visibleResources}
-                        </span>
-                      )}
+                    )}
+                  </span>
+                )}
+                {(totalVisibleResources > 0 || builtinResources.paused > 0) && (
+                  <span
+                    className="inline-flex items-center gap-1.5 text-[var(--hub-ink)] tabular-nums"
+                    title={resourcesBreakdownTitle}
+                  >
+                    <FileText size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                    <strong className="font-semibold">{totalVisibleResources}</strong>
+                    <span className="lowercase text-[var(--hub-ink-2)]">
+                      {t('groups.resourcesCountLabel', { count: totalVisibleResources })}
                     </span>
-                  ) : isConnecting ? (
-                    <span className="group-route-value">{t('status.connecting')}</span>
-                  ) : (
-                    <span className="group-route-value err">
-                      {t('status.offline')}
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-            {hiddenServers.length > 0 && (
-              <div
-                className="group-route-node text-[var(--hub-ink-3)]"
-                title={hiddenServers.map((s) => getServerDisplayName(group, s.name)).join(', ')}
-              >
-                <span className="text-xs">
-                  {t('groups.moreServers', { count: hiddenServers.length })}
-                </span>
+                    {builtinResources.paused > 0 && (
+                      <span className="text-[11px] text-[var(--hub-ink-3)]">
+                        ({t('groups.pausedCount', { count: builtinResources.paused })})
+                      </span>
+                    )}
+                  </span>
+                )}
               </div>
             )}
-            {groupServers.length === 0 && (
-              <span className="text-xs text-[var(--hub-ink-3)]">
-                {hasAnyCapability
-                  ? t('groups.standaloneCapabilitiesOnly')
-                  : t('groups.noCapabilities')}
-              </span>
+
+            {hasExtensionsSurface && (
+              <div className="group-ext-row flex flex-wrap items-center gap-1.5">
+                {showSkillPill &&
+                  (linksToMcp ? (
+                    <button
+                      type="button"
+                      className="group-cap-pill interactive"
+                      aria-expanded={skillsOpen}
+                      aria-controls={skillsId}
+                      onClick={() => setShowSkills((open) => !open)}
+                    >
+                      <BookOpen size={12} className="text-[var(--hub-ink-3)]" aria-hidden="true" />
+                      <span>{t('skills.title')}</span>
+                      <span className="tabular-nums font-normal text-[var(--hub-ink-2)]">
+                        · {skillPillLabel}
+                      </span>
+                      {skillsOpen ? (
+                        <ChevronDown size={11} className="shrink-0 text-[var(--hub-ink-3)]" aria-hidden="true" />
+                      ) : (
+                        <ChevronRight size={11} className="shrink-0 text-[var(--hub-ink-3)]" aria-hidden="true" />
+                      )}
+                    </button>
+                  ) : (
+                    <span className="group-cap-pill muted">
+                      <BookOpen size={12} aria-hidden="true" />
+                      <span>{t('skills.title')}</span>
+                      <span className="tabular-nums">· {skillPillLabel}</span>
+                    </span>
+                  ))}
+                <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} showLabels />
+              </div>
             )}
           </div>
+        )}
 
-          <div className="min-w-0 divide-y divide-[var(--hub-line)] overflow-hidden rounded-md border border-[var(--hub-line)] bg-[var(--hub-bg-2)]">
-            {(
-              [
-                ['mcp', group.name, encodedGroupEndpoint, 'common.copyUrl'],
-                ['openapi', openApiRouteName, groupOpenApiEndpoint, 'common.copyOpenApiUrl'],
-              ] as const
-            ).map(([type, name, endpoint, copyLabel]) => (
-              <div
-                key={type}
-                className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-1"
-              >
-                <span className="hub-mono min-w-0 wrap-anywhere text-xs text-[var(--hub-ink-3)]">
-                  /{type}/<b className="text-[var(--hub-ink)]">{name}</b>
-                </span>
-                <button
-                  type="button"
-                  className="hub-icon-btn sm shrink-0"
-                  title={t(copyLabel)}
-                  aria-label={t(copyLabel)}
-                  onClick={() => doCopy(endpoint)}
+        <div className="group-route">
+          <div className="group-route-diagram grid">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              {visibleServers.map((s) => {
+                const isDisabled = s.enabled === false;
+                const isConnected = !isDisabled && s.status === 'connected';
+                const isConnecting = !isDisabled && s.status === 'connecting';
+                const tn = tally(s);
+                return (
+                  <div
+                    key={s.name}
+                    className={`group-route-node ${isDisabled ? 'opacity-60' : ''}`}
+                  >
+                    <span className="group-route-marker">
+                      {isDisabled ? (
+                        <span
+                          className="inline-block flex-shrink-0"
+                          style={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: 50,
+                            border: '1.5px solid var(--hub-ink-3)',
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className="inline-block flex-shrink-0"
+                          style={{
+                            width: 6,
+                            height: 6,
+                            borderRadius: 50,
+                            background: isConnected
+                              ? 'var(--hub-ok)'
+                              : isConnecting
+                                ? 'var(--hub-warn)'
+                                : 'var(--hub-err)',
+                          }}
+                        />
+                      )}
+                    </span>
+                    <span className="hub-mono truncate flex-1">
+                      <span title={s.name}>{getServerDisplayName(group, s.name)}</span>
+                    </span>
+                    {isDisabled ? (
+                      <span className="group-route-value">{t('server.disabled')}</span>
+                    ) : isConnected ? (
+                      <span className="group-route-value hub-mono inline-flex items-center gap-2">
+                        <span
+                          className="inline-flex items-center gap-0.5"
+                          title={t('server.tools')}
+                        >
+                          <Wrench size={11} aria-hidden="true" />
+                          {tn.visibleTools}/{tn.totalTools}
+                        </span>
+                        {tn.visiblePrompts > 0 && (
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            title={t('nav.prompts')}
+                          >
+                            <MessageSquare size={11} aria-hidden="true" />
+                            {tn.visiblePrompts}
+                          </span>
+                        )}
+                        {tn.visibleResources > 0 && (
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            title={t('nav.resources')}
+                          >
+                            <FileText size={11} aria-hidden="true" />
+                            {tn.visibleResources}
+                          </span>
+                        )}
+                      </span>
+                    ) : isConnecting ? (
+                      <span className="group-route-value">{t('status.connecting')}</span>
+                    ) : (
+                      <span className="group-route-value err">
+                        {t('status.offline')}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+              {hiddenServers.length > 0 && (
+                <div
+                  className="group-route-node text-[var(--hub-ink-3)]"
+                  title={hiddenServers.map((s) => getServerDisplayName(group, s.name)).join(', ')}
                 >
-                  <Copy size={13} aria-hidden="true" />
-                </button>
-              </div>
-            ))}
+                  <span className="text-xs">
+                    {t('groups.moreServers', { count: hiddenServers.length })}
+                  </span>
+                </div>
+              )}
+              {groupServers.length === 0 && (
+                <span className="py-1 text-xs text-[var(--hub-ink-3)]">
+                  {hasAnyCapability
+                    ? t('groups.standaloneCapabilitiesOnly')
+                    : t('groups.noCapabilities')}
+                </span>
+              )}
+            </div>
+
+            <div className="min-w-0 divide-y divide-[var(--hub-line)] overflow-hidden rounded-lg border border-[var(--hub-line)] bg-[var(--hub-bg-2)]">
+              {(
+                [
+                  ['mcp', group.name, encodedGroupEndpoint, 'common.copyUrl'],
+                  ['openapi', openApiRouteName, groupOpenApiEndpoint, 'common.copyOpenApiUrl'],
+                ] as const
+              ).map(([type, name, endpoint, copyLabel]) => (
+                <div
+                  key={type}
+                  className="flex min-w-0 items-center justify-between gap-2 px-2.5 py-1.5"
+                >
+                  <span className="hub-mono min-w-0 wrap-anywhere text-xs text-[var(--hub-ink-3)]">
+                    /{type}/<b className="font-medium text-[var(--hub-ink)]">{name}</b>
+                  </span>
+                  <button
+                    type="button"
+                    className="hub-icon-btn sm shrink-0"
+                    title={t(copyLabel)}
+                    aria-label={t(copyLabel)}
+                    onClick={() => doCopy(endpoint)}
+                  >
+                    <Copy size={13} aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
@@ -672,7 +678,7 @@ const GroupCard = ({
         />
       )}
 
-      {/* Layer 4: Context Budget & Actions Footer */}
+      {/* Zone 3: Quiet Context Budget & Actions Footer */}
       <div
         className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2"
         style={{
@@ -682,7 +688,7 @@ const GroupCard = ({
         }}
       >
         <div>
-          {cost ? (
+          {hasCostEstimate && cost ? (
             <>
               <button
                 type="button"

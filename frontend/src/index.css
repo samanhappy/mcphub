@@ -1767,7 +1767,8 @@ button.hub-btn.primary.is-loading::after {
 
 .group-route-diagram {
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
+  gap: 1rem;
+  align-items: start;
 }
 
 .group-route-node {
@@ -1775,9 +1776,9 @@ button.hub-btn.primary.is-loading::after {
   width: 100%;
   align-items: center;
   gap: 0.5rem;
-  min-height: 1.75rem;
+  min-height: 1.625rem;
   font-size: 0.78125rem;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 .group-route-marker {
@@ -1800,9 +1801,68 @@ button.hub-btn.primary.is-loading::after {
   color: var(--hub-err);
 }
 
+.group-cap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--hub-ink-2);
+  background: var(--hub-bg-2);
+  border: 1px solid var(--hub-line);
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.group-cap-pill.interactive {
+  background: var(--hub-surface);
+  color: var(--hub-ink);
+  cursor: pointer;
+}
+
+.group-cap-pill.interactive:hover {
+  border-color: var(--hub-ink-3);
+  background: var(--hub-surface-hover);
+}
+
+.group-cap-pill.interactive[aria-expanded='true'] {
+  border-color: var(--hub-accent);
+  background: var(--hub-accent-soft);
+  color: var(--hub-ink);
+}
+
+.group-cap-pill.muted {
+  background: var(--hub-bg-2);
+  border-color: var(--hub-line-2);
+  color: var(--hub-ink-3);
+  font-weight: 400;
+}
+
+.group-ext-row .hub-tag {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  gap: 5px;
+  color: var(--hub-ink-2);
+  background: var(--hub-bg-2);
+  border: 1px solid var(--hub-line);
+}
+
 @container (min-width: 460px) {
   .group-route-diagram {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 1.25rem;
   }
 }
 
