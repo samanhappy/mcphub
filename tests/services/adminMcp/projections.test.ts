@@ -160,4 +160,18 @@ describe('projectSystemConfig', () => {
     expect(projected.adminMcp).toEqual({ enabled: true, readOnly: true });
     expectNoSecrets(projected);
   });
+
+  it('includes routing.globalRouteInstructions when set and omits it when blank', () => {
+    const withInstructions = projectSystemConfig({
+      routing: { globalRouteInstructions: 'Try MarkItDown first for PDFs.' },
+    });
+    expect(withInstructions.routing).toMatchObject({
+      globalRouteInstructions: 'Try MarkItDown first for PDFs.',
+    });
+
+    const withoutInstructions = projectSystemConfig({
+      routing: { globalRouteInstructions: '   ' },
+    });
+    expect(withoutInstructions.routing).not.toHaveProperty('globalRouteInstructions');
+  });
 });

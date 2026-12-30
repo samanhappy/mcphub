@@ -3085,6 +3085,16 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       return;
     }
     if (
+      routing?.globalRouteInstructions !== undefined &&
+      typeof routing.globalRouteInstructions !== 'string'
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'routing.globalRouteInstructions must be a string',
+      });
+      return;
+    }
+    if (
       routing?.allowAuthorizationPassthrough !== undefined &&
       typeof routing.allowAuthorizationPassthrough !== 'boolean'
     ) {
@@ -3210,6 +3220,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     const hasRoutingUpdate =
       routing &&
       (typeof routing.enableGlobalRoute === 'boolean' ||
+        typeof routing.globalRouteInstructions === 'string' ||
         conflictPolicy !== undefined ||
         typeof routing.enableGroupNameRoute === 'boolean' ||
         typeof routing.enableBearerAuth === 'boolean' ||
@@ -3575,7 +3586,12 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         systemConfig.routing.enableGlobalRoute = routing.enableGlobalRoute;
       }
 
+      if (typeof routing.globalRouteInstructions === 'string') {
+        systemConfig.routing.globalRouteInstructions = routing.globalRouteInstructions;
+      }
+
       if (conflictPolicy !== undefined) systemConfig.routing.groupServerNameConflict = conflictPolicy;
+
       if (typeof routing.enableGroupNameRoute === 'boolean') {
         systemConfig.routing.enableGroupNameRoute = routing.enableGroupNameRoute;
       }
