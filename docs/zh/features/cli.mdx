@@ -103,7 +103,7 @@ mcphub groups remove dev
 
 `<group>` 可填 UUID 或人类可读名称，CLI 会先列表再解析成 id。
 
-使用 `--json` 时，`servers remove`、`servers toggle`、`servers reload`、`servers reinstall`、`groups remove`、`groups add-server` 和 `groups remove-server` 会在操作成功后输出完整的 API 响应。例如，`mcphub servers reload fetch --json | jq -r '.message'` 会打印MCPHub 返回的确认消息。分组命令不会输出查找分组时的中间结果。
+使用 `--json` 时，`servers remove`、`servers toggle`、`servers reload`、`servers reinstall`、`groups remove`、`groups add-server`、`groups remove-server`、`keys delete` 以及安装到 MCPHub 的 `install` 会在操作成功后输出完整的 API 响应。`install --to file` 会输出 `{path, servers}`，即写入的文件和其中新增的服务器名称。例如，`mcphub servers reload fetch --json | jq -r '.message'` 会打印MCPHub 返回的确认消息。分组命令不会输出查找分组时的中间结果。
 
 ### `keys`
 

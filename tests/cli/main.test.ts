@@ -201,6 +201,15 @@ describe('mcphub CLI dispatcher', () => {
     30000,
   );
 
+  it('prints only the API response for keys delete --json', async () => {
+    response = { success: true, message: 'Bearer key deleted successfully' };
+    const result = await runCli(['keys', 'delete', 'k1', '--json']);
+
+    expect(result.code).toBe(0);
+    expect(requests).toEqual(['DELETE /api/auth/keys/k1']);
+    expect(JSON.parse(result.stdout)).toEqual(response);
+  }, 30000);
+
   it('keeps human-readable confirmations without --json', async () => {
     response = { success: true, message: 'Reinstall scheduled' };
     const reinstall = await runCli(['servers', 'reinstall', 'foo']);
