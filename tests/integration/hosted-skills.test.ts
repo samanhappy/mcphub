@@ -1079,7 +1079,7 @@ it('returns a gateway error when the skills.sh search service is unavailable', a
   await request(server).get('/api/skills/discover?q=team').set('X-Test-Admin', 'yes').expect(502);
 });
 
-it('proxies live manifests and unlisted skill files only on the authorized server route', async () => {
+it('proxies live manifests and unlisted skill files on the authorized server and group routes', async () => {
   const extension = 'io.modelcontextprotocol/skills';
   const root = 'skill://remote/team-guide';
   const uri = root + '/SKILL.md';
@@ -1188,9 +1188,9 @@ it('proxies live manifests and unlisted skill files only on the authorized serve
     expect(await getGroupDao().update(team, { servers: ['remote'] })).toMatchObject({
       servers: ['remote'],
     });
-    expect((await call('skills/list', {}, publicToken, '/mcp/team')).body.result.skills).toEqual(
-      [],
-    );
+    expect((await call('skills/list', {}, publicToken, '/mcp/team')).body.result.skills).toEqual([
+      skill,
+    ]);
     expect((await rpc('skills/list', {}, '/mcp/remote')).body.result.skills).toEqual([]);
     for (const method of [
       'skills/list',

@@ -1195,8 +1195,11 @@ export class OpenAPIClient {
     scheme: OpenAPIV3.SecuritySchemeObject,
   ): MappedSecurityScheme {
     switch (scheme.type) {
-      case 'http':
-        if (scheme.scheme === 'bearer') {
+      case 'http': {
+        // The scheme name is case-insensitive (OpenAPI 3.x, RFC 9110). The spec
+        // is not schema-validated, so the value may be missing or not a string.
+        const httpScheme = String(scheme.scheme).toLowerCase();
+        if (httpScheme === 'bearer') {
           return {
             ok: true,
             prefill: {
@@ -1209,7 +1212,7 @@ export class OpenAPIClient {
             summary: scheme.bearerFormat ? `HTTP bearer (${scheme.bearerFormat})` : 'HTTP bearer',
           };
         }
-        if (scheme.scheme === 'basic') {
+        if (httpScheme === 'basic') {
           return {
             ok: true,
             prefill: { type: 'http', http: { scheme: 'basic' } },
@@ -1224,6 +1227,7 @@ export class OpenAPIClient {
           summary: `HTTP ${scheme.scheme}`,
           unsupportedReason: `HTTP scheme '${scheme.scheme}' cannot be sent by MCPHub.`,
         };
+      }
 
       case 'apiKey': {
         const location = scheme.in;

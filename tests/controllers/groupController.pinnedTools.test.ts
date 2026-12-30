@@ -99,11 +99,17 @@ describe('groupController pinnedTools validation', () => {
     expect(res.json).toHaveBeenCalledWith({ success: false, message: MESSAGE });
     expect(updateGroup).not.toHaveBeenCalled();
   });
-  it.each(['create', 'update', 'batch', 'servers'])(
-    'rejects non-boolean preserveToolNames on %s',
-    async (operation) => {
+  it.each(
+    ['create', 'update', 'batch', 'servers'].flatMap((operation) => [
+      [operation, { preserveToolNames: 'true' }, 'Server preserveToolNames must be a boolean'],
+      [operation, { skills: 'deploy' }, 'Server skills must be \\"all\\" or an array of Skill URIs'],
+      [operation, { skills: [1] }, 'Server skills must be \\"all\\" or an array of Skill URIs'],
+    ]),
+  )(
+    'rejects on %s: %j',
+    async (operation, invalid, message) => {
       const res = mockResponse();
-      const servers = [{ name: 's', preserveToolNames: 'true' }];
+      const servers = [{ name: 's', ...(invalid as object) }];
       if (operation === 'create')
         await createNewGroup({ body: { name: 'g', servers } } as Request, res);
       if (operation === 'update')
@@ -118,9 +124,7 @@ describe('groupController pinnedTools validation', () => {
           { params: { id: 'g' }, body: { servers } } as unknown as Request,
           res,
         );
-      expect(JSON.stringify((res.json as jest.Mock).mock.calls)).toContain(
-        'Server preserveToolNames must be a boolean',
-      );
+      expect(JSON.stringify((res.json as jest.Mock).mock.calls)).toContain(message);
       expect(createGroup).not.toHaveBeenCalled();
       expect(updateGroup).not.toHaveBeenCalled();
       expect(updateGroupServers).not.toHaveBeenCalled();

@@ -1,0 +1,51 @@
+{
+  "name": "nene-video",
+  "display_name": "NENE Video MCP",
+  "description": "Zero-auth hosted Streamable HTTP MCP server (https://mcp.nene.video/mcp) for generating free preview keyframe images, planning 60fps code-rendered motion graphics storyboards, generating self-contained HTML/CSS/JS animation snippets, and adapting VIDEO.md specs without local Chromium, Remotion, or FFmpeg setup. Exposes 5 tools: generate_free_preview_image (performs image generation; free with no sign-up or API key, rate-limited to 3 requests/hour per IP), plus 4 read-only tools (preview_motion_storyboard, generate_motion_snippet, list_nene_templates, and remake_from_videomd). Optional cloud MP4/WebM renders at https://nene.video/pricing use one-time pay-as-you-go credit packs (no subscription).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tengbot/nene-video-mcp"
+  },
+  "homepage": "https://nene.video/can-claude-make-videos",
+  "author": {
+    "name": "NENE Video",
+    "url": "https://nene.video/"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation",
+    "MCP Tools"
+  ],
+  "tags": [
+    "mcp",
+    "video",
+    "motion-graphics",
+    "storyboard",
+    "remote-http",
+    "image-generation"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.nene.video/mcp",
+      "description": "Zero-auth hosted Streamable HTTP MCP endpoint. Note: generate_free_preview_image performs image generation (rate-limited to 3 requests/hour per IP); the other 4 tools are read-only.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Generate a free preview keyframe image",
+      "description": "Create a 16:9 preview image in chat (rate-limited to 3 requests/hour per IP, no API key required).",
+      "prompt": "Use NENE Video MCP to generate a free 16:9 preview image of a minimalist matte-black SaaS hardware gadget on a sunlit travertine desk."
+    },
+    {
+      "title": "Plan a 60fps product launch storyboard",
+      "description": "Read-only storyboard planning from a URL or short brief.",
+      "prompt": "Plan a 20-second 60fps product launch storyboard for https://nene.video in a minimal-saas style."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

@@ -435,7 +435,9 @@ describe('tool log context', () => {
     mockClientConnect.mockImplementation(async () => {
       connects.push(context());
     });
-    mockCallTool.mockRejectedValueOnce(new Error('stream closed')).mockResolvedValue(ok);
+    mockCallTool
+      .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 400): Unknown session'))
+      .mockResolvedValue(ok);
 
     await call('a::search');
 

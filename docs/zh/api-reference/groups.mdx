@@ -8,6 +8,7 @@ import { Card, Cards } from 'mintlify';
 <Card title="GET /api/groups" href="#get-all-groups">获取所有群组的列表。</Card>
 <Card title="POST /api/groups" href="#create-a-new-group">创建一个新群组。</Card>
 <Card title="GET /api/groups/:id" href="#get-a-group">获取特定群组的详细信息。</Card>
+<Card title="GET /api/groups/:id/skills" href="#get-group-skills">列出群组提供的技能。</Card>
 <Card title="PUT /api/groups/:id" href="#update-a-group">更新现有群组。</Card>
 <Card title="DELETE /api/groups/:id" href="#delete-a-group">删除一个群组。</Card>
 <Card title="POST /api/groups/:id/servers" href="#add-server-to-group">将服务器添加到群组。</Card>
@@ -72,6 +73,37 @@ import { Card, Cards } from 'mintlify';
 - **方法**: `GET`
 - **参数**:
   - `:id` (string, 必填): 群组的 ID 或名称。
+
+---
+
+### 获取群组技能
+
+列出群组的 MCP 端点向当前用户提供的技能。该请求会访问成员服务器，每台最多等待 10 秒。
+
+- **端点**: `/api/groups/:id/skills`
+- **方法**: `GET`
+- **参数**:
+  - `:id` (string, 必填): 群组的 ID 或名称。
+- **成功响应**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "skills": [
+        {
+          "uri": "skill://docs/style/SKILL.md",
+          "name": "style",
+          "description": "House writing style",
+          "server": "server1",
+          "alsoProvidedBy": ["server2"]
+        }
+      ],
+      "unavailableServers": ["server3"]
+    }
+  }
+  ```
+
+由 MCPHub 托管的技能没有 `server` 字段。`alsoProvidedBy` 列出发布相同技能 URI 的其他成员服务器。`unavailableServers` 列出离线或未返回技能的成员服务器。详见 [Skills over MCP](/zh/features/skills)。
 
 ---
 
@@ -167,6 +199,8 @@ import { Card, Cards } from 'mintlify';
   ```
 
 服务器配置对象还可以包含 `pinnedTools`：不带前缀的工具名数组，这些工具会在分组的 `$smart/{group}` 端点中与元工具一同列出（参见 [固定工具](/zh/features/smart-routing#固定工具)）。只有同时在 `tools` 中选中的固定工具才会生效。
+
+还可以包含 `skills`：`"all"` 或 `SKILL.md` URI 数组，用于选择分组提供该服务器的哪些上游技能。省略时提供全部技能。`resources` 也必须允许该 `SKILL.md` URI。参见[技能](/zh/features/skills)。
 
 ---
 

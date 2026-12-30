@@ -328,6 +328,7 @@ describe('templateService', () => {
               tools: ['search'],
               prompts: ['draft_prompt'],
               resources: ['resource://docs/guide'],
+              skills: ['skill://docs/guide/SKILL.md'],
             },
           ],
         },
@@ -341,6 +342,7 @@ describe('templateService', () => {
           tools: ['search'],
           prompts: ['draft_prompt'],
           resources: ['resource://docs/guide'],
+          skills: ['skill://docs/guide/SKILL.md'],
         },
       ]);
     });

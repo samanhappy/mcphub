@@ -283,6 +283,7 @@ const DashboardPage: React.FC = () => {
                   enabled={s.enabled}
                   requestScoped={s.requestScoped}
                   authorizationState={s.oauth?.authorizationState}
+                  hasStoredCredentials={s.oauth?.connected === true}
                 />
               </div>
               <div className="hidden @[540px]:block min-w-0">

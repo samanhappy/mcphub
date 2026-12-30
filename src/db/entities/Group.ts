@@ -40,6 +40,7 @@ export class Group {
         tools?: string[] | 'all';
         prompts?: string[] | 'all';
         resources?: string[] | 'all';
+        skills?: string[] | 'all';
         pinnedTools?: string[];
       }
   >;

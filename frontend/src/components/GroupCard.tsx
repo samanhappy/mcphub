@@ -12,6 +12,8 @@ import {
   FileCode,
   Settings2,
   BookOpen,
+  ChevronDown,
+  ChevronRight,
   MessageSquare,
   FileText,
 } from 'lucide-react';
@@ -27,7 +29,9 @@ import { copyText } from '@/utils/clipboard';
 import { useToast } from '@/contexts/ToastContext';
 import { usesMarketplaceOAuth } from '../../../src/utils/marketplaceBase';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
+import { useGroupSkillPreview } from '@/hooks/useGroupSkillPreview';
 import type { BuiltinPublicationItem } from '@/hooks/useBuiltinCatalog';
+import GroupSkillPreview from './GroupSkillPreview';
 import type { GroupFormSection } from './GroupForm';
 import type { HostedSkill } from '../../../src/types/hostedSkill';
 import { formatTokens, percentSaved } from '@/utils/contextCost';
@@ -80,7 +84,18 @@ const GroupCard = ({
   const skillsDelivery = group.skillsDelivery ?? 'native';
   const availableSkills =
     skills && (skillsDelivery === 'off' ? 0 : skills.filter((skill) => skill.enabled).length);
-  const linksToMcp = !!availableSkills;
+  const serverNames = getServerNames(group.servers);
+  const groupServers = servers.filter((s) => serverNames.includes(s.name));
+  // How many Skills these servers provide is known only after asking them.
+  const servesUpstreamSkills =
+    (skillsDelivery === 'native' || skillsDelivery === 'both') &&
+    groupServers.some(
+      (s) =>
+        s.capabilitySummary?.skills &&
+        s.config?.proxySkills !== false &&
+        getServerConfig(group, s.name).skills?.length !== 0,
+    );
+  const linksToMcp = !!availableSkills || servesUpstreamSkills;
   const countGroupBuiltins = (items?: BuiltinPublicationItem[]) =>
     items?.filter(
       (item) =>
@@ -96,6 +111,19 @@ const GroupCard = ({
       : skills?.length && !linksToMcp
         ? 'groups.allSkillsPaused'
         : undefined;
+  const [showSkills, setShowSkills] = useState(false);
+  const skillsId = useId();
+  const skillsOpen = showSkills && linksToMcp;
+  const { retry: retrySkills, ...skillPreview } = useGroupSkillPreview(
+    group.id,
+    skillsOpen,
+    JSON.stringify([
+      group.servers,
+      skillsDelivery,
+      skills?.map(({ id, version, enabled }) => [id, version, enabled]),
+      groupServers.map((s) => [s.name, s.status, s.config?.proxySkills]),
+    ]),
+  );
   const { showToast } = useToast();
   const { installConfig, nameSeparator, routingConfig, oauthServerConfig } = useRuntimeSettings();
   const baseUrl = installConfig?.baseUrl?.replace(/\/+$/, '') || '';
@@ -135,9 +163,6 @@ const GroupCard = ({
   const clientConfigEndpoint = `${baseUrl}/mcp/${encodeURIComponent(group.name)}`;
   const openApiRouteName = routingConfig.enableGroupNameRoute ? group.name : group.id;
   const groupOpenApiEndpoint = `${baseUrl}/openapi/${encodeURIComponent(openApiRouteName)}`;
-
-  const serverNames = getServerNames(group.servers);
-  const groupServers = servers.filter((s) => serverNames.includes(s.name));
 
   const tally = (server: Server) => {
     const cfg = getServerConfig(group, server.name);
@@ -197,18 +222,29 @@ const GroupCard = ({
             {skills?.length ? `0/${skills.length} · ` : ''}
             {t(skillNodeStatus)}
           </>
+        ) : servesUpstreamSkills ? (
+          (skillPreview.preview?.skills.length ?? t('groups.viewSkills'))
         ) : skills?.length ? (
           t('groups.skillsAvailableCount', { available: availableSkills, linked: skills.length })
         ) : (
           availableSkills
         )}
       </span>
-      {linksToMcp && <span className="group-route-value">MCP</span>}
+      {linksToMcp && (
+        <>
+          <span className="group-route-value">MCP</span>
+          {skillsOpen ? (
+            <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronRight size={12} className="shrink-0" aria-hidden="true" />
+          )}
+        </>
+      )}
     </>
   );
 
   return (
-    <div className="hub-card flex h-full flex-col overflow-visible">
+    <div className="hub-card flex flex-col overflow-visible">
       {/* Header */}
       <div
         className="flex items-start gap-3 px-4 py-3"
@@ -335,7 +371,17 @@ const GroupCard = ({
                 </div>
               );
             })}
-            {!!skills?.length || skillNodeStatus ? (
+            {linksToMcp ? (
+              <button
+                type="button"
+                className="group-route-node rounded-md text-left hover:bg-[var(--hub-surface-hover)]"
+                aria-expanded={skillsOpen}
+                aria-controls={skillsId}
+                onClick={() => setShowSkills((open) => !open)}
+              >
+                {skillNode}
+              </button>
+            ) : !!skills?.length || skillNodeStatus ? (
               <div className="group-route-node">{skillNode}</div>
             ) : null}
             {!groupServers.length &&
@@ -387,6 +433,15 @@ const GroupCard = ({
           </div>
         </div>
       </div>
+
+      {skillsOpen && (
+        <GroupSkillPreview
+          {...skillPreview}
+          id={skillsId}
+          serverLabel={(name) => getServerDisplayName(group, name)}
+          onRetry={retrySkills}
+        />
+      )}
 
       {/* Footer */}
       <div
