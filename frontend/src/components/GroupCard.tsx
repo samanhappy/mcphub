@@ -552,15 +552,8 @@ const GroupCard = ({
               </div>
             )}
 
-            {hasCoreSurface && hasExtensionBadges && (
-              <span
-                className="h-3.5 w-px bg-[var(--hub-line)] shrink-0"
-                aria-hidden="true"
-              />
-            )}
-
             {hasExtensionBadges && (
-              <div className="group-ext-row flex flex-wrap items-center gap-1.5">
+              <div className="group-ext-row ml-auto flex flex-wrap items-center gap-1.5">
                 <CapabilityBadges apps={hasApps} tasks={hasTasks} events={hasEvents} />
               </div>
             )}
