@@ -214,10 +214,19 @@ Mọi đóng góp đều được hoan nghênh! Tham gia [cộng đồng Discord
 
 Người dùng tại Trung Quốc cũng có thể ủng hộ qua WeChat Pay — xem [中文版](README.zh.md).
 
+### Nhà tài trợ cơ sở hạ tầng
+
 <a href="https://neon.com">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
 
