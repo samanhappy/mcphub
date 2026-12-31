@@ -1,0 +1,24 @@
+---
+title: 'Kiến trúc mở rộng & Tùy chỉnh Fork'
+description: 'Mở rộng backend và dashboard MCPHub thông qua SPI và bộ đăng ký extension tích hợp sẵn'
+---
+
+## Tổng quan
+
+MCPHub cung cấp bộ đăng ký **Backend Extension** và **Frontend Extension** tại thời điểm biên dịch cùng các SPI chạy nền, giúp các module tích hợp sẵn (RBAC, Identity Federation, OIDC Group Mapping, Open WebUI Connector) và các bản fork tùy chỉnh mở rộng tính năng mà ít phát sinh xung đột khi đồng bộ từ `samanhappy/mcphub`.
+
+## Backend Extensions
+
+Đăng ký module backend qua `registerBackendExtension()` trong `src/extensions/registry.ts` và gọi tại `src/extensions/loadBuiltinExtensions.ts`:
+
+- `initialize()`: chạy trong `AppServer.initialize()` sau khi khởi tạo cơ sở dữ liệu và nhóm người dùng.
+- `registerPrincipalMiddleware(authenticatedRouter)`: gắn trước mọi route quản trị đã xác thực (bao gồm `/cluster`).
+- `registerRoutes(authenticatedRouter)`: gắn các route `/api/*` đã xác thực.
+- `shutdown()`: chạy theo thứ tự ngược (LIFO) khi tắt máy chủ trước khi đóng kết nối cơ sở dữ liệu.
+
+## Frontend Extensions
+
+Tạo tệp `frontend/src/<your-module>/extension.ts` và gọi `registerFrontendExtension()` từ `frontend/src/extensions/registry.ts`:
+
+- `frontend/src/extensions/loadExtensions.ts` tự động phát hiện `../*/extension.{ts,tsx}` qua `import.meta.glob`.
+- Cho phép thêm route, mục thanh điều hướng và bản dịch i18n mà không cần sửa `App.tsx`, `Sidebar.tsx` hay `i18n.ts`.

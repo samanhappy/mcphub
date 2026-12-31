@@ -1,0 +1,48 @@
+---
+title: 'OIDC 群组映射（OIDC Group Mapping）'
+description: '在 OIDC 登录时将已验证的外部身份提供商群组 ID（如 Microsoft Entra ID Group Object ID）自动映射至 MCPHub 用户组'
+---
+
+## 概述
+
+OIDC 群组映射在用户通过 OIDC 登录时，将经签名校验的外部群组标识（例如 Microsoft Entra ID Group Object ID）自动同步到 MCPHub 的 **用户组（User Groups）**。
+
+- **适用范围**：作用于数据面资源共享（MCP Server、MCP 分组与 Hosted Skills 上的 `sharedWithUserGroups`）。
+- **非适用范围**：不会修改管理面 RBAC 角色、`users.isAdmin` 或 MCP Server 分组；不包含 SCIM、后台目录同步、Microsoft Graph 查询或嵌套群组展开。
+
+## 前置条件
+
+1. 启用 PostgreSQL 数据库模式（`USE_DB=true` / `DB_URL`）并配置 Better Auth OIDC（`BETTER_AUTH_OIDC_ENABLED=true`、`BETTER_AUTH_OIDC_DISCOVERY_URL`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET`）。
+2. 当 `DB_SYNCHRONIZE=false` 时，启动前需按顺序执行以下增量迁移脚本：
+   - `docs/migrations/0019-user-groups.sql`
+   - `docs/migrations/0027-oidc-group-mapping.sql`
+
+## Microsoft Entra ID 参考配置
+
+1. **单租户 Discovery 与 Issuer**：
+   - 将 `BETTER_AUTH_OIDC_DISCOVERY_URL` 设为 `https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration`。
+   - 在 **系统 → 身份管理 → OIDC 群组映射 → 设置** 中将 **受信任的 Issuer URL** 设为 `https://login.microsoftonline.com/<tenant-id>/v2.0`，并将 **期望租户 ID（`tid`）** 设为 `<tenant-id>`。
+   - 出于安全设计，多租户端点（`common`、`organizations`、`consumers`）会被拒绝。
+2. **下发群组 Object ID（避免 overage）**：
+   - 在 Entra ID 的 **应用注册 → 令牌配置 → 添加组声明** 中选择 **分配给应用程序的组**，避免用户加入超过 200 个组织群组时触发 Entra 群组 overage。
+   - 在 **ID** 下选择不可变的 **组 ID**（GUID），不要使用显示名称。
+3. **创建本地用户组并配置映射**：
+   - 在 **系统 → 用户管理 → 用户组** 创建目标本地用户组。
+   - 在 **系统 → 身份管理 → OIDC 群组映射 → 映射规则** 中将不可变的 Entra Group Object ID 映射到对应本地用户组。
+
+## 安全模型与 Fail-Closed 规则
+
+启用后，每次 OIDC 登录都会通过 `jose` JWKS 独立校验本次登录的新鲜 `id_token`（`iss`、`aud`、`exp`、`sub` 及已配置的 `tid`）。出现以下任一情况时，登录将被**拒绝**：
+
+- `id_token` 缺失、过期、被篡改或 JWKS 校验失败（`id_token_missing`、`id_token_invalid`、`id_token_expired`、`jwks_unavailable`）
+- `iss`、`aud`、`sub` 或 `tid` 不匹配（`issuer_mismatch`、`audience_mismatch`、`subject_mismatch`、`tenant_mismatch`）
+- 检测到 Entra ID 群组 overage（`_claim_names[groupClaimName]` 或 `hasgroups: true`，返回 `groups_claim_overage`）
+- 配置的群组声明缺失或不是字符串数组（`groups_claim_missing`、`groups_claim_malformed`）
+
+显式空数组（`"groups": []`）且无 overage 标记视为合法，会清理该用户由 IdP 托管的授权，同时保留手动分配的用户组成员关系。未知的外部群组 ID 会被安全忽略。
+
+## 诊断、紧急开关与回滚
+
+- **诊断**：在 **系统 → 身份管理 → OIDC 群组映射 → 诊断** 查看近期按用户的对账状态（`success` / `rejected`）与脱敏 `reasonCode`。
+- **紧急开关**：设置 `MCPHUB_OIDC_GROUP_MAPPING_DISABLED=true` 并重启，可在不改动数据库状态的前提下立即绕过 OIDC 群组对账。
+- **回滚**：通过 **设置 → 清理已同步授权**（`POST /api/oidc-group-mapping/grants/clear`）移除所有 `oidc:<providerId>` 成员关系，同时保留手动授权。

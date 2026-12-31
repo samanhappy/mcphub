@@ -39,6 +39,9 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 ### Control access and credentials
 
 - **Per-user Credentials** ⭐ - Bind personal keys to one shared server, with encrypted storage and isolated stdio runtimes ([Learn more](docs/features/per-user-credentials.mdx))
+- **Role-Based Access Control (RBAC)** - Delegate management-plane workflows with custom roles, single-role assignment, and immediate revocation ([Learn more](https://docs.mcphub.app/features/rbac))
+- **Identity Federation** - Opt-in outbound OAuth 2.0 Token Exchange (Keycloak & Casdoor RFC 8693) and Microsoft Entra ID OBO for Streamable HTTP MCP servers ([Learn more](https://docs.mcphub.app/features/identity-federation))
+- **OIDC Group Mapping & Inbound Connectors** - Map verified OIDC group claims to User Groups on sign-in and connect Open WebUI with isolated per-user identities ([OIDC Group Mapping](https://docs.mcphub.app/features/oidc-group-mapping) · [Inbound Connectors](https://docs.mcphub.app/features/inbound-connectors))
 - **Authentication and Access Control** - Use OAuth 2.0, bearer keys, passkeys, and server or group visibility controls to manage access
 - **OAuth 2.0 Support** ⭐ - Both client and server modes for secure authentication ([Learn more](https://docs.mcphub.app/features/oauth))
 - **Social Login** - Seamless GitHub and Google login support with Better Auth integration (requires Database Mode)
@@ -157,6 +160,10 @@ Set `SMART_ROUTING_PATH=my_smart` to use `/mcp/my_smart` (and `/mcp/my_smart/{gr
 | [Configuration](https://docs.mcphub.app/configuration/mcp-settings)           | MCP server configuration options  |
 | [Database Mode](https://docs.mcphub.app/configuration/database-configuration) | PostgreSQL setup for production   |
 | [OAuth](https://docs.mcphub.app/features/oauth)                               | OAuth 2.0 client and server setup |
+| [RBAC](https://docs.mcphub.app/features/rbac)                                 | Delegated management roles & access |
+| [Identity Federation](https://docs.mcphub.app/features/identity-federation)   | Outbound RFC 8693 / Entra OBO token exchange |
+| [OIDC Group Mapping](https://docs.mcphub.app/features/oidc-group-mapping)     | Sync OIDC group claims to User Groups |
+| [Inbound Connectors](https://docs.mcphub.app/features/inbound-connectors)     | Open WebUI per-user MCP identity connector |
 | [Smart Routing](https://docs.mcphub.app/features/smart-routing)               | AI-powered tool discovery         |
 | [Code Mode](https://docs.mcphub.app/features/code-mode)                       | Orchestrate tools in a JS sandbox |
 | [MCP Apps](https://docs.mcphub.app/features/mcp-apps)                         | Interactive Apps transparent proxy |
@@ -170,6 +177,8 @@ Set `SMART_ROUTING_PATH=my_smart` to use `/mcp/my_smart` (and `/mcp/my_smart/{gr
 <a href="https://neon.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" /><img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" /></picture></a> <a href="https://leaflow.net" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" /><img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" /></picture></a>
 
 ## ❤️ Support MCPHub
+
+MCPHub is 100% open-source under the [Apache 2.0 License](LICENSE) and free for commercial use. You can support ongoing development via sponsorship or engage commercial services (production support, architecture advisory, and custom development) at [mcphub.app/pricing](https://mcphub.app/pricing).
 
 <a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 

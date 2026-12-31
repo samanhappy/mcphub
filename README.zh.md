@@ -39,6 +39,9 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 ### 管控访问与凭据
 
 - **个人凭据** ⭐ - 一个共享服务器支持每位用户独立绑定密钥，加密保存并隔离 stdio 运行进程（[了解更多](docs/zh/features/per-user-credentials.mdx)）
+- **基于角色的访问控制（RBAC）** - 通过自定义角色、单用户单角色分配与即时吊销安全委派管理面运维权限（[了解更多](https://docs.mcphub.app/zh/features/rbac)）
+- **身份联邦（Identity Federation）** - 可选启用的出站 OAuth 2.0 Token Exchange（Keycloak / Casdoor RFC 8693）与 Microsoft Entra ID OBO（[了解更多](https://docs.mcphub.app/zh/features/identity-federation)）
+- **OIDC 群组映射与入站连接器** - 登录时将外部 OIDC 群组自动同步至用户组，并支持 Open WebUI 隔离身份直连（[OIDC 群组映射](https://docs.mcphub.app/zh/features/oidc-group-mapping) · [入站连接器](https://docs.mcphub.app/zh/features/inbound-connectors)）
 - **身份认证与访问控制** - 使用 OAuth 2.0、Bearer Key、通行密钥以及服务器或分组可见性控制访问权限
 - **OAuth 2.0 支持** ⭐ - 客户端和服务端模式，实现安全认证 ([了解更多](https://docs.mcphub.app/zh/features/oauth))
 - **社交一键登录** - 通过 Better Auth 集成支持 GitHub 和 Google 快捷登录（需启用数据库模式）
@@ -148,6 +151,10 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
 | [配置指南](https://docs.mcphub.app/zh/configuration/mcp-settings)             | MCP 服务器配置选项           |
 | [数据库模式](https://docs.mcphub.app/zh/configuration/database-configuration) | PostgreSQL 生产环境配置      |
 | [OAuth](https://docs.mcphub.app/zh/features/oauth)                            | OAuth 2.0 客户端和服务端配置 |
+| [RBAC](https://docs.mcphub.app/zh/features/rbac)                              | 管理面角色委派与权限控制     |
+| [身份联邦](https://docs.mcphub.app/zh/features/identity-federation)           | 出站 RFC 8693 / Entra OBO 换票 |
+| [OIDC 群组映射](https://docs.mcphub.app/zh/features/oidc-group-mapping)       | 将 OIDC 群组同步至本地用户组 |
+| [入站连接器](https://docs.mcphub.app/zh/features/inbound-connectors)          | Open WebUI 隔离身份直连      |
 | [智能路由](https://docs.mcphub.app/zh/features/smart-routing)                 | AI 驱动的工具发现            |
 | [代码模式](https://docs.mcphub.app/zh/features/code-mode)                     | 在 JS 沙箱中编排工具调用        |
 | [CLI 指南](https://docs.mcphub.app/zh/features/cli)                           | 终端管理与工具调用           |
@@ -158,6 +165,8 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
 <a href="https://neon.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" /><img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" /></picture></a> <a href="https://leaflow.net" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" /><img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" /></picture></a>
 
 ## ❤️ 支持 MCPHub
+
+MCPHub 全部核心功能基于 [Apache 2.0 许可证](LICENSE)完全开源、免费商用。欢迎通过赞助支持项目持续演进，或在 [mcphub.app/pricing](https://mcphub.app/zh/pricing) 了解商业支持与定制开发服务。
 
 <a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 

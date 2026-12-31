@@ -44,6 +44,8 @@
                   "features/identity-federation",
                   "features/identity-federation-keycloak",
                   "features/identity-federation-casdoor",
+                  "features/oidc-group-mapping",
+                  "features/inbound-connectors",
                   "features/monitoring",
                   "features/cli",
                   "features/admin-mcp"
@@ -67,6 +69,7 @@
                   "development",
                   "development/getting-started",
                   "development/architecture",
+                  "development/extensions",
                   "development/embedding-lifecycle",
                   "development/contributing"
                 ]
@@ -142,6 +145,8 @@
                   "zh/features/identity-federation",
                   "zh/features/identity-federation-keycloak",
                   "zh/features/identity-federation-casdoor",
+                  "zh/features/oidc-group-mapping",
+                  "zh/features/inbound-connectors",
                   "zh/features/monitoring",
                   "zh/features/cli",
                   "zh/features/admin-mcp"
@@ -165,6 +170,7 @@
                   "zh/development",
                   "zh/development/getting-started",
                   "zh/development/architecture",
+                  "zh/development/extensions",
                   "zh/development/embedding-lifecycle",
                   "zh/development/contributing"
                 ]
@@ -240,6 +246,8 @@
                   "vi/features/identity-federation",
                   "vi/features/identity-federation-keycloak",
                   "vi/features/identity-federation-casdoor",
+                  "vi/features/oidc-group-mapping",
+                  "vi/features/inbound-connectors",
                   "vi/features/monitoring",
                   "vi/features/cli",
                   "vi/features/admin-mcp"
@@ -263,6 +271,7 @@
                   "vi/development",
                   "vi/development/getting-started",
                   "vi/development/architecture",
+                  "vi/development/extensions",
                   "vi/development/embedding-lifecycle",
                   "vi/development/contributing"
                 ]
@@ -322,7 +331,7 @@
         "href": "https://demo.mcphub.app"
       },
       {
-        "label": "Enterprise",
+        "label": "Support & Services",
         "href": "https://mcphub.app/pricing"
       }
     ],

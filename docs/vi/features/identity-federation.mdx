@@ -1,16 +1,11 @@
 ---
-title: 'Enterprise Identity Federation'
+title: 'Identity Federation'
 description: 'OAuth 2.0 Token Exchange chiều đi ra (Keycloak & Casdoor RFC 8693) và Microsoft Entra ID On-Behalf-Of (OBO) tùy chọn cho các máy chủ MCP Streamable HTTP'
-tag: 'Enterprise'
 ---
-
-<Info>
-  Enterprise Identity Federation (token exchange chiều đi ra) có trong **MCPHub Enterprise** (`mcphubx`). Community Edition bao gồm Forward Auth (JWKS), OIDC/SSO, OAuth và thông tin xác thực cá nhân theo người dùng. Xem [mcphub.app/pricing](https://mcphub.app/pricing) để so sánh các phiên bản và biết chi tiết giấy phép.
-</Info>
 
 ## Tổng quan
 
-MCPHub Enterprise bổ sung **token exchange chiều đi ra** tùy chọn, giúp các nền tảng AI, agent và máy chủ MCP Streamable HTTP được bảo vệ dùng chung một identity provider của doanh nghiệp có thể truyền danh tính người dùng được ủy quyền qua mọi chặng — không cần đăng nhập tương tác lặp lại hay thông tin xác thực thủ công cho từng máy chủ.
+MCPHub cung cấp **token exchange chiều đi ra** tùy chọn, giúp các nền tảng AI, agent và máy chủ MCP Streamable HTTP được bảo vệ dùng chung một identity provider có thể truyền danh tính người dùng được ủy quyền qua mọi chặng — không cần đăng nhập tương tác lặp lại hay thông tin xác thực thủ công cho từng máy chủ.
 
 Hỗ trợ ba profile identity provider doanh nghiệp:
 
@@ -23,7 +18,7 @@ Các đảm bảo bảo mật cốt lõi:
 - **Token riêng cho từng tài nguyên ở mọi chặng**: Forward Auth xác minh token đầu vào (`aud = MCPHub`) và ánh xạ `iss + sub` cục bộ; MCPHub đổi nó lấy token downstream giới hạn chặt theo audience và scope của máy chủ MCP đã đăng ký.
 - **Cô lập theo từng request, không cache token**: Kết nối và danh mục công cụ được khám phá chỉ tồn tại trong một request Streamable HTTP không trạng thái. Không có việc tái sử dụng token hay danh mục giữa các request hoặc giữa các người dùng.
 - **Ghim đích theo nguyên tắc từ chối khi lỗi**: Máy chủ đã đăng ký được gắn với `server.id` ổn định và URL đã ghim. URL bị lệch, chính sách thay đổi, exchange thất bại hoặc đích bị vô hiệu hóa đều bị từ chối, không bao giờ quay về dùng thông tin xác thực dùng chung hay của quản trị viên.
-- **Tham chiếu secret an toàn**: Client secret gốc của IdP không bao giờ được lưu trong PostgreSQL, tệp JSON hay phản hồi API — chỉ lưu các tham chiếu biến môi trường `env:MCPHUB_EE_FED_*`.
+- **Tham chiếu secret an toàn**: Client secret gốc của IdP không bao giờ được lưu trong PostgreSQL, tệp JSON hay phản hồi API — chỉ lưu các tham chiếu biến môi trường `env:MCPHUB_FED_*`.
 - **Thời hạn có giới hạn và chặn phản hồi lặp lại thông tin xác thực**: Thời hạn của gateway bị giới hạn ở `min(inbound.exp, downstream.exp)`, các redirect và header chuyển tiếp nguyên trạng bị chặn, và các phản hồi lặp lại nguyên văn token được ủy quyền sẽ bị loại bỏ.
 
 ## Hướng dẫn cấu hình
@@ -33,19 +28,19 @@ Các đảm bảo bảo mật cốt lõi:
 
 ## Kích hoạt và lưu trữ
 
-Enterprise Identity Federation **tắt theo mặc định** nên các bản triển khai hiện có không bị ảnh hưởng.
+Identity Federation **tắt theo mặc định** nên các bản triển khai hiện có không bị ảnh hưởng.
 
 1. **Schema cơ sở dữ liệu (PostgreSQL & JSON)**:
    - Với các bản triển khai Docker / PostgreSQL mặc định (`DB_SYNCHRONIZE=true`, là giá trị mặc định), các bảng `ee_federation_*` được tạo tự động và idempotent khi khởi động — không cần bước SQL thủ công.
-   - Chỉ khi đặt rõ `DB_SYNCHRONIZE=false` (ví dụ với các bản sao đang phục vụ hoặc schema do DBA quản lý), hãy áp dụng migration chỉ bổ sung và idempotent `docs/ee/migrations/0002-identity-federation.sql` trước khi khởi động các bản sao.
+   - Chỉ khi đặt rõ `DB_SYNCHRONIZE=false` (ví dụ với các bản sao đang phục vụ hoặc schema do DBA quản lý), hãy áp dụng migration chỉ bổ sung và idempotent `docs/migrations/0026-identity-federation.sql` trước khi khởi động các bản sao.
    - Với các bản triển khai dùng tệp JSON (`USE_DB=false`), các chính sách không chứa secret được lưu trong `ee-identity-federation.json` cạnh `mcp_settings.json`.
 2. **Biến môi trường**:
-   Export các client secret với tiền tố `MCPHUB_EE_FED_` và bật tính năng:
+   Export các client secret với tiền tố `MCPHUB_FED_` và bật tính năng:
    ```bash
-   export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
-   export MCPHUB_EE_FED_KC_CLIENT_SECRET="<keycloak-client-secret>"
+   export MCPHUB_IDENTITY_FEDERATION_ENABLED=true
+   export MCPHUB_FED_KC_CLIENT_SECRET="<keycloak-client-secret>"
    # or for Microsoft Entra ID:
-   export MCPHUB_EE_FED_ENTRA_CLIENT_SECRET="<entra-client-secret>"
+   export MCPHUB_FED_ENTRA_CLIENT_SECRET="<entra-client-secret>"
    ```
 3. **Cấu hình Forward Auth**:
    Bật [Forward Auth (JWKS)](/vi/features/authentication) với cùng `issuer` và `audience` (`hubAudience`) như federation provider của bạn.
@@ -76,11 +71,11 @@ Enterprise Identity Federation **tắt theo mặc định** nên các bản tri�
 
 Quản lý các identity provider và máy chủ Streamable HTTP đã đăng ký tại **Hệ thống → Identity Federation** (`/identity-federation`, được bảo vệ bởi `system.config.manage`):
 
-- **Tab Providers**: Cấu hình các provider Keycloak, Casdoor hoặc Entra ID, xem trạng thái phân giải secret `env:MCPHUB_EE_FED_*`, và chạy kiểm tra trước bằng một cú nhấp **Diagnose** (có secret hay chưa, Forward Auth khớp hay chưa, kiểm tra giao thức và khả năng truy cập OIDC discovery).
+- **Tab Providers**: Cấu hình các provider Keycloak, Casdoor hoặc Entra ID, xem trạng thái phân giải secret `env:MCPHUB_FED_*`, và chạy kiểm tra trước bằng một cú nhấp **Diagnose** (có secret hay chưa, Forward Auth khớp hay chưa, kiểm tra giao thức và khả năng truy cập OIDC discovery).
 - **Tab Enrolled Servers**: Gắn máy chủ Streamable HTTP theo ID ổn định, chỉnh sửa URL / audience / scope đã ghim, xem các huy hiệu **URL Drift Detected**, và dùng **Pause / Resume** (`enabled = false`) để dừng truy cập liên kết một cách an toàn (từ chối khi lỗi) mà không cần hủy đăng ký máy chủ.
 
 ### Tắt hoặc khôi phục
 
 - Để tạm dừng một máy chủ một cách an toàn mà không đưa nó quay về kết nối dùng chung, hãy nhấp **Pause** (`target.enabled = false`) trong bảng điều khiển.
-- Trước khi đặt `MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=false` và khởi động lại, hãy vô hiệu hóa các máy chủ MCP đã đăng ký hoặc đánh dấu chúng là `private`.
+- Trước khi đặt `MCPHUB_IDENTITY_FEDERATION_ENABLED=false` và khởi động lại, hãy vô hiệu hóa các máy chủ MCP đã đăng ký hoặc đánh dấu chúng là `private`.
 - Vì `0002-identity-federation.sql` chỉ bổ sung, việc khôi phục không đòi hỏi thay đổi phá hủy nào trên cơ sở dữ liệu.

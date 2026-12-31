@@ -1,0 +1,35 @@
+---
+title: '扩展架构与 Fork 定制指南'
+description: '通过内置 SPI 与前后端扩展注册表扩展 MCPHub，降低下游 fork 同步上游的合并冲突'
+---
+
+## 概述
+
+MCPHub 内置编译期 **后端扩展（Backend Extension）** 与 **前端扩展（Frontend Extension）** 注册表及多类运行期 SPI。内置治理模块（RBAC、身份联邦、OIDC 群组映射、Open WebUI 连接器）本身即基于这套架构构建，下游 fork 与定制团队也可按同一规范接入自定义能力，大幅降低同步 `samanhappy/mcphub` 上游更新时的冲突成本。
+
+## 后端扩展
+
+通过 `src/extensions/registry.ts` 中的 `registerBackendExtension()` 注册后端扩展，并在 `src/extensions/loadBuiltinExtensions.ts` 中统一接入：
+
+- `initialize()`：在 `AppServer.initialize()` 完成数据库与用户组初始化后执行。
+- `registerPrincipalMiddleware(authenticatedRouter)`：挂载在所有已认证管理路由（含 `/cluster`）之前。
+- `registerRoutes(authenticatedRouter)`：挂载自定义已认证 `/api/*` 路由。
+- `shutdown()`：优雅退出时按注册逆序（LIFO）执行，早于数据库连接池关闭。
+
+### 核心运行期 SPI
+
+后端扩展可直接接入以下核心 SPI，无需修改共享主流程代码：
+
+- **授权引擎**：`registerAuthorizationEvaluator()`、`registerAuthorizationAuditListener()`（`src/services/authorization/index.ts`）
+- **入站身份连接器**：`registerInboundIdentityStrategy()`（`src/services/inboundIdentity.ts`）
+- **出站请求级鉴权运行时**：`src/services/requestScopedRuntime.ts`
+- **OIDC 登录对账与用户组删除保护**：`registerOidcSignInReconciler()`（`src/services/oidcSignInReconciler.ts`）、`registerUserGroupDeleteGuard()`（`src/services/userGroupService.ts`）
+- **多副本表变更监听**：`registerReplicaWatchedTable()`（`src/db/replicaSchema.ts`）
+
+## 前端扩展
+
+新建 `frontend/src/<your-module>/extension.ts` 并调用 `frontend/src/extensions/registry.ts` 中的 `registerFrontendExtension()`：
+
+- `frontend/src/extensions/loadExtensions.ts` 会在构建期通过 `import.meta.glob('../*/extension.{ts,tsx}')` 自动发现并加载所有扩展入口。
+- 无需修改 `App.tsx`、`Sidebar.tsx` 或 `i18n.ts`，即可注册新路由、侧边栏菜单项与多语言词条。
+- 如需自定义用户角色选择器，可通过 `registerRoleProvider()`（`frontend/src/roles/registry.ts`）替换内置角色提供者。
