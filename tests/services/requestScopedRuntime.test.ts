@@ -249,75 +249,109 @@ describe('requestScopedRuntime SPI', () => {
     await expect(internalFetch.dispose()).resolves.toBeUndefined();
   });
 
-  it('rejects responses arriving after credential expiry and aborts in-flight transport requests on deadline', async () => {
-    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
-    cleanups.push(registerRequestScopedRuntimeStrategy(makeStrategy({ id: 'expiring' })));
-
+  describe('credential expiry', () => {
     const config: ServerConfig = {
       id: 'target-expiring',
       type: 'streamable-http',
       url: 'http://127.0.0.1:19999/mcp',
     };
-    const slowClient = {
-      callTool: jest.fn(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 40));
-        return { content: [{ type: 'text', text: 'late-result' }] };
-      }),
-    } as unknown as Client;
 
-    const protectedClient = protectRequestScopedClient(
-      slowClient,
-      'srv-expiring',
-      config,
-      {
-        value: 'short-lived-token',
-        expiresAt: Date.now() + 15,
-        signal: new AbortController().signal,
-      },
-      guardedMethods,
-    );
-
-    await expect(protectedClient.callTool({ name: 'slow' })).rejects.toThrow(
-      'Request-scoped upstream unavailable',
-    );
-    expect(warnSpy).toHaveBeenCalledWith(
-      'Request-scoped upstream response discarded',
-      expect.objectContaining({
-        serverName: 'srv-expiring',
-        method: 'callTool',
-        reason: 'credential_expired',
-      }),
-    );
-
-    // Verify transport expiry timer aborts an in-flight fetch and cleans up cleanly on close.
-    let observedSignal: AbortSignal | undefined;
-    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
-      observedSignal = init?.signal ?? undefined;
-      return new Promise((_resolve, reject) => {
-        observedSignal?.addEventListener(
-          'abort',
-          () => reject(observedSignal?.reason ?? new Error('aborted')),
-          { once: true },
-        );
-      });
+    beforeEach(() => {
+      jest.useFakeTimers();
+      cleanups.push(registerRequestScopedRuntimeStrategy(makeStrategy({ id: 'expiring' })));
     });
-    const transport = createRequestScopedTransport(
-      config,
-      {
-        value: 'short-lived-token',
-        expiresAt: Date.now() + 25,
-        signal: new AbortController().signal,
-      },
-      true,
-    );
-    try {
-      await expect(
-        transport.send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
-      ).rejects.toThrow();
-      expect(observedSignal?.aborted).toBe(true);
-    } finally {
-      await transport.close();
-      fetchSpy.mockRestore();
-    }
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('discards responses arriving after credential expiry', async () => {
+      const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => {});
+      const slowClient = {
+        callTool: jest.fn(async () => {
+          jest.advanceTimersByTime(15);
+          return { content: [{ type: 'text', text: 'late-result' }] };
+        }),
+      } as unknown as Client;
+
+      const protectedClient = protectRequestScopedClient(
+        slowClient,
+        'srv-expiring',
+        config,
+        {
+          value: 'short-lived-token',
+          expiresAt: Date.now() + 15,
+          signal: new AbortController().signal,
+        },
+        guardedMethods,
+      );
+
+      await expect(protectedClient.callTool({ name: 'slow' })).rejects.toThrow(
+        'Request-scoped upstream unavailable',
+      );
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Request-scoped upstream response discarded',
+        expect.objectContaining({
+          serverName: 'srv-expiring',
+          method: 'callTool',
+          reason: 'credential_expired',
+        }),
+      );
+    });
+
+    const createTransport = () =>
+      createRequestScopedTransport(
+        config,
+        {
+          value: 'short-lived-token',
+          expiresAt: Date.now() + 25,
+          signal: new AbortController().signal,
+        },
+        true,
+      );
+
+    const request = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} } as const;
+
+    it('rejects expired credentials before sending a request', async () => {
+      const fetchSpy = jest
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValue(new Error('unexpected fetch'));
+      const transport = createTransport();
+      try {
+        // Move the clock without firing the deadline timer to exercise the pre-fetch check.
+        jest.setSystemTime(Date.now() + 25);
+        await expect(transport.send(request)).rejects.toThrow('Request-scoped credential expired');
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        await transport.close();
+      }
+    });
+
+    it('aborts an in-flight request at the credential deadline', async () => {
+      let observedSignal: AbortSignal | undefined;
+      jest.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+        observedSignal = init?.signal ?? undefined;
+        return new Promise((_resolve, reject) => {
+          observedSignal?.addEventListener(
+            'abort',
+            () => reject(observedSignal?.reason ?? new Error('aborted')),
+            { once: true },
+          );
+        });
+      });
+      const transport = createTransport();
+      try {
+        const rejected = expect(transport.send(request)).rejects.toThrow(
+          'Request-scoped credential expired',
+        );
+        await jest.advanceTimersByTimeAsync(0);
+        expect(observedSignal?.aborted).toBe(false);
+        await jest.advanceTimersByTimeAsync(25);
+        await rejected;
+        expect(observedSignal?.aborted).toBe(true);
+      } finally {
+        await transport.close();
+      }
+    });
   });
 });
