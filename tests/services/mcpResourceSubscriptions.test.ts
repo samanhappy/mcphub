@@ -364,8 +364,12 @@ describe('MCP resource subscriptions', () => {
 
       const alice = { username: 'alice', password: '', userGroups: ['readers'] };
 
-      // Legacy transports create the session server before a request context exists.
-      const legacy = await getMcpServer('grant-legacy-session', 'grants');
+      // Legacy transports create the session server before the MCP route context
+      // exists; global middleware may still have created a bare request context.
+      const legacy = await RequestContextService.getInstance().runWithCustomRequestContext(
+        { headers: {} },
+        () => getMcpServer('grant-legacy-session', 'grants'),
+      );
       expect(legacy.getCapabilities().resources).toEqual({ listChanged: true, subscribe: true });
 
       const server = await getMcpServer('grant-sub-session', 'grants');

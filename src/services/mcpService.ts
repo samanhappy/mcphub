@@ -705,7 +705,7 @@ const hasGrantedResourceSubscriptionSupport = async (
   group: string | undefined,
   directInfos: ServerInfo[],
 ): Promise<boolean> => {
-  if (!group || RequestContextService.getInstance().getRequestContext()) return false;
+  if (!group || RequestContextService.getInstance().getGroupContext()) return false;
   const granted = await resolveGroupGrantedServerNamesForRoute(group);
   if (granted.size === 0) return false;
   const directNames = new Set(directInfos.map((info) => info.name));
