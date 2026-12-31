@@ -198,9 +198,7 @@ MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가
 
 ## ❤️ 후원
 
-[![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
 
 중국 사용자는 WeChat Pay로도 후원할 수 있습니다. [中文版](README.zh.md)을 참조하세요.
 
