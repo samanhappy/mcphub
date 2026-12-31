@@ -1,0 +1,22 @@
+src/extensions/loadBuiltinExtensions.ts
+  h_18676a549cd52a 1-10
+src/extensions/registry.ts
+  h_18676a549cd52a 1-109
+src/routes/index.ts
+  h_18676a549cd52a 278-282,445-449,1199-1201
+src/server.ts
+  h_18676a549cd52a 70-74,144-145,470-472
+tests/extensions/backendExtensionRegistry.test.ts
+  h_18676a549cd52a 1-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e5b4ffb48944f7fdb0e93b91c1ea1a7f62fc0122",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
