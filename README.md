@@ -196,11 +196,11 @@ Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5
 
 To list an MCP server in the Market, open a pull request adding one file, `servers/<server-id>.json`. Use an existing [server definition](servers/) as a template. Describe any installation requirements, authentication, and costs. Run `node scripts/validate-servers.js` from the repository root before submitting. Leave the generated `servers.json` out of the PR.
 
-## ❤️ Sponsor
+## ❤️ Support MCPHub
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-Chinese users can also support via WeChat Pay — see [中文版](README.zh.md).
+Prefer WeChat Pay? See the [中文版](README.zh.md).
 
 ### Infrastructure Sponsors
 

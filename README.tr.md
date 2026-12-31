@@ -200,11 +200,11 @@ Katkılarınızı bekliyoruz! Tartışmalar ve destek için [Discord topluluğum
 
 Bir MCP sunucusunu listelemek için yalnızca `servers/<server-id>.json` dosyasını ekleyen bir pull request açın. [Mevcut yapılandırmaları](servers/) örnek alarak kurulum gereksinimlerini, kimlik doğrulama yöntemini ve varsa ücretleri belirtin. Göndermeden önce depo kökünde `node scripts/validate-servers.js` komutunu çalıştırın. Otomatik oluşturulan `servers.json` dosyasını PR’a dahil etmeyin.
 
-## ❤️ Sponsor Olun
+## ❤️ MCPHub’ı destekleyin
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-Çin'deki kullanıcılar WeChat Pay üzerinden de destek olabilir; bkz. [中文版](README.zh.md).
+WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
 
 ### Altyapı Sponsorları
 

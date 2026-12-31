@@ -194,11 +194,11 @@ pnpm dev
 
 لإدراج خادم MCP، افتح طلب سحب يضيف ملفًا واحدًا فقط باسم `servers/<server-id>.json`. استعن [بالإعدادات الحالية](servers/) ووضّح متطلبات التثبيت وطريقة المصادقة وأي تكاليف محتملة. قبل الإرسال، شغّل `node scripts/validate-servers.js` من المجلد الجذر للمستودع. لا تُضمّن ملف `servers.json` المُنشأ تلقائيًا في طلب السحب.
 
-## ❤️ راعٍ
+## ❤️ ادعم MCPHub
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-يمكن للمستخدمين الصينيين أيضاً الدعم عبر WeChat Pay — راجع [中文版](README.zh.md).
+تفضّل WeChat Pay؟ راجع [النسخة الصينية](README.zh.md).
 
 ### رعاة البنية التحتية
 

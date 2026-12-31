@@ -193,11 +193,11 @@ Mọi đóng góp đều được hoan nghênh! Tham gia [cộng đồng Discord
 
 Để đưa máy chủ MCP vào danh mục, hãy mở một pull request chỉ thêm một tệp `servers/<server-id>.json`. Tham khảo [các cấu hình hiện có](servers/) và nêu rõ yêu cầu cài đặt, phương thức xác thực và chi phí nếu có. Trước khi gửi, hãy chạy `node scripts/validate-servers.js` tại thư mục gốc của kho mã. Không đưa tệp `servers.json` được tạo tự động vào PR.
 
-## ❤️ Tài trợ
+## ❤️ Ủng hộ MCPHub
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-Người dùng tại Trung Quốc cũng có thể ủng hộ qua WeChat Pay — xem [中文版](README.zh.md).
+Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
 
 ### Nhà tài trợ cơ sở hạ tầng
 

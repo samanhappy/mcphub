@@ -196,11 +196,11 @@ pnpm dev
 
 MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가하는 풀 리퀘스트를 제출하세요. [기존 설정](servers/)을 참고해 설치 요건, 인증 방식, 비용 발생 여부를 명시하세요. 제출 전에 저장소 루트에서 `node scripts/validate-servers.js`를 실행하세요. 자동으로 생성되는 `servers.json`은 커밋하지 마세요.
 
-## ❤️ 후원
+## ❤️ MCPHub 후원하기
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-중국 사용자는 WeChat Pay로도 후원할 수 있습니다. [中文版](README.zh.md)을 참조하세요.
+WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
 
 ### 인프라 후원사
 

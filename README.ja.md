@@ -191,11 +191,11 @@ pnpm dev
 
 MCP サーバーを掲載するには、`servers/<server-id>.json` を 1 ファイルだけ追加するプルリクエストを作成してください。[既存の設定](servers/)を参考に、インストールの前提条件、認証方法、料金の有無を明記してください。提出前にリポジトリのルートで `node scripts/validate-servers.js` を実行してください。自動生成される `servers.json` はコミットしないでください。
 
-## ❤️ スポンサー
+## ❤️ MCPHub を支援する
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-中国国内のユーザーは WeChat Pay でも支援できます — [中文版](README.zh.md) を参照してください。
+WeChat Pay での支援は[中国語版](README.zh.md)をご覧ください。
 
 ### インフラスポンサー
 

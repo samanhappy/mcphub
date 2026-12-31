@@ -178,11 +178,11 @@ Les contributions sont les bienvenues ! Rejoignez notre [communauté Discord](ht
 
 Pour référencer un serveur MCP, ouvrez une pull request qui ajoute un seul fichier, `servers/<server-id>.json`. Inspirez-vous des [configurations existantes](servers/) et précisez les prérequis d’installation, le mode d’authentification et les frais éventuels. Avant l’envoi, exécutez `node scripts/validate-servers.js` à la racine du dépôt. N’incluez pas le fichier généré `servers.json` dans la PR.
 
-## ❤️ Sponsor
+## ❤️ Soutenir MCPHub
 
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="20" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="20" /></a>
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
 
-Les utilisateurs en Chine peuvent aussi soutenir via WeChat Pay — voir [中文版](README.zh.md).
+Vous préférez WeChat Pay ? Consultez la [version chinoise](README.zh.md).
 
 ### Sponsors de l’infrastructure
 
