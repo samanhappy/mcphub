@@ -168,7 +168,10 @@ async function remove(client: ApiClient, args: string[], globals: GlobalFlags): 
 async function toggle(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const { positional, flags } = extractFlags(args, { boolean: ['--on', '--off'] });
   const name = positional[0];
-  if (!name) throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
+  // Unknown flags are positional too. A typo like `demo --of` must not flip the server.
+  if (!name || positional.length !== 1) {
+    throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
+  }
   const on = flags['--on'];
   const off = flags['--off'];
   if (on !== undefined && off !== undefined) {

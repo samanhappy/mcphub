@@ -294,6 +294,20 @@ describe('servers command', () => {
     expect(calls[0].body).toEqual({ enabled: expected });
   });
 
+  it.each([
+    { args: ['foo', '--of'] },
+    { args: ['--of', 'foo'] },
+    { args: ['foo', '--on', 'false'] },
+    { args: ['foo', 'bar', '--off'] },
+    { args: ['foo', '--', '--off'] },
+  ])('toggle rejects extra arguments before contacting the hub: $args', async ({ args }) => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await expect(servers.run(['toggle', ...args], {}, { client })).rejects.toThrow(
+      /Usage: mcphub servers toggle/,
+    );
+    expect(calls).toEqual([]);
+  });
+
   it('toggle rejects --on and --off together instead of disabling the server', async () => {
     const { client, calls } = makeClient(() => ({ success: true }));
     await expect(servers.run(['toggle', 'foo', '--on', '--off'], {}, { client })).rejects.toThrow(
