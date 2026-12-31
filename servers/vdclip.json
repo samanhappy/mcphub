@@ -1,0 +1,150 @@
+{
+  "name": "vdclip",
+  "display_name": "VDClip",
+  "description": "Hosted MCP server of VDClip (https://vdclip.com). Turn long videos into captioned vertical clips, export them as MP4, and post or schedule them to TikTok, Instagram, YouTube, Facebook, LinkedIn and Threads. In MCPHub, add it as Streamable HTTP with https://mcp.vdclip.com/mcp and sign in to VDClip. A VDClip account is required; there is a free plan, and creating clips spends credits.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/vdclip/vdclip-skills"
+  },
+  "homepage": "https://vdclip.com/mcp/",
+  "author": {
+    "name": "VDClip",
+    "url": "https://vdclip.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Media Creation",
+    "Marketing"
+  ],
+  "tags": [
+    "video",
+    "clips",
+    "captions",
+    "social-media",
+    "scheduling",
+    "oauth",
+    "remote"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.vdclip.com/mcp",
+      "description": "Hosted server over Streamable HTTP. Sign in to VDClip with OAuth; no API key needed. Publishing is a separate permission on the sign-in screen, off by default. Docs: https://docs.vdclip.com/en/api-reference/mcp-servers",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Clip a long video",
+      "description": "Get the price first, then create captioned vertical clips.",
+      "prompt": "Turn this video into vertical clips with captions, and tell me the credit cost first: [video URL]"
+    },
+    {
+      "title": "Export the best clip",
+      "description": "Compare the finished clips and export one as MP4.",
+      "prompt": "Show my top clips by score and export the best one as an MP4."
+    },
+    {
+      "title": "Schedule posts",
+      "description": "Preview a schedule for connected accounts and confirm it.",
+      "prompt": "Schedule my three best clips on TikTok and Instagram this week, one per day. Show me the preview before posting."
+    }
+  ],
+  "tools": [
+    {
+      "name": "get_account",
+      "description": "The connected user's name, plan and credits."
+    },
+    {
+      "name": "get_capabilities",
+      "description": "What the user's plan allows and which permissions were granted."
+    },
+    {
+      "name": "estimate_cost",
+      "description": "How many credits a job will cost, and whether the balance covers it."
+    },
+    {
+      "name": "create_project",
+      "description": "Create clips or captions from a video. Spends credits."
+    },
+    {
+      "name": "list_projects",
+      "description": "List the user's projects."
+    },
+    {
+      "name": "get_project_status",
+      "description": "Follow the progress of a project."
+    },
+    {
+      "name": "list_clips",
+      "description": "List the clips of a project."
+    },
+    {
+      "name": "get_clip",
+      "description": "One clip: its status, its project and its export, with download_url once it is ready."
+    },
+    {
+      "name": "get_project_summary",
+      "description": "What is on the timeline of a clip, and when."
+    },
+    {
+      "name": "get_transcript",
+      "description": "What is said in a clip, with times."
+    },
+    {
+      "name": "render_clip",
+      "description": "Export the finished video as MP4."
+    },
+    {
+      "name": "rate_clip",
+      "description": "Like or dislike a clip."
+    },
+    {
+      "name": "list_templates",
+      "description": "The user's saved templates and the built-in caption styles."
+    },
+    {
+      "name": "get_project_share",
+      "description": "Whether a project has a public link."
+    },
+    {
+      "name": "set_project_share",
+      "description": "Create or change a project's public link."
+    },
+    {
+      "name": "list_social_accounts",
+      "description": "List the connected social accounts."
+    },
+    {
+      "name": "list_social_posts",
+      "description": "What is already published on one connected account."
+    },
+    {
+      "name": "get_social_analytics",
+      "description": "Followers, views, likes, comments and engagement of the connected accounts."
+    },
+    {
+      "name": "publish_post",
+      "description": "Post or schedule a clip, an image, a story or text. The first call only returns a preview and a confirmation token."
+    },
+    {
+      "name": "schedule_clips_bulk",
+      "description": "Schedule many clips across accounts. The first call only returns a preview and a confirmation token."
+    },
+    {
+      "name": "list_calendar",
+      "description": "List scheduled and published posts."
+    },
+    {
+      "name": "reschedule_post",
+      "description": "Change a scheduled post."
+    },
+    {
+      "name": "cancel_post",
+      "description": "Cancel one or more scheduled posts."
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}
