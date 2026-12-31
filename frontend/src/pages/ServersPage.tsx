@@ -380,6 +380,7 @@ const ServersPage: React.FC = () => {
               <ServerCard
                 key={server.name}
                 server={server}
+                searchQuery={search}
                 cost={serverCosts.find((c) => c.name === server.name)}
                 onRemove={handleServerRemove}
                 onEdit={handleEditClick}

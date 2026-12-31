@@ -244,6 +244,7 @@
     "tagFilter": "Filtrar por etiqueta",
     "allTags": "Todas as tags",
     "searchPlaceholder": "Buscar por nome, nota, etiqueta ou ferramenta",
+    "matchedTools": "Ferramentas correspondentes: {{tools}}",
     "url": "URL do servidor",
     "apiKey": "Chave de API",
     "save": "Salvar",

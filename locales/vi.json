@@ -260,6 +260,7 @@
     "tagFilter": "Lọc theo thẻ",
     "allTags": "Tất cả thẻ",
     "searchPlaceholder": "Tìm theo tên, ghi chú, thẻ hoặc công cụ",
+    "matchedTools": "Công cụ khớp: {{tools}}",
     "url": "URL máy chủ",
     "apiKey": "Khóa API",
     "save": "Lưu",

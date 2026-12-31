@@ -25,6 +25,35 @@ export const getServerFilterCounts = (servers: Server[]) => ({
   disabled: servers.filter((server) => server.enabled === false).length,
 });
 
+// Fields the server card renders while collapsed, so a hit here is visible to the
+// user. Tool names are deliberately excluded: a card with many tools would
+// otherwise match almost any short fragment without showing why (#2123).
+const buildVisibleHaystack = (server: Server) =>
+  (
+    server.name +
+    ' ' +
+    (server.config?.description || '') +
+    ' ' +
+    getServerTagList(server).join(' ')
+  ).toLowerCase();
+
+export const matchesVisibleServerFields = (server: Server, search = ''): boolean => {
+  const query = search.trim().toLowerCase();
+  if (!query) return false;
+  return buildVisibleHaystack(server).includes(query);
+};
+
+// Tool names that contain the query. Collapsed cards do not render them, so the
+// card uses this list to explain why a server matched (#2123).
+export const getToolSearchMatches = (server: Server, search = ''): string[] => {
+  const query = search.trim().toLowerCase();
+  if (!query) return [];
+
+  return (server.tools ?? [])
+    .map((tool) => tool.name)
+    .filter((name) => typeof name === 'string' && name.toLowerCase().includes(query));
+};
+
 export const filterServers = (
   servers: Server[],
   filter: ServerFilter,
@@ -33,7 +62,7 @@ export const filterServers = (
 ): Server[] => {
   const query = search.trim().toLowerCase();
 
-  return servers.filter((server) => {
+  const matched = servers.filter((server) => {
     if (filter === 'online' && !isOnline(server)) return false;
     if (filter === 'requestScoped' && !isRequestScoped(server)) return false;
     if (filter === 'issues' && !hasIssue(server)) return false;
@@ -41,18 +70,20 @@ export const filterServers = (
     if (!serverHasTag(server, tag)) return false;
     if (!query) return true;
 
-    const haystack = (
-      server.name +
-      ' ' +
-      (server.config?.description || '') +
-      ' ' +
-      getServerTagList(server).join(' ') +
-      ' ' +
-      (server.tools?.map((tool) => tool.name).join(' ') || '')
-    ).toLowerCase();
-
-    return haystack.includes(query);
+    return (
+      buildVisibleHaystack(server).includes(query) || getToolSearchMatches(server, query).length > 0
+    );
   });
+
+  if (!query) return matched;
+
+  // Tool-name-only hits are still reachable (the search box advertises tool
+  // search), but they are ranked below servers whose visible fields match, so a
+  // name query no longer buries its real hit under unrelated servers (#2123).
+  // Each server is ranked once, and `Array.prototype.sort` is stable, so every
+  // tier keeps the incoming order.
+  const ranked = new Set(matched.filter((server) => matchesVisibleServerFields(server, query)));
+  return matched.sort((a, b) => Number(!ranked.has(a)) - Number(!ranked.has(b)));
 };
 
 // Filters the full server list then paginates the filtered result client-side.

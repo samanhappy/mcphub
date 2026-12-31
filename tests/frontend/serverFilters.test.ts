@@ -1,4 +1,10 @@
-import { filterServers, getServerFilterCounts, selectServerPage } from '../../frontend/src/utils/serverFilters';
+import {
+  filterServers,
+  getServerFilterCounts,
+  getToolSearchMatches,
+  matchesVisibleServerFields,
+  selectServerPage,
+} from '../../frontend/src/utils/serverFilters';
 import type { Server, Tool } from '../../frontend/src/types';
 import {
   buildTagFilterOptions,
@@ -78,6 +84,95 @@ describe('serverFilters', () => {
   it('applies search terms after the disabled filter', () => {
     expect(filterServers(servers, 'disabled', 'archive').map((server) => server.name)).toEqual([
       'disabled-offline-server',
+    ]);
+  });
+});
+
+describe('server search ranking (#2123)', () => {
+  const withTools = (name: string, tools: string[], description?: string): Server => ({
+    name,
+    status: 'connected',
+    enabled: true,
+    config: description ? { description } : {},
+    tools: tools.map(makeTool),
+  });
+
+  const server = (name: string, description?: string): Server => ({
+    name,
+    status: 'connected',
+    enabled: true,
+    config: description ? { description } : {},
+  });
+
+  it('ranks servers whose visible fields match above tool-name-only matches', () => {
+    // Searching `data` used to interleave `edt_*` servers (matched through their
+    // tool names) with the server actually named after the query.
+    const servers = [
+      withTools('edt_bp_test_lobova_a', ['get_data']),
+      server('data_rt_test_lobova'),
+      withTools('edt_rt_test_malikov_a', ['export_data']),
+      withTools('edt_zup_test_lobova_a', ['put_data']),
+    ];
+
+    expect(filterServers(servers, 'all', 'data').map((entry) => entry.name)).toEqual([
+      'data_rt_test_lobova',
+      'edt_bp_test_lobova_a',
+      'edt_rt_test_malikov_a',
+      'edt_zup_test_lobova_a',
+    ]);
+  });
+
+  it('ranks description and tag matches above tool-name-only matches', () => {
+    const servers = [
+      withTools('edt_bp', ['get_data']),
+      withTools('metrics', ['list_runs'], 'Reads data from the warehouse'),
+      withTools('tagged', ['list_runs']),
+    ];
+    servers[2].config = { tags: ['data'] };
+
+    expect(filterServers(servers, 'all', 'data').map((entry) => entry.name)).toEqual([
+      'metrics',
+      'tagged',
+      'edt_bp',
+    ]);
+  });
+
+  it('keeps tool-name matching available, as the search box advertises it', () => {
+    const servers = [withTools('edt_bp', ['get_data']), withTools('other', ['list_runs'])];
+    expect(filterServers(servers, 'all', 'data').map((entry) => entry.name)).toEqual(['edt_bp']);
+  });
+
+  it('keeps the incoming order inside a tier and when no query is set', () => {
+    const toolOnly = [withTools('b_tools', ['x_data']), withTools('a_tools', ['y_data'])];
+    expect(filterServers(toolOnly, 'all', 'data').map((entry) => entry.name)).toEqual([
+      'b_tools',
+      'a_tools',
+    ]);
+    expect(filterServers(toolOnly, 'all').map((entry) => entry.name)).toEqual(['b_tools', 'a_tools']);
+  });
+
+  it('reports which tools matched and whether the visible fields matched', () => {
+    const edt = withTools('edt_bp', ['get_data', 'put_data', 'list_runs']);
+
+    expect(getToolSearchMatches(edt, 'DATA')).toEqual(['get_data', 'put_data']);
+    expect(getToolSearchMatches(edt, '')).toEqual([]);
+    expect(getToolSearchMatches(server('no-tools'), 'data')).toEqual([]);
+
+    expect(matchesVisibleServerFields(edt, 'edt')).toBe(true);
+    expect(matchesVisibleServerFields(edt, 'data')).toBe(false);
+    expect(matchesVisibleServerFields(server('plain', 'has data'), 'data')).toBe(true);
+    expect(matchesVisibleServerFields(edt, '   ')).toBe(false);
+  });
+
+  it('compares tool names defensively so a malformed entry cannot break the search', () => {
+    const malformed = {
+      ...server('malformed'),
+      tools: [{ name: 42 }, makeTool('get_data')],
+    } as unknown as Server;
+
+    expect(getToolSearchMatches(malformed, 'data')).toEqual(['get_data']);
+    expect(filterServers([malformed], 'all', 'data').map((entry) => entry.name)).toEqual([
+      'malformed',
     ]);
   });
 });

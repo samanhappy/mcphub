@@ -260,6 +260,7 @@
     "tagFilter": "Filter by tag",
     "allTags": "All tags",
     "searchPlaceholder": "Search by name, note, tag, or tool",
+    "matchedTools": "Matched tools: {{tools}}",
     "url": "Server URL",
     "apiKey": "API Key",
     "save": "Save",

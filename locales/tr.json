@@ -260,6 +260,7 @@
     "tagFilter": "Etikete göre filtrele",
     "allTags": "Tüm etiketler",
     "searchPlaceholder": "Ad, not, etiket veya araca göre ara",
+    "matchedTools": "Eşleşen araçlar: {{tools}}",
     "url": "Sunucu URL'si",
     "apiKey": "API Anahtarı",
     "save": "Kaydet",

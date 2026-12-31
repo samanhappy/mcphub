@@ -260,6 +260,7 @@
     "tagFilter": "태그로 필터링",
     "allTags": "모든 태그",
     "searchPlaceholder": "이름, 메모, 태그 또는 도구로 검색",
+    "matchedTools": "일치하는 도구: {{tools}}",
     "url": "서버 URL",
     "apiKey": "API 키",
     "save": "저장",
