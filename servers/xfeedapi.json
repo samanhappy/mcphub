@@ -1,0 +1,45 @@
+{
+  "name": "xfeedapi",
+  "display_name": "XFeedAPI",
+  "description": "Search public X posts, read profiles and timelines, and retrieve replies or posts by ID. The hosted server also supports managing monitors. Data queries use prepaid credits.",
+  "homepage": "https://xfeedapi.com/docs/hosted-mcp",
+  "categories": [
+    "Web Services",
+    "Analytics"
+  ],
+  "tags": [
+    "x",
+    "twitter",
+    "social media",
+    "search"
+  ],
+  "arguments": {
+    "XFEEDAPI_API_KEY": {
+      "description": "Create an API key in your XFeedAPI dashboard. See https://xfeedapi.com/docs/hosted-mcp",
+      "required": true
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.xfeedapi.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${XFEEDAPI_API_KEY}"
+      },
+      "description": "Connect over Streamable HTTP with an XFeedAPI key. No local installation is required. The 14-day trial includes 5,000 credits and first-page access. Pagination requires paid credits.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check the connection",
+      "description": "Verify access at zero credit cost.",
+      "prompt": "Call get_account and tell me whether pagination is available."
+    },
+    {
+      "title": "Find recent public posts",
+      "description": "Review one page of search results with source links.",
+      "prompt": "Use search_tweets to find recent posts about open data. Return the first page with links and report the credits used."
+    }
+  ]
+}
