@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import request from 'supertest';
 
 const runnerState = {
@@ -242,6 +243,7 @@ const buildApp = (
   handler?: (req: express.Request, res: express.Response) => void,
 ) => {
   const app = express();
+  app.use(rateLimit({ windowMs: 60_000, limit: 1000 }));
   app.use(express.json());
   app.use((req, _res, next) => {
     RequestContextService.getInstance().setRequestContext(req);

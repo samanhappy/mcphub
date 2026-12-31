@@ -1,6 +1,7 @@
 jest.mock('openid-client', () => ({}));
 
 import { createHash, randomUUID } from 'node:crypto';
+import rateLimit from 'express-rate-limit';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server as HttpServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -140,6 +141,7 @@ beforeAll(async () => {
   const jwk = { ...(await exportJWK(publicKey)), kid: 'entra-test-key', alg: 'RS256' };
 
   const idp = express();
+  idp.use(rateLimit({ windowMs: 60_000, limit: 1000 }));
   idp.use(express.urlencoded({ extended: false }));
   idp.get(`/${tenantId}/discovery/v2.0/keys`, (_req, res) => res.json({ keys: [jwk] }));
   idp.post(`/${tenantId}/oauth2/v2.0/token`, async (req, res) => {
@@ -198,6 +200,7 @@ beforeAll(async () => {
   const keys = createRemoteJWKSet(jwksUrl);
 
   const downstream = express();
+  downstream.use(rateLimit({ windowMs: 60_000, limit: 1000 }));
   downstream.use(express.json());
   downstream.post('/mcp', async (req, res) => {
     const tenant = req.get('x-tenant');

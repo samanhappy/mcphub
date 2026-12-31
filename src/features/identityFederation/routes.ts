@@ -1,4 +1,5 @@
 import express, { type Request, type Response, type Router } from 'express';
+import { authenticatedRouteRateLimiter } from '../../utils/rateLimit.js';
 import { getServerDao, getSystemConfigDao } from '../../dao/DaoFactory.js';
 import { requireManagementPermission } from '../../middlewares/managementPermission.js';
 import { recordAuditEvent } from '../../services/auditService.js';
@@ -80,6 +81,7 @@ export const createIdentityFederationRouter = (
   options: IdentityFederationRouterOptions,
 ): Router => {
   const router = express.Router();
+  router.use(authenticatedRouteRateLimiter);
   const audit = options.recordAudit ?? recordAuditEvent;
   const fetchImpl = options.fetchFn ?? fetch;
 
