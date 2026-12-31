@@ -34,6 +34,22 @@ DB_URL=postgresql://user:password@localhost:5432/mcphub
 **Cấu hình đơn giản hóa**: Bạn chỉ cần đặt `DB_URL` để bật Database Mode. MCPHub sẽ tự động phát hiện và bật Database Mode khi có `DB_URL`. Dùng `USE_DB=false` để tắt tường minh Database Mode ngay cả khi `DB_URL` đã được đặt.
 </Note>
 
+## Sử dụng Neon
+
+MCPHub có thể sử dụng PostgreSQL do [Neon](https://neon.com) quản lý.
+
+1. [Tạo dự án](https://neon.com/docs/manage/projects) trong Neon Console và chọn khu vực gần nơi triển khai MCPHub.
+2. Nhấp vào **Connect**, chọn nhánh, nút tính toán chính, cơ sở dữ liệu và vai trò. Tắt **Connection pooling** rồi sao chép [chuỗi kết nối trực tiếp](https://neon.com/docs/connect/connect-from-any-app).
+3. Lưu dòng dưới đây vào tệp riêng tư `neon.env`. Thay toàn bộ URL mẫu bằng chuỗi vừa sao chép, giữ nguyên các tham số SSL/TLS. Không đưa tệp này vào hệ thống quản lý phiên bản.
+
+```bash
+DB_URL=postgresql://ROLE:PASSWORD@ep-example-123456.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+```
+
+Chạy `docker run -d -p 3000:3000 --env-file neon.env samanhappy/mcphub`. Đặt `DB_URL` sẽ bật chế độ cơ sở dữ liệu trừ khi `USE_DB` ghi đè thiết lập này. Theo mặc định, MCPHub đồng bộ lược đồ nên hãy dùng cơ sở dữ liệu riêng và vai trò có quyền tạo và sửa bảng cũng như bật các tiện ích mở rộng `uuid-ossp` và `vector`.
+
+MCPHub có sẵn nhóm kết nối (`DB_POOL_SIZE` mặc định là 10 kết nối mỗi nhóm). Khi có nhiều kết nối đồng thời, bạn cũng có thể dùng [nhóm kết nối theo giao dịch](https://neon.com/docs/connect/connection-pooling) của Neon qua tên máy chủ chứa `-pooler`. Dùng kết nối trực tiếp khi di chuyển dữ liệu hoặc thực hiện thao tác phụ thuộc vào trạng thái phiên.
+
 ## Hướng dẫn thiết lập
 
 ### 1. Dùng Docker

@@ -20,7 +20,6 @@ MCPHub offre une manière unifiée de connecter et de gérer plusieurs serveurs 
 - **Site web** : [mcphub.app](https://www.mcphub.app/)
 - **Documentation** : [docs.mcphub.app](https://docs.mcphub.app/)
 - **Environnement de démo** : [demo.mcphub.app](https://demo.mcphub.app/)
-- **Édition entreprise** : [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 Fonctionnalités
 
@@ -148,6 +147,28 @@ Définissez `SMART_ROUTING_PATH=my_smart` pour utiliser `/mcp/my_smart` et `/mcp
 | [Guide CLI](https://docs.mcphub.app/features/cli)                                 | Gérer et appeler le hub depuis un terminal  |
 | [Configuration Docker](https://docs.mcphub.app/configuration/docker-setup)           | Guide de déploiement Docker                 |
 
+## 🤝 Sponsors
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
+## ❤️ Soutenir MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Vous préférez WeChat Pay ? Consultez la [version chinoise](README.zh.md).
+
 ## 🧑‍💻 Développement local
 
 ```bash
@@ -171,16 +192,6 @@ Le développement local utilise `admin` / `admin123` et stocke sa copie de confi
 - **Authentification** : JWT + bcrypt pour les comptes locaux, avec clés d'accès (WebAuthn) optionnelles ; bearer keys ; serveur OAuth 2.0 intégré (`@node-oauth/oauth2-server`) ; Better Auth optionnel pour GitHub/Google
 - **Protocole** : Model Context Protocol SDK
 
-## 🏢 MCPHub Enterprise
-
-Vous pouvez déployer et utiliser librement la version open source de MCPHub. MCPHub Enterprise s’adresse aux équipes qui souhaitent affiner les droits d’administration ou intégrer leur fournisseur d’identité.
-
-- **Contrôle d’accès par rôle (RBAC)** — Attribuez les droits d’administration selon les responsabilités de chaque membre.
-- **Fédération d’identités** — Accédez aux services en aval au nom des utilisateurs grâce à l’échange de jetons.
-- **Assistance commerciale** — Contactez le responsable du projet pour une assistance technique, des conseils de déploiement ou un devis distinct pour un développement sur mesure.
-
-[Découvrir MCPHub Enterprise →](https://www.mcphub.app/pricing) · [Consulter la feuille de route →](https://www.mcphub.app/roadmap)
-
 ## 👥 Contribuer
 
 Les contributions sont les bienvenues ! Rejoignez notre [communauté Discord](https://discord.gg/2BJehJZVH5) pour des discussions et du support.
@@ -188,14 +199,6 @@ Les contributions sont les bienvenues ! Rejoignez notre [communauté Discord](ht
 ### Ajouter un serveur au Market
 
 Pour référencer un serveur MCP, ouvrez une pull request qui ajoute un seul fichier, `servers/<server-id>.json`. Inspirez-vous des [configurations existantes](servers/) et précisez les prérequis d’installation, le mode d’authentification et les frais éventuels. Avant l’envoi, exécutez `node scripts/validate-servers.js` à la racine du dépôt. N’incluez pas le fichier généré `servers.json` dans la PR.
-
-## ❤️ Sponsor
-
-[![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
-
-Les utilisateurs en Chine peuvent aussi soutenir via WeChat Pay — voir [中文版](README.zh.md).
 
 ## Remerciements
 

@@ -8,7 +8,6 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/zh/pricing)
 
 [English](README.md) | [Français](README.fr.md) | 中文版 | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
@@ -23,7 +22,6 @@ MCPHub 是 AI 客户端与 MCP 服务器之间的统一控制点。一次连接�
 - **官网**: [mcphub.app](https://www.mcphub.app/zh)
 - **文档**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **演示环境**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **企业版（Early Access）**: [MCPHub 企业版](https://www.mcphub.app/zh/pricing) — 管理面 RBAC、企业身份联邦（Entra ID、Keycloak、Casdoor）、完整源码与单组织永久商业许可（一次性 $499）
 
 ## 🚀 功能亮点
 
@@ -155,6 +153,30 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
 | [CLI 指南](https://docs.mcphub.app/zh/features/cli)                           | 终端管理与工具调用           |
 | [Docker 部署](https://docs.mcphub.app/zh/configuration/docker-setup)          | Docker 部署指南              |
 
+## 🤝 赞助商
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
+## ❤️ 支持 MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+微信支付请扫描下方二维码。
+
+<img src="assets/reward.png" width="350">
+
 ## 🧑‍💻 本地开发
 
 ```bash
@@ -178,17 +200,6 @@ pnpm dev
 - **认证**：本地账号使用 JWT + bcrypt，并可选用通行密钥（WebAuthn）；支持 Bearer Key、内置 OAuth 2.0 服务端（`@node-oauth/oauth2-server`），以及可选的 Better Auth（GitHub/Google 一键登录）
 - **协议**：Model Context Protocol SDK
 
-## 🏢 MCPHub 企业版
-
-MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise v1.0.0（Early Access）**现已正式上线，采用 **$499 美元一次性买断的组织级永久商业许可**（限单一法人组织内部自托管使用，不限人数、实例数与工具调用量）。
-
-- **管理面 RBAC 与自定义角色**（[文档](https://docs.mcphub.app/zh/features/rbac)）— 按职责委派 MCP 分组管理、提示词/资源/技能维护或审计日志查看权限，无需授予全部超级管理员权限。
-- **企业身份联邦**（[文档](https://docs.mcphub.app/zh/features/identity-federation)）— 支持 OIDC 群组映射（Microsoft Entra ID 参考集成）与 OAuth 2.0 令牌交换（RFC 8693，已在 Keycloak 26.2+ 与 Casdoor v4.32+ 实测验证；Microsoft Entra ID OBO 处于 Beta 阶段）。
-- **完整企业版源码与私有镜像** — 提供可独立构建的企业版源码、多架构私有 GHCR 镜像（`linux/amd64`、`linux/arm64`，含 SBOM 与 `SHA256SUMS`）及 Docker Compose 部署模板。
-- **维护者直连支持** — 覆盖企业版部署相关技术咨询（合理响应，无 SLA；OEM、嵌入式/对外 SaaS 与定制开发另行协商）。
-
-[了解并购买 Early Access →](https://www.mcphub.app/zh/pricing) · [查看企业版路线图 →](https://www.mcphub.app/zh/roadmap) · [申请共创伙伴 →](https://www.mcphub.app/zh/pricing/apply) · [发布公告 →](https://github.com/samanhappy/mcphub/discussions/1829)
-
 ## 👥 贡献指南
 
 欢迎加入企微交流共建群，由于群人数限制，有兴趣的同学可以扫码添加管理员为好友后拉入群聊。
@@ -198,14 +209,6 @@ MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise
 请直接提交 PR，仅新增一个 `servers/<server-id>.json` 文件。可参考[现有配置](servers/)，说明安装条件、认证方式和费用。提交前在仓库根目录运行 `node scripts/validate-servers.js` 校验配置。请勿提交自动生成的 `servers.json`。
 
 <img src="assets/wexin.png" width="350">
-
-如果觉得项目有帮助，不妨请我喝杯咖啡 ☕️
-
-[![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-<img src="assets/reward.png" width="350">
-
-海外用户可通过 [ko-fi](https://ko-fi.com/samanhappy) 支持。
 
 ## 致谢
 

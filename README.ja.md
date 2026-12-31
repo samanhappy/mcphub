@@ -22,7 +22,6 @@ Claude Code、Cursor、Cherry Studio、OpenWebUI、その他 MCP 互換アプリ
 - **ウェブサイト**: [mcphub.app](https://www.mcphub.app/)
 - **ドキュメント**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **デモ環境**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **エンタープライズ版**: [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 機能
 
@@ -161,6 +160,28 @@ http://localhost:3000/mcp/$smart/{group}  # Smart routing within group
 | [CLI Guide](https://docs.mcphub.app/features/cli)                                        | ターミナルからハブを管理・呼び出し |
 | [Docker Setup](https://docs.mcphub.app/configuration/docker-setup)                       | Docker デプロイガイド             |
 
+## 🤝 スポンサー
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
+## ❤️ MCPHub を支援する
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay での支援は[中国語版](README.zh.md)をご覧ください。
+
 ## 🧑‍💻 ローカル開発
 
 ```bash
@@ -184,16 +205,6 @@ pnpm dev
 - **認証**: ローカルアカウント向け JWT + bcrypt、任意でパスキー（WebAuthn）。ベアラーキー。組み込み OAuth 2.0 サーバー（`@node-oauth/oauth2-server`）。GitHub/Google ログイン向けに Better Auth（任意）
 - **プロトコル**: Model Context Protocol SDK
 
-## 🏢 MCPHub Enterprise
-
-オープンソース版の MCPHub は自由にデプロイして利用できます。管理権限を細かく設定したいチームや、社内の認証基盤と連携したいチーム向けに MCPHub Enterprise を提供しています。
-
-- **ロールベースのアクセス制御（RBAC）** — メンバーの担当業務に応じて管理権限を割り当てます。
-- **ID 連携** — トークン交換により、ユーザーに代わって下流サービスにアクセスできます。
-- **商用サポート** — 技術サポートや導入についてメンテナーに相談できます。カスタム開発は別途お見積もりします。
-
-[MCPHub Enterprise の詳細を見る →](https://www.mcphub.app/pricing) · [製品ロードマップを見る →](https://www.mcphub.app/roadmap)
-
 ## 👥 コントリビューション
 
 コントリビューション歓迎です！議論とサポートは [Discord コミュニティ](https://discord.gg/2BJehJZVH5) をご覧ください。
@@ -201,14 +212,6 @@ pnpm dev
 ### Market へのサーバー登録
 
 MCP サーバーを掲載するには、`servers/<server-id>.json` を 1 ファイルだけ追加するプルリクエストを作成してください。[既存の設定](servers/)を参考に、インストールの前提条件、認証方法、料金の有無を明記してください。提出前にリポジトリのルートで `node scripts/validate-servers.js` を実行してください。自動生成される `servers.json` はコミットしないでください。
-
-## ❤️ スポンサー
-
-[![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
-
-中国国内のユーザーは WeChat Pay でも支援できます — [中文版](README.zh.md) を参照してください。
 
 ## 謝辞
 

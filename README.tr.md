@@ -8,7 +8,6 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
 [English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | Türkçe
 
@@ -23,7 +22,6 @@ Claude Code, Cursor, Cherry Studio, OpenWebUI ve diğer MCP uyumlu uygulamalarla
 - **Web Sitesi**: [mcphub.app](https://www.mcphub.app/)
 - **Belgeler**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Demo Ortamı**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **Enterprise (Erken Erişim)**: [MCPHub Enterprise](https://www.mcphub.app/pricing): Yönetim düzlemi RBAC, Kimlik Federasyonu (Entra ID, Keycloak, Casdoor), tam kaynak kodu ve süresiz kurum lisansı (tek seferlik $499)
 
 ## 🚀 Özellikler
 
@@ -171,6 +169,28 @@ http://localhost:3000/mcp/$smart/{group}  # Grup içinde akıllı yönlendirme
 
 <a id="yerel-gelistirme"></a>
 
+## 🤝 Sponsorlar
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
+## ❤️ MCPHub’ı destekleyin
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
+
 ## 🧑‍💻 Yerel Geliştirme
 
 ```bash
@@ -194,17 +214,6 @@ Yerel geliştirme ortamı `admin` / `admin123` bilgilerini kullanır ve yazılab
 - **Kimlik Doğrulama**: yerel hesaplar için JWT + bcrypt ve isteğe bağlı geçiş anahtarları (WebAuthn); Bearer anahtarları; yerleşik OAuth 2.0 sunucusu (`@node-oauth/oauth2-server`); GitHub/Google girişi için isteğe bağlı Better Auth
 - **Protokol**: Model Context Protocol SDK
 
-## 🏢 MCPHub Enterprise
-
-MCPHub Community Edition, Apache 2.0 kapsamında ücretsiz ve açık kaynaklı kalmaya devam eder. **MCPHub Enterprise v1.0.0 (Erken Erişim)**, tek bir kurumun kendi sunucularındaki dahili kullanımı için kullanıcı, kurulum veya araç çağrısı sınırı olmaksızın **tek seferlik $499 USD süresiz ticari lisans** ile sunulmaktadır.
-
-- **Yönetim düzlemi RBAC ve özel roller** ([Belgeler](https://docs.mcphub.app/features/rbac)): Tam yönetici yetkisi vermeden MCP grup yönetimi, istem/kaynak/beceri bakımı veya denetim günlüğü erişimini devredin.
-- **Kurumsal Kimlik Federasyonu** ([Belgeler](https://docs.mcphub.app/features/identity-federation)): OIDC Grup Eşleme (Microsoft Entra ID referans entegrasyonu) ve OAuth 2.0 Token Exchange (RFC 8693, Keycloak 26.2+ ve Casdoor v4.32+ üzerinde doğrulandı; Microsoft Entra ID OBO Beta aşamasında).
-- **Tam kaynak kodu ve özel çoklu mimari imajlar**: Derlenebilir Enterprise kaynak kodu, SBOM ve `SHA256SUMS` içeren özel `linux/amd64` + `linux/arm64` GHCR imajları ve Docker Compose şablonları.
-- **Doğrudan geliştirici ekibi erişimi**: Enterprise dağıtımlarında teknik destek (makul erişilebilirlik, SLA yok; OEM, gömülü/SaaS veya özel geliştirme için ayrı koşullar geçerlidir).
-
-[Erken Erişimi İncele ve Satın Al →](https://www.mcphub.app/pricing) · [Enterprise Yol Haritası →](https://www.mcphub.app/roadmap) · [Tasarım Ortağı Programı →](https://www.mcphub.app/pricing/apply) · [Yayın Duyurusu →](https://github.com/samanhappy/mcphub/discussions/1829)
-
 ## 👥 Katkıda Bulunma
 
 Katkılarınızı bekliyoruz! Tartışmalar ve destek için [Discord topluluğumuza](https://discord.gg/2BJehJZVH5) katılın.
@@ -212,24 +221,6 @@ Katkılarınızı bekliyoruz! Tartışmalar ve destek için [Discord topluluğum
 ### Market’e sunucu ekleme
 
 Bir MCP sunucusunu listelemek için yalnızca `servers/<server-id>.json` dosyasını ekleyen bir pull request açın. [Mevcut yapılandırmaları](servers/) örnek alarak kurulum gereksinimlerini, kimlik doğrulama yöntemini ve varsa ücretleri belirtin. Göndermeden önce depo kökünde `node scripts/validate-servers.js` komutunu çalıştırın. Otomatik oluşturulan `servers.json` dosyasını PR’a dahil etmeyin.
-
-## ❤️ Sponsor Olun
-
-[![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
-
-Çin'deki kullanıcılar WeChat Pay üzerinden de destek olabilir; bkz. [中文版](README.zh.md).
-
-### Altyapı Sponsoru
-
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## Teşekkürler
 

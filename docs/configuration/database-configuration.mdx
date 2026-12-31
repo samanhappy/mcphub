@@ -34,6 +34,22 @@ DB_URL=postgresql://user:password@localhost:5432/mcphub
 **Simplified Configuration**: You only need to set `DB_URL` to enable database mode. MCPHub will automatically detect and enable database mode when `DB_URL` is present. Use `USE_DB=false` to explicitly disable database mode even when `DB_URL` is set.
 </Note>
 
+## Using Neon
+
+[Neon](https://neon.com) is a managed PostgreSQL option for MCPHub.
+
+1. [Create a project](https://neon.com/docs/manage/projects) in the Neon Console and choose a region near MCPHub.
+2. Click **Connect** and select the branch, primary compute, database, and role. Turn off **Connection pooling** and copy the [direct connection string](https://neon.com/docs/connect/connect-from-any-app).
+3. Save the following line in a private `neon.env` file. Replace the entire example URL with the copied value, including the SSL/TLS parameters. Keep the file out of version control.
+
+```bash
+DB_URL=postgresql://ROLE:PASSWORD@ep-example-123456.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+```
+
+Run `docker run -d -p 3000:3000 --env-file neon.env samanhappy/mcphub`. Setting `DB_URL` enables database mode unless overridden by `USE_DB`. MCPHub synchronizes the schema by default, so use a dedicated database and a role that can create and alter tables and enable the `uuid-ossp` and `vector` extensions.
+
+MCPHub already pools connections (`DB_POOL_SIZE` defaults to 10 per pool). For high concurrency, Neon also offers [transaction pooling](https://neon.com/docs/connect/connection-pooling) through a `-pooler` hostname. Use a direct connection for migrations or operations that rely on session state.
+
 ## Setup Instructions
 
 ### 1. Using Docker
