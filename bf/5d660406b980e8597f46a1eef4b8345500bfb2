@@ -1,0 +1,35 @@
+README.ar.md
+  s_401b4596724cdf::t_4a9b2ba8878244 203
+README.ja.md
+  s_401b4596724cdf::t_4a9b2ba8878244 200
+README.md
+  s_401b4596724cdf::t_4a9b2ba8878244 205
+README.fr.md
+  s_401b4596724cdf::t_4a9b2ba8878244 187
+README.vi.md
+  s_401b4596724cdf::t_4a9b2ba8878244 202
+README.zh.md
+  s_401b4596724cdf::t_4a9b2ba8878244 197
+README.ko.md
+  s_401b4596724cdf::t_4a9b2ba8878244 205
+README.tr.md
+  s_401b4596724cdf::t_4a9b2ba8878244 209
+README.ru.md
+  s_401b4596724cdf::t_4a9b2ba8878244 200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bf5d660406b980e8597f46a1eef4b8345500bfb2",
+  "prompts": {},
+  "sessions": {
+    "s_401b4596724cdf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c9a3-9d8d-7f92-88b3-fcdf5e9e164d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
