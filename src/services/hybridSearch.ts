@@ -1073,6 +1073,44 @@ function compareStringsAsc(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+// Allow a stop-word-only query to match a unique normalized visible tool name without BM25 scoring.
+function findUniqueExactVisibleNameHit(
+  normQuery: string,
+  uniqueDocs: readonly HybridLexicalDocument[],
+  initialWorkUnits: number,
+  maxTotalWorkUnits: number,
+): LexicalSearchResult {
+  let workUnits = initialWorkUnits;
+  if (workUnits > maxTotalWorkUnits) {
+    return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
+  }
+
+  let matchedId: string | undefined;
+  for (const doc of uniqueDocs) {
+    const rawName = typeof doc.visibleToolName === 'string' ? doc.visibleToolName : '';
+    workUnits += rawName.length + 1;
+    if (workUnits > maxTotalWorkUnits) {
+      return { hits: [], skipped: true, skipReason: 'budget_exceeded' };
+    }
+    if (!rawName || normalizeComparable(rawName) !== normQuery) {
+      continue;
+    }
+    if (matchedId !== undefined) {
+      return { hits: [], skipped: true, skipReason: 'no_valid_terms' };
+    }
+    matchedId = doc.id;
+  }
+
+  if (matchedId === undefined) {
+    return { hits: [], skipped: true, skipReason: 'no_valid_terms' };
+  }
+
+  return {
+    hits: [{ id: matchedId, lexicalScore: 0, exactVisibleNameMatch: true }],
+    skipped: false,
+  };
+}
+
 export function scoreLexicalDocuments(
   query: string,
   documents: readonly HybridLexicalDocument[],
@@ -1128,7 +1166,12 @@ export function scoreLexicalDocuments(
 
   const baseQueryTerms = tokenizeQuery(normalizedQuery);
   if (baseQueryTerms.length === 0) {
-    return { hits: [], skipped: true, skipReason: 'no_valid_terms' };
+    return findUniqueExactVisibleNameHit(
+      normalizeComparable(normalizedQuery),
+      uniqueDocs,
+      normalizedQuery.length,
+      maxTotalWorkUnits,
+    );
   }
   if (baseQueryTerms.length > DEFAULT_MAX_QUERY_TOKENS) {
     return { hits: [], skipped: true, skipReason: 'budget_exceeded' };

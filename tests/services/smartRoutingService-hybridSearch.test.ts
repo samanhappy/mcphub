@@ -538,4 +538,156 @@ describe('hybrid search in Smart Routing', () => {
     expect(metrics()).toMatchObject({ fallbackReason: 'vector_error' });
     expect(mockDetailed).toHaveBeenCalledTimes(6);
   });
+
+  describe('stop-word unique exact visible tool name', () => {
+    let account: ServerInfo;
+
+    beforeEach(() => {
+      account = runtime('account', ['profile', 'me']);
+      servers = [account];
+      mockGroups.mockResolvedValue([{ name: 'account', preserveToolNames: true, tools: 'all' }]);
+      mockSettings.mockResolvedValue({ hybridSearchEnabled: true, similarityThreshold: 0.4 });
+      mockDetailed.mockResolvedValue(ok(
+        hit('profile', 0, 0.85, 'account'),
+        { ...hit('me', 1, 0.62, 'account'), toolSimilarity: 0.5678 },
+      ));
+    });
+
+    it.each([
+      ['explicit threshold', { hybridSearchEnabled: true, similarityThreshold: 0.4 }, 0.4],
+      ['default heuristic threshold', { hybridSearchEnabled: true }, 0.2],
+    ])('promotes unique preserved "me" from rank 2 to rank 1 at limit=1 (%s)', async (_label, settings, threshold) => {
+      mockSettings.mockResolvedValue(settings);
+      const result = await search('me', 1);
+      expect(mockDetailed).toHaveBeenCalledWith('me', 3, threshold, ['account']);
+      expect(result.tools).toHaveLength(1);
+      expect(result.tools[0]).toMatchObject({ name: 'me', serverName: 'account', score: 0.57 });
+      expect(Object.keys(result.tools[0]).sort()).toEqual(['description', 'inputSchema', 'name', 'score', 'serverName']);
+      expect(fuse).toHaveBeenCalledTimes(1);
+      expect(metrics()).toMatchObject({ vectorStatus: 'ok', lexicalHitCount: 1, fusedCount: 2, fallbackReason: null });
+    });
+
+    it('promotes "me" when an out-of-window normalized duplicate is denied by policy', async () => {
+      servers = [account, runtime('profile', ['ME'])];
+      mockGroups.mockResolvedValue([
+        { name: 'account', preserveToolNames: true, tools: 'all' },
+        { name: 'profile', preserveToolNames: true, tools: 'all' },
+      ]);
+      mockPolicy.mockResolvedValue({
+        active: true,
+        authorize: () => ({ decision: 'allow' }),
+        filterTools: (_server: string, tools: Tool[]) => tools.filter((tool) => tool.name !== 'profile::ME'),
+      });
+      expect((await search('me', 1)).tools.map((tool: Tool) => tool.name)).toEqual(['me']);
+      expect(fuse).toHaveBeenCalledTimes(1);
+      expect(metrics()).toMatchObject({ fallbackReason: null });
+    });
+
+    it.each<[string, { query?: string; expected?: string; reason: string; skipScore?: boolean; setup: () => void }]>([
+      ['ordinary stop word', { query: 'the', reason: 'no_valid_terms', setup: () => {} }],
+      [
+        'non-preserved tool name',
+        {
+          expected: 'account::profile',
+          reason: 'no_valid_terms',
+          setup: () => mockGroups.mockResolvedValue([{ name: 'account', tools: 'all' }]),
+        },
+      ],
+      [
+        'normalized duplicate outside the vector window',
+        {
+          reason: 'no_valid_terms',
+          setup: () => {
+            servers = [account, runtime('profile', ['ME'])];
+            mockGroups.mockResolvedValue([
+              { name: 'account', preserveToolNames: true, tools: 'all' },
+              { name: 'profile', preserveToolNames: true, tools: 'all' },
+            ]);
+          },
+        },
+      ],
+      ['disabled target', { reason: 'no_valid_terms', setup: () => { account.tools[1].enabled = false; } }],
+      [
+        'group-excluded target',
+        {
+          reason: 'no_valid_terms',
+          setup: () => mockGroups.mockResolvedValue([{ name: 'account', preserveToolNames: true, tools: ['profile'] }]),
+        },
+      ],
+      [
+        'policy-denied target',
+        {
+          reason: 'no_valid_terms',
+          setup: () =>
+            mockPolicy.mockResolvedValue({
+              active: true,
+              authorize: () => ({ decision: 'allow' }),
+              filterTools: (_server: string, tools: Tool[]) => tools.filter((tool) => tool.name !== 'account::me'),
+            }),
+        },
+      ],
+      [
+        'below threshold',
+        {
+          reason: 'no_overlap',
+          setup: () =>
+            mockDetailed.mockResolvedValue(ok(
+              hit('profile', 0, 0.85, 'account'),
+              { ...hit('me', 1, 0.9, 'account'), toolSimilarity: 0.39 },
+            )),
+        },
+      ],
+      [
+        'equal to threshold',
+        {
+          reason: 'no_overlap',
+          setup: () =>
+            mockDetailed.mockResolvedValue(ok(
+              hit('profile', 0, 0.85, 'account'),
+              { ...hit('me', 1, 0.9, 'account'), toolSimilarity: 0.4 },
+            )),
+        },
+      ],
+      [
+        'outside the vector window',
+        {
+          reason: 'no_overlap',
+          setup: () => mockDetailed.mockResolvedValue(ok(hit('profile', 0, 0.85, 'account'))),
+        },
+      ],
+      [
+        'degraded vector branch',
+        {
+          reason: 'vector_degraded',
+          skipScore: true,
+          setup: () => {
+            mockSettings.mockResolvedValue({ hybridSearchEnabled: true });
+            mockDetailed.mockResolvedValue({
+              status: 'degraded',
+              results: [hit('profile', 0, 0.5, 'account'), hit('me', 1, 0.5, 'account')],
+            });
+          },
+        },
+      ],
+    ])('does not promote on %s', async (_label, { query = 'me', expected = 'profile', reason, skipScore, setup }) => {
+      setup();
+      expect((await search(query, 1)).tools.map((tool: Tool) => tool.name)).toEqual([expected]);
+      if (skipScore) expect(score).not.toHaveBeenCalled();
+      expect(fuse).not.toHaveBeenCalled();
+      expect(metrics()).toMatchObject({ fallbackReason: reason });
+    });
+
+    it.each([{}, { hybridSearchEnabled: false }])(
+      'keeps default-off / vector-only behavior for "me" (%j)',
+      async (settings) => {
+        mockSettings.mockResolvedValue(settings);
+        mockLegacy.mockResolvedValue([hit('profile', 0, 0.85, 'account')]);
+        expect((await search('me', 1)).tools.map((tool: Tool) => tool.name)).toEqual(['profile']);
+        expect(mockLegacy).toHaveBeenCalledTimes(1);
+        expect(mockDetailed).not.toHaveBeenCalled();
+        expect(score).not.toHaveBeenCalled();
+        expect(fuse).not.toHaveBeenCalled();
+      },
+    );
+  });
 });

@@ -1186,6 +1186,65 @@ describe('scoreLexicalDocuments', () => {
     expect(scoreLexicalDocuments('secret', [docWithoutSecret]).hits).toEqual([]);
     expect(getLexicalTokenCacheStats()).toMatchObject({ hits: 0, misses: 2 });
   });
+
+  it('matches a unique normalized stop-word visible name without touching the token cache', () => {
+    const docs = [
+      makeDoc({ id: 'account:account::profile', visibleToolName: 'profile', description: 'me' }),
+      makeDoc({ id: 'account:account::me', visibleToolName: 'me' }),
+    ];
+
+    clearLexicalTokenCache();
+    for (const query of ['me', ' Me ', 'ＭＥ']) {
+      expect(scoreLexicalDocuments(query, docs)).toEqual({
+        hits: [{ id: 'account:account::me', lexicalScore: 0, exactVisibleNameMatch: true }],
+        skipped: false,
+      });
+    }
+    expect(getLexicalTokenCacheStats().size).toBe(0);
+
+    const { hits } = scoreLexicalDocuments('me', docs);
+    expect(
+      fuseHybridCandidates({
+        vectorIds: ['account:account::profile', 'account:account::me'],
+        lexicalHits: hits,
+      }).map((c) => c.id),
+    ).toEqual(['account:account::me', 'account:account::profile']);
+  });
+
+  it.each([
+    ['ordinary stop-word query', 'the', [makeDoc({ id: 'account:account::me', visibleToolName: 'me' })]],
+    ['non-exact stop-word query', 'me?', [makeDoc({ id: 'account:account::me', visibleToolName: 'me' })]],
+    ['prefixed visible name', 'me', [makeDoc({ id: 'account:account::me', visibleToolName: 'account::me' })]],
+    [
+      'non-name stop-word fields only',
+      'me',
+      [makeDoc({ id: 'account:account::other', visibleToolName: 'other', toolTags: ['me'], description: 'me', exposedServerName: 'me', parameterNames: ['me'] })],
+    ],
+    [
+      'exact duplicate visible names',
+      'me',
+      [makeDoc({ id: 'account:account::me', visibleToolName: 'me' }), makeDoc({ id: 'profile:profile::me', visibleToolName: 'me' })],
+    ],
+    [
+      'normalized duplicate visible names',
+      'me',
+      [makeDoc({ id: 'account:account::me', visibleToolName: 'me' }), makeDoc({ id: 'profile:profile::ME', visibleToolName: ' ＭＥ ' })],
+    ],
+  ])('keeps no_valid_terms fallback for %s', (_label, query, docs) => {
+    expect(scoreLexicalDocuments(query, docs)).toEqual({
+      hits: [],
+      skipped: true,
+      skipReason: 'no_valid_terms',
+    });
+  });
+
+  it('enforces maxTotalWorkUnits during stop-word unique name scan', () => {
+    expect(
+      scoreLexicalDocuments('me', [makeDoc({ id: 'account:account::me', visibleToolName: 'me' })], {
+        maxTotalWorkUnits: 2,
+      }),
+    ).toEqual({ hits: [], skipped: true, skipReason: 'budget_exceeded' });
+  });
 });
 
 describe('fuseHybridCandidates', () => {
