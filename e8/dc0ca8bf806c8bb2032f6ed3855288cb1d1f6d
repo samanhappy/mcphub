@@ -1,0 +1,43 @@
+README.zh.md
+  s_401b4596724cdf::t_c285d1098a95f5 156,171-178
+README.ar.md
+  s_401b4596724cdf::t_c285d1098a95f5 166,182-186
+  s_401b4596724cdf::t_1eb96cc888239a 187
+README.fr.md
+  s_401b4596724cdf::t_c285d1098a95f5 150,166-170
+  s_401b4596724cdf::t_315ec5dd4f9f36 171
+README.tr.md
+  s_401b4596724cdf::t_c285d1098a95f5 172,188-192
+  s_401b4596724cdf::t_8a19163cfef73e 193
+README.ja.md
+  s_401b4596724cdf::t_c285d1098a95f5 163,179-183
+  s_401b4596724cdf::t_eb129fdc5d7ca4 184
+README.vi.md
+  s_401b4596724cdf::t_c285d1098a95f5 165,181-185
+  s_401b4596724cdf::t_04f351343420bb 186
+README.ko.md
+  s_401b4596724cdf::t_c285d1098a95f5 168,184-188
+  s_401b4596724cdf::t_f6feccc4e7d394 189
+README.md
+  s_401b4596724cdf::t_c285d1098a95f5 168,184-188
+  s_401b4596724cdf::t_579f072177bf3d 189
+README.ru.md
+  s_401b4596724cdf::t_c285d1098a95f5 163,179-183
+  s_401b4596724cdf::t_12a0c93daa1f22 184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e8dc0ca8bf806c8bb2032f6ed3855288cb1d1f6d",
+  "prompts": {},
+  "sessions": {
+    "s_401b4596724cdf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c9a3-9d8d-7f92-88b3-fcdf5e9e164d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
