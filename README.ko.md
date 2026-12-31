@@ -8,7 +8,6 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
 [English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | 한국어 | [Türkçe](README.tr.md)
 
@@ -23,7 +22,6 @@ Claude Code, Cursor, Cherry Studio, OpenWebUI를 비롯한 MCP 호환 애플리�
 - **웹사이트**: [mcphub.app](https://www.mcphub.app/)
 - **문서**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **데모 환경**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **Enterprise(얼리 액세스)**: [MCPHub Enterprise](https://www.mcphub.app/pricing) — 관리 플레인 RBAC, ID 페더레이션(Entra ID, Keycloak, Casdoor), 전체 소스 코드 및 영구 조직 라이선스(일회성 결제 $499)
 
 ## 🚀 주요 기능
 
@@ -189,17 +187,6 @@ pnpm dev
 - **저장소**: 기본값은 파일 기반 `mcp_settings.json`, 스마트 라우팅에는 TypeORM을 통한 PostgreSQL과 pgvector 사용
 - **인증**: 로컬 계정용 JWT + bcrypt와 선택적 패스키(WebAuthn), Bearer 키, 내장 OAuth 2.0 서버(`@node-oauth/oauth2-server`), GitHub/Google 로그인용 선택적 Better Auth
 - **프로토콜**: Model Context Protocol SDK
-
-## 🏢 MCPHub Enterprise
-
-MCPHub Community Edition은 앞으로도 Apache 2.0 라이선스의 무료 오픈 소스로 유지됩니다. **MCPHub Enterprise v1.0.0(얼리 액세스)** 은 단일 조직의 내부 자체 호스팅용 **일회성 결제 $499 USD 영구 상용 라이선스**로 지금 이용할 수 있으며, 사용자 수, 인스턴스 수, 도구 호출 수에 제한이 없습니다.
-
-- **관리 플레인 RBAC 및 사용자 지정 역할**([문서](https://docs.mcphub.app/features/rbac)) — 전체 관리자 권한을 부여하지 않고 MCP 그룹 관리, 프롬프트/리소스/스킬 유지 관리 또는 감사 로그 접근 권한을 위임합니다.
-- **엔터프라이즈 ID 페더레이션**([문서](https://docs.mcphub.app/features/identity-federation)) — OIDC 그룹 매핑(Microsoft Entra ID 참조 통합) 및 OAuth 2.0 토큰 교환(RFC 8693, Keycloak 26.2+ 및 Casdoor v4.32+에서 검증, Microsoft Entra ID OBO는 베타).
-- **전체 소스 및 비공개 멀티 아키텍처 이미지** — 빌드 가능한 Enterprise 소스 코드, SBOM과 `SHA256SUMS`가 포함된 비공개 `linux/amd64` + `linux/arm64` GHCR 이미지, Docker Compose 템플릿을 제공합니다.
-- **메인테이너 직접 지원** — Enterprise 배포에 대한 기술 지원을 제공합니다(합리적인 범위의 대응, SLA 없음. OEM, 임베디드/SaaS, 맞춤 개발은 별도 조건 적용).
-
-[얼리 액세스 살펴보기 및 구매 →](https://www.mcphub.app/pricing) · [Enterprise 로드맵 →](https://www.mcphub.app/roadmap) · [디자인 파트너 프로그램 →](https://www.mcphub.app/pricing/apply) · [출시 공지 →](https://github.com/samanhappy/mcphub/discussions/1829)
 
 ## 👥 기여하기
 

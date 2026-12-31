@@ -22,7 +22,6 @@ Claude Code、Cursor、Cherry Studio、OpenWebUI、その他 MCP 互換アプリ
 - **ウェブサイト**: [mcphub.app](https://www.mcphub.app/)
 - **ドキュメント**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **デモ環境**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **エンタープライズ版**: [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 機能
 
@@ -183,16 +182,6 @@ pnpm dev
 - **ストレージ**: デフォルトはファイルベースの `mcp_settings.json`。Smart Routing 用に TypeORM + pgvector で PostgreSQL も可
 - **認証**: ローカルアカウント向け JWT + bcrypt、任意でパスキー（WebAuthn）。ベアラーキー。組み込み OAuth 2.0 サーバー（`@node-oauth/oauth2-server`）。GitHub/Google ログイン向けに Better Auth（任意）
 - **プロトコル**: Model Context Protocol SDK
-
-## 🏢 MCPHub Enterprise
-
-オープンソース版の MCPHub は自由にデプロイして利用できます。管理権限を細かく設定したいチームや、社内の認証基盤と連携したいチーム向けに MCPHub Enterprise を提供しています。
-
-- **ロールベースのアクセス制御（RBAC）** — メンバーの担当業務に応じて管理権限を割り当てます。
-- **ID 連携** — トークン交換により、ユーザーに代わって下流サービスにアクセスできます。
-- **商用サポート** — 技術サポートや導入についてメンテナーに相談できます。カスタム開発は別途お見積もりします。
-
-[MCPHub Enterprise の詳細を見る →](https://www.mcphub.app/pricing) · [製品ロードマップを見る →](https://www.mcphub.app/roadmap)
 
 ## 👥 コントリビューション
 

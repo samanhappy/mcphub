@@ -8,7 +8,6 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
 [English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | Tiếng Việt | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
@@ -23,7 +22,6 @@ MCPHub hoạt động với các MCP client như Claude Code, Cursor, Cherry Stu
 - **Trang web**: [mcphub.app](https://www.mcphub.app/)
 - **Tài liệu**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Môi trường demo**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **Enterprise (Early Access)**: [MCPHub Enterprise](https://www.mcphub.app/pricing) — RBAC cho mặt phẳng quản trị, liên kết danh tính (Identity Federation: Entra ID, Keycloak, Casdoor), toàn bộ mã nguồn và giấy phép vĩnh viễn cho tổ chức (trả một lần $499)
 
 ## 🚀 Tính năng
 
@@ -186,17 +184,6 @@ Môi trường phát triển cục bộ dùng tài khoản `admin` / `admin123` 
 - **Lưu trữ**: mặc định dùng tệp `mcp_settings.json`; PostgreSQL qua TypeORM kèm pgvector cho Smart Routing
 - **Xác thực**: JWT + bcrypt cho tài khoản cục bộ, tùy chọn passkey (WebAuthn); bearer key; máy chủ OAuth 2.0 tích hợp sẵn (`@node-oauth/oauth2-server`); tùy chọn Better Auth cho đăng nhập GitHub/Google
 - **Giao thức**: Model Context Protocol SDK
-
-## 🏢 MCPHub Enterprise
-
-MCPHub Community Edition vẫn miễn phí và mã nguồn mở theo giấy phép Apache 2.0. **MCPHub Enterprise v1.0.0 (Early Access)** hiện đã có với **giấy phép thương mại vĩnh viễn, trả một lần 499 USD** cho việc tự lưu trữ và sử dụng nội bộ của một tổ chức — không giới hạn số người dùng, số instance hay số lượt gọi công cụ.
-
-- **RBAC cho mặt phẳng quản trị và vai trò tùy chỉnh** ([Tài liệu](https://docs.mcphub.app/vi/features/rbac)) — Ủy quyền quản lý nhóm MCP, bảo trì prompt/resource/skill hoặc quyền xem nhật ký kiểm toán mà không cần cấp toàn quyền admin.
-- **Liên kết danh tính doanh nghiệp (Enterprise Identity Federation)** ([Tài liệu](https://docs.mcphub.app/vi/features/identity-federation)) — Ánh xạ nhóm OIDC (tích hợp tham chiếu với Microsoft Entra ID) và OAuth 2.0 Token Exchange (RFC 8693, đã kiểm chứng trên Keycloak 26.2+ và Casdoor v4.32+; Microsoft Entra ID OBO ở giai đoạn Beta).
-- **Toàn bộ mã nguồn và image đa kiến trúc riêng** — Mã nguồn Enterprise có thể tự build, image GHCR riêng cho `linux/amd64` + `linux/arm64` kèm SBOM và `SHA256SUMS`, cùng các mẫu Docker Compose.
-- **Liên hệ trực tiếp với người duy trì dự án** — Hỗ trợ kỹ thuật cho các bản triển khai Enterprise (trong mức khả dụng hợp lý, không có SLA; điều khoản riêng cho OEM, nhúng/SaaS hoặc phát triển theo yêu cầu).
-
-[Tìm hiểu và mua Early Access →](https://www.mcphub.app/pricing) · [Lộ trình Enterprise →](https://www.mcphub.app/roadmap) · [Chương trình Design Partner →](https://www.mcphub.app/pricing/apply) · [Thông báo ra mắt →](https://github.com/samanhappy/mcphub/discussions/1829)
 
 ## 👥 Đóng góp
 

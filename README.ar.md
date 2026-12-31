@@ -8,7 +8,6 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
 [English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | العربية | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
@@ -23,7 +22,6 @@
 - **الموقع**: [mcphub.app](https://www.mcphub.app/)
 - **الوثائق**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **بيئة العرض التوضيحي**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **الشركات (وصول مبكر)**: [MCPHub Enterprise](https://www.mcphub.app/pricing) — صلاحيات إدارة مبنية على الأدوار (RBAC)، توحيد الهوية (Identity Federation) (Entra ID، Keycloak، Casdoor)، المصدر الكامل مع ترخيص دائم للمؤسسة (499 دولاراً أمريكياً (USD) لمرة واحدة)
 
 ## 🚀 الميزات
 
@@ -187,17 +185,6 @@ pnpm dev
 - **التخزين**: `mcp_settings.json` قائم على الملفات افتراضياً؛ PostgreSQL عبر TypeORM مع pgvector لـ Smart Routing
 - **المصادقة**: JWT + bcrypt للحسابات المحلية، مع مفاتيح مرور اختيارية (WebAuthn)؛ مفاتيح حاملة؛ خادم OAuth 2.0 مدمج (`@node-oauth/oauth2-server`)؛ Better Auth اختياري لتسجيل الدخول عبر GitHub/Google
 - **البروتوكول**: SDK بروتوكول سياق النموذج (Model Context Protocol)
-
-## 🏢 MCPHub للشركات
-
-تبقى النسخة المجتمعية من MCPHub مجانية ومفتوحة المصدر تحت رخصة Apache 2.0. **MCPHub Enterprise v1.0.0 (وصول مبكر)** متاحة الآن كـ **ترخيص تجاري دائم لمرة واحدة بقيمة 499 دولاراً أمريكياً (USD)** للاستخدام الداخلي المستضاف ذاتياً لمنظمة واحدة — دون حدود لكل مقعد، أو نسخة، أو استدعاء أداة.
-
-- **صلاحيات إدارة مبنية على الأدوار (RBAC) وأدوار مخصصة** ([الوثائق](https://docs.mcphub.app/features/rbac)) — فوّض إدارة مجموعات MCP، أو صيانة الموجِّهات/الموارد/المهارات، أو الوصول إلى سجلات التدقيق دون منح صلاحيات مسؤول كاملة.
-- **اندماج هوية الشركات** ([الوثائق](https://docs.mcphub.app/features/identity-federation)) — تعيين مجموعات OIDC (تكامل مرجعي مع Microsoft Entra ID) وتبادل رموز OAuth 2.0 (RFC 8693، تم التحقق منه على Keycloak 26.2+ و Casdoor v4.32+؛ Microsoft Entra ID OBO في مرحلة تجريبية (Beta)).
-- **مصدر كامل وصور خاصة متعددة المعماريات** — كود مصدر قابل للبناء للشركات، صور GHCR خاصة `linux/amd64` + `linux/arm64` مع SBOMs و `SHA256SUMS`، وقوالب Docker Compose.
-- **تواصل مباشر مع مشرفي المشروع** — مساعدة تقنية في عمليات النشر المؤسسية (توفر معقول، بدون اتفاقية مستوى خدمة؛ شروط منفصلة لـ OEM، أو المدمج/SaaS، أو التطوير المخصص).
-
-[استكشف واشترِ الوصول المبكر →](https://www.mcphub.app/pricing) · [خارطة طريق الشركات →](https://www.mcphub.app/roadmap) · [برنامج شريك التصميم →](https://www.mcphub.app/pricing/apply) · [إعلان الإطلاق →](https://github.com/samanhappy/mcphub/discussions/1829)
 
 ## 👥 المساهمة
 

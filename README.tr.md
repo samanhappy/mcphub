@@ -8,7 +8,6 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
 [English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | Türkçe
 
@@ -23,7 +22,6 @@ Claude Code, Cursor, Cherry Studio, OpenWebUI ve diğer MCP uyumlu uygulamalarla
 - **Web Sitesi**: [mcphub.app](https://www.mcphub.app/)
 - **Belgeler**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Demo Ortamı**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **Enterprise (Erken Erişim)**: [MCPHub Enterprise](https://www.mcphub.app/pricing): Yönetim düzlemi RBAC, Kimlik Federasyonu (Entra ID, Keycloak, Casdoor), tam kaynak kodu ve süresiz kurum lisansı (tek seferlik $499)
 
 ## 🚀 Özellikler
 
@@ -193,17 +191,6 @@ Yerel geliştirme ortamı `admin` / `admin123` bilgilerini kullanır ve yazılab
 - **Depolama**: varsayılan olarak dosya tabanlı `mcp_settings.json`; Akıllı Yönlendirme için TypeORM üzerinden pgvector destekli PostgreSQL
 - **Kimlik Doğrulama**: yerel hesaplar için JWT + bcrypt ve isteğe bağlı geçiş anahtarları (WebAuthn); Bearer anahtarları; yerleşik OAuth 2.0 sunucusu (`@node-oauth/oauth2-server`); GitHub/Google girişi için isteğe bağlı Better Auth
 - **Protokol**: Model Context Protocol SDK
-
-## 🏢 MCPHub Enterprise
-
-MCPHub Community Edition, Apache 2.0 kapsamında ücretsiz ve açık kaynaklı kalmaya devam eder. **MCPHub Enterprise v1.0.0 (Erken Erişim)**, tek bir kurumun kendi sunucularındaki dahili kullanımı için kullanıcı, kurulum veya araç çağrısı sınırı olmaksızın **tek seferlik $499 USD süresiz ticari lisans** ile sunulmaktadır.
-
-- **Yönetim düzlemi RBAC ve özel roller** ([Belgeler](https://docs.mcphub.app/features/rbac)): Tam yönetici yetkisi vermeden MCP grup yönetimi, istem/kaynak/beceri bakımı veya denetim günlüğü erişimini devredin.
-- **Kurumsal Kimlik Federasyonu** ([Belgeler](https://docs.mcphub.app/features/identity-federation)): OIDC Grup Eşleme (Microsoft Entra ID referans entegrasyonu) ve OAuth 2.0 Token Exchange (RFC 8693, Keycloak 26.2+ ve Casdoor v4.32+ üzerinde doğrulandı; Microsoft Entra ID OBO Beta aşamasında).
-- **Tam kaynak kodu ve özel çoklu mimari imajlar**: Derlenebilir Enterprise kaynak kodu, SBOM ve `SHA256SUMS` içeren özel `linux/amd64` + `linux/arm64` GHCR imajları ve Docker Compose şablonları.
-- **Doğrudan geliştirici ekibi erişimi**: Enterprise dağıtımlarında teknik destek (makul erişilebilirlik, SLA yok; OEM, gömülü/SaaS veya özel geliştirme için ayrı koşullar geçerlidir).
-
-[Erken Erişimi İncele ve Satın Al →](https://www.mcphub.app/pricing) · [Enterprise Yol Haritası →](https://www.mcphub.app/roadmap) · [Tasarım Ortağı Programı →](https://www.mcphub.app/pricing/apply) · [Yayın Duyurusu →](https://github.com/samanhappy/mcphub/discussions/1829)
 
 ## 👥 Katkıda Bulunma
 
