@@ -82,6 +82,16 @@ function encodePathParameterValue(value: unknown): string {
   return encodeURIComponent(String(value));
 }
 
+// Encodes only what a cookie value cannot hold (RFC 6265 cookie-octet), such as ';',
+// which would start another cookie. Many servers do not percent-decode cookies, so
+// '=' or '/' of a base64 token must stay as they are.
+function encodeCookieParameterValue(value: unknown): string {
+  return stringifyQueryItem(value).replace(
+    /[^\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]+/g,
+    encodeURIComponent,
+  );
+}
+
 // Separators of the query styles that can join an array or object into one value.
 // Pipes and spaces have to be percent-encoded in a URL, commas do not.
 const QUERY_SEPARATORS: Record<string, string> = {
@@ -710,6 +720,29 @@ export class OpenAPIClient {
       }
     }
 
+    // Handle cookie parameters, which callTool() sends in the Cookie header. A
+    // cookie of the configured API key or Cookie header always wins, so it is not
+    // asked for, and with cookieSession a login call may have set the cookie.
+    const apiKey = this.securityConfig?.type === 'apiKey' ? this.securityConfig.apiKey : undefined;
+    const apiKeyCookie = apiKey?.in === 'cookie' && apiKey.value ? apiKey.name : undefined;
+    const configuredCookies = OpenAPIClient.parseCookies(this.getConfiguredCookieHeader());
+    const cookieParams = operation.parameters?.filter(
+      (p: any) =>
+        'in' in p && p.in === 'cookie' && p.name !== apiKeyCookie && !configuredCookies.has(p.name),
+    ) as OpenAPIV3.ParameterObject[];
+
+    if (cookieParams?.length) {
+      for (const param of cookieParams) {
+        properties[param.name] = this.generateParameterSchema(
+          param,
+          `Cookie parameter: ${param.name}`,
+        );
+        if (param.required && !this.config.openapi?.cookieSession) {
+          required.push(param.name);
+        }
+      }
+    }
+
     // Handle request body. The advertised schema must match what callTool can
     // serialize, so key off the same resolved content type selection (#1078):
     // JSON and urlencoded bodies are exposed as-is; multipart bodies are
@@ -898,8 +931,20 @@ export class OpenAPIClient {
         }
       }
 
-      // Collect all headers to be sent
+      // Collect all headers to be sent. Every Cookie header goes to cookieHeader, as
+      // axios would keep only one of them and drop the configured one.
       const allHeaders: Record<string, string> = {};
+      const configuredCookieHeader = this.getConfiguredCookieHeader();
+      let cookieHeader = configuredCookieHeader;
+      const addHeader = (name: string, value: string) => {
+        if (name.toLowerCase() === 'cookie') {
+          cookieHeader = cookieHeader
+            ? OpenAPIClient.mergeCookieHeader(cookieHeader, value)
+            : value;
+        } else {
+          allHeaders[name] = value;
+        }
+      };
 
       // Add headers if any header parameters are defined
       const headerParams = tool.parameters?.filter((p) => p.in === 'header') || [];
@@ -907,8 +952,19 @@ export class OpenAPIClient {
         const value = args[param.name];
         // null means "not given"; String(null) would send the text 'null'.
         if (value !== undefined && value !== null) {
-          allHeaders[param.name] = String(value);
+          addHeader(param.name, String(value));
         }
+      }
+
+      // A configured cookie wins over a parameter with the same name, and so do the
+      // cookies of the session and of the configured API key, which are merged in later.
+      const configuredCookies = OpenAPIClient.parseCookies(configuredCookieHeader);
+      const cookies = (tool.parameters?.filter((p) => p.in === 'cookie') || [])
+        .filter((param) => args[param.name] !== undefined && args[param.name] !== null)
+        .filter((param) => !configuredCookies.has(param.name))
+        .map((param) => `${param.name}=${encodeCookieParameterValue(args[param.name])}`);
+      if (cookies.length > 0) {
+        addHeader('Cookie', cookies.join('; '));
       }
 
       // Add passthrough headers based on configuration
@@ -916,9 +972,12 @@ export class OpenAPIClient {
         for (const entry of this.config.openapi.passthroughHeaders) {
           const { source, target } = parsePassthroughHeader(entry);
           if (isSafePassthroughHeader(entry) && passthroughHeaders[source]) {
-            allHeaders[target] = passthroughHeaders[source];
+            addHeader(target, passthroughHeaders[source]);
           }
         }
+      }
+      if (cookieHeader) {
+        allHeaders.Cookie = cookieHeader;
       }
 
       // Form, multipart and +json bodies override the client-wide JSON
@@ -1351,27 +1410,33 @@ export class OpenAPIClient {
     }
   }
 
+  // The Cookie header of the server's static `headers`, whatever its case.
+  private getConfiguredCookieHeader(): string | undefined {
+    const name = Object.keys(this.config.headers ?? {}).find(
+      (header) => header.toLowerCase() === 'cookie',
+    );
+    return name ? this.config.headers?.[name] : undefined;
+  }
+
+  private static parseCookies(header: string | undefined): Map<string, string> {
+    const entries = new Map<string, string>();
+    for (const part of (header ?? '').split(';')) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf('=');
+      if (eq > 0) {
+        entries.set(trimmed.slice(0, eq).trim(), trimmed.slice(eq + 1));
+      }
+    }
+    return entries;
+  }
+
   // Merge two Cookie header strings, with `additional` (jar/static) values
   // winning for duplicate names so caller-configured cookies are preserved.
   private static mergeCookieHeader(existing: string | undefined, additional: string): string {
-    const entries = new Map<string, string>();
-    const parse = (header: string) => {
-      for (const part of header.split(';')) {
-        const trimmed = part.trim();
-        if (!trimmed) {
-          continue;
-        }
-        const eq = trimmed.indexOf('=');
-        if (eq <= 0) {
-          continue;
-        }
-        entries.set(trimmed.slice(0, eq).trim(), trimmed.slice(eq + 1));
-      }
-    };
-    if (existing) {
-      parse(existing);
-    }
-    parse(additional);
+    const entries = new Map([
+      ...OpenAPIClient.parseCookies(existing),
+      ...OpenAPIClient.parseCookies(additional),
+    ]);
     return [...entries].map(([k, v]) => `${k}=${v}`).join('; ');
   }
 

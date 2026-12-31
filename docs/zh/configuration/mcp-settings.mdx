@@ -120,6 +120,8 @@ MCPHub 使用几个配置文件：
 
 对象默认按属性展开：对于名为 `pageable` 的参数，MCPHub 将 `{"page": 0, "size": 20}` 发送为 `page=0&size=20`。如果设置了 `explode: false`，则发送 `pageable=page,0,size,20`；采用 `deepObject` 样式时，则发送 `pageable[page]=0&pageable[size]=20`。按属性展开时，如果某个属性与其他查询参数或已配置的 API 密钥同名，MCPHub 不会发送该属性。
 
+`in: cookie` 的参数通过 `Cookie` 请求头发送，并与服务器 `headers` 中 `Cookie` 请求头的 cookie 合并。如果该请求头或 `security` 中的 API key 配置了同名的 cookie，MCPHub 会发送配置的值，并且不会在工具的输入 schema 中列出该参数。启用 `cookieSession: true` 时，API 已设置的 cookie 优先于传入的参数，因此这些参数是可选的。
+
 #### OpenAPI 个人 OAuth
 
 在 API 提供方注册支持授权码流程的客户端，并登记 MCPHub 回调地址（例如 `https://hub.example.com/oauth/callback`）。在 OpenAPI 服务器表单的认证选项中选择 **个人 OAuth** 并填写客户端信息，也可以通过 JSON 或服务器 API 配置。保存后，每位用户在 **仪表盘 → 服务器** 中为该服务器选择 **连接**。如果提供方要求特定 scope 才会签发刷新令牌，请一并配置，例如 `offline_access`。
