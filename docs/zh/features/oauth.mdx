@@ -189,6 +189,25 @@ MCP 2026-07-28 修订版弃用了动态客户端注册，转而采用客户端 I
 
 尚未记录过期时间的旧令牌，以及未返回 `expires_in` 的令牌，继续依赖 SDK 在 HTTP 401 时恢复；MCPHub 无法推断不透明令牌的过期时间。已有个人连接可重新授权以开始记录过期时间。提前撤销令牌的错误仍可能出现在成功的 MCP 工具响应内部，而非 HTTP 401。MCPHub 会返回该错误，不自动重放工具，以免重复执行有副作用的操作。受支持的恢复方式是在控制台重新连接，目前没有独立的个人令牌刷新接口。
 
+## 授权请求参数
+
+对于共享或个人的 HTTP MCP OAuth 以及个人的 OpenAPI OAuth，可在服务器 JSON 中设置可选的 `oauth.authorizationParams`，或在控制台的 **认证与安全** 下选择 **访问类型** 和 **授权提示**。这些值会在 MCPHub 下次开始授权时应用。
+
+```json
+{
+  "oauth": {
+    "authorizationParams": {
+      "access_type": "offline",
+      "prompt": "consent"
+    }
+  }
+}
+```
+
+此示例为 Google Workspace 启用离线访问和 consent 提示。`access_type` 支持 `online` 和 `offline`，`prompt` 支持 `consent`、`login`、`select_account` 和 `none`。留空这些字段以使用 provider 和 SDK 的默认值。SDK 在请求 `offline_access` scope 时会添加 `prompt=consent`，这可能在已获得租户级管理员同意的授权服务器（例如 Microsoft Entra ID）上阻止非管理员用户。将 `prompt` 设为 `select_account` 或 `none` 等其他值会替换 SDK 添加的 `prompt=consent`；与授权端点提供的其他 prompt 值冲突时仍会被拒绝。
+
+MCPHub 会拒绝其他键，包括 `scope`、`resource`、`state` 以及需要签名的请求参数、替代响应模式或令牌绑定参数。请按适用情况使用现有的 OAuth scope 和 resource 设置。凭据和个人数据不得放入授权 URL，因为授权 URL 会经过浏览器，并可能经过授权中继。
+
 ## 提示与排障
 - 确保授权过程中使用的回调地址与已注册的 `redirect_uris` 完全一致。
 - 若部署在 HTTPS 域名下，请对外暴露 `/oauth/callback` 或通过反向代理转发。

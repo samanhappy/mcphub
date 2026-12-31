@@ -370,6 +370,33 @@ describe('MCPHubOAuthProvider issuer snapshot', () => {
     }
   });
 
+  it('replaces SDK-injected prompt=consent with the configured prompt', async () => {
+    const { updatePendingAuthorization } = await import('../../src/services/oauthSettingsStore.js');
+    const log = jest.spyOn(logger, 'log').mockImplementation(() => undefined);
+    try {
+      const provider = new MCPHubOAuthProvider('upstream', {
+        url: 'https://mcp.example.com',
+        oauth: { authorizationParams: { prompt: 'select_account' } },
+      });
+      await expect(
+        provider.redirectToAuthorization(
+          new URL(
+            'https://login.example.com/authorize?scope=mcp+offline_access&prompt=consent&state=private-state',
+          ),
+        ),
+      ).rejects.toThrow('OAuth authorization required');
+      expect(updatePendingAuthorization).toHaveBeenLastCalledWith(
+        'upstream',
+        expect.objectContaining({
+          authorizationUrl:
+            'https://login.example.com/authorize?scope=mcp+offline_access&prompt=select_account&state=private-state',
+        }),
+      );
+    } finally {
+      log.mockRestore();
+    }
+  });
+
   it.each([true, false, undefined])(
     'persists advertised support %s with the flow',
     async (supported) => {

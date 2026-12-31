@@ -493,6 +493,29 @@ test('changing authorization parameters applies to the next flow without replaci
   expect(next.context.config.oauth.accessToken).toBe('existing-access');
 });
 
+test('configured prompt replaces the SDK-injected consent prompt for offline_access', async () => {
+  issuer = 'https://login.example.com';
+  mockDefinition.oauth!.authorizationServerMetadata = {
+    issuer,
+    authorization_endpoint: `${issuer}/authorize`,
+    token_endpoint: `${issuer}/token`,
+    response_types_supported: ['code'],
+    code_challenge_methods_supported: ['S256'],
+    scopes_supported: ['mcp', 'offline_access'],
+  };
+
+  const defaultFlow = await startPersonalOAuthFlow(mockDefinition, 'alice');
+  const defaultUrl = new URL(defaultFlow.authorizationUrl!);
+  expect(defaultUrl.searchParams.get('scope')).toBe('mcp offline_access');
+  expect(defaultUrl.searchParams.getAll('prompt')).toEqual(['consent']);
+
+  mockDefinition.oauth!.authorizationParams = { prompt: 'select_account' };
+  const overriddenFlow = await startPersonalOAuthFlow(mockDefinition, 'alice');
+  const overriddenUrl = new URL(overriddenFlow.authorizationUrl!);
+  expect(overriddenUrl.searchParams.get('scope')).toBe('mcp offline_access');
+  expect(overriddenUrl.searchParams.getAll('prompt')).toEqual(['select_account']);
+});
+
 test('#1432 persists absolute expiry and saves expiry-only changes', async () => {
   const a = await provider('alice');
   const now = Date.now();
