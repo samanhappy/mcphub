@@ -184,7 +184,7 @@ Pour référencer un serveur MCP, ouvrez une pull request qui ajoute un seul fic
 
 Vous préférez WeChat Pay ? Consultez la [version chinoise](README.zh.md).
 
-### Sponsors
+### 🤝 Sponsors
 
 <a href="https://neon.com">
   <picture>

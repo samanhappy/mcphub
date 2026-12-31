@@ -194,7 +194,7 @@ pnpm dev
 
 <img src="assets/reward.png" width="350">
 
-### 赞助商
+### 🤝 赞助商
 
 <a href="https://neon.com">
   <picture>

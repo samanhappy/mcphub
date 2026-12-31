@@ -197,7 +197,7 @@ pnpm dev
 
 Предпочитаете WeChat Pay? См. [китайскую версию](README.zh.md).
 
-### Спонсоры
+### 🤝 Спонсоры
 
 <a href="https://neon.com">
   <picture>

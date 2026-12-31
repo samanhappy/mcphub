@@ -206,7 +206,7 @@ Bir MCP sunucusunu listelemek için yalnızca `servers/<server-id>.json` dosyas�
 
 WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
 
-### Sponsorlar
+### 🤝 Sponsorlar
 
 <a href="https://neon.com">
   <picture>

@@ -199,7 +199,7 @@ Mọi đóng góp đều được hoan nghênh! Tham gia [cộng đồng Discord
 
 Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
 
-### Nhà tài trợ
+### 🤝 Nhà tài trợ
 
 <a href="https://neon.com">
   <picture>
