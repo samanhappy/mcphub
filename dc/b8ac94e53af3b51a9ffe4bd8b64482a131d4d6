@@ -1,0 +1,18 @@
+frontend/src/components/ServerToolConfig.tsx
+  h_18676a549cd52a 21,112
+frontend/src/utils/serverFilters.ts
+  h_18676a549cd52a 28-39
+tests/frontend/serverFilters.test.ts
+  h_18676a549cd52a 1-6,90-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dcb8ac94e53af3b51a9ffe4bd8b64482a131d4d6",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
