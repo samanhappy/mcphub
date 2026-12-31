@@ -200,7 +200,7 @@ pnpm dev
 
 تفضّل WeChat Pay؟ راجع [النسخة الصينية](README.zh.md).
 
-### رعاة البنية التحتية
+### الرعاة
 
 <a href="https://neon.com">
   <picture>

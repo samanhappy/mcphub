@@ -202,7 +202,7 @@ To list an MCP server in the Market, open a pull request adding one file, `serve
 
 Prefer WeChat Pay? See the [中文版](README.zh.md).
 
-### Infrastructure Sponsors
+### Sponsors
 
 <a href="https://neon.com">
   <picture>

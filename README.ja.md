@@ -197,7 +197,7 @@ MCP サーバーを掲載するには、`servers/<server-id>.json` を 1 ファ�
 
 WeChat Pay での支援は[中国語版](README.zh.md)をご覧ください。
 
-### インフラスポンサー
+### スポンサー
 
 <a href="https://neon.com">
   <picture>

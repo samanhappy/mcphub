@@ -202,7 +202,7 @@ MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가
 
 WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
 
-### 인프라 후원사
+### 후원사
 
 <a href="https://neon.com">
   <picture>
