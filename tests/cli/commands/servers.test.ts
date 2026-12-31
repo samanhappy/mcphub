@@ -107,6 +107,23 @@ describe('servers command', () => {
     });
   });
 
+  it('add inline sends the --url of an openapi server as its spec URL', async () => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    const url = 'https://petstore3.swagger.io/api/v3/openapi.json';
+
+    await servers.run(['add', 'petstore', '--type', 'openapi', '--url', url], {}, { client });
+    await servers.run(['add', 'remote', '--type', 'streamable-http', '--url', url], {}, { client });
+
+    expect(calls[0].body).toEqual({
+      name: 'petstore',
+      config: { type: 'openapi', openapi: { url }, enabled: true },
+    });
+    expect(calls[1].body).toEqual({
+      name: 'remote',
+      config: { type: 'streamable-http', url, enabled: true },
+    });
+  });
+
   it('add inline preserves --arg values that look like flags', async () => {
     // Regression: collectRepeated used to skip values starting with "--", which
     // broke wrapped CLIs (`python --arg --version`). Now we consume the value

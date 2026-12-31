@@ -116,7 +116,7 @@ async function add(
   if (!name) {
     throw new CliUsageError(
       'Usage: mcphub servers add <name> --from-file <path>\n' +
-        '   or  mcphub servers add <name> --type <stdio|sse|streamable-http|openapi|graphql> [--command ...] [--arg ...] [--env K=V ...]',
+        '   or  mcphub servers add <name> --type <stdio|sse|streamable-http|openapi|graphql> [--url ...] [--command ...] [--arg ...] [--env K=V ...]',
     );
   }
 
@@ -138,13 +138,16 @@ async function add(
       if (idx < 0) throw new CliUsageError(`--env expects KEY=VALUE, got: ${kv}`);
       return [kv.slice(0, idx), kv.slice(idx + 1)] as const;
     });
+    const type = (flags['--type'] as ServerConfig['type']) || 'stdio';
+    const url = flags['--url'] as string | undefined;
     config = {
-      type: (flags['--type'] as ServerConfig['type']) || 'stdio',
+      type,
       description: flags['--description'] as string | undefined,
       command: flags['--command'] as string | undefined,
       args: argArgs.length > 0 ? argArgs : undefined,
       env: envEntries.length > 0 ? Object.fromEntries(envEntries) : undefined,
-      url: flags['--url'] as string | undefined,
+      // The hub reads the address of an OpenAPI spec from openapi.url.
+      ...(type === 'openapi' && url ? { openapi: { url } } : { url }),
       enabled: enabled ?? true,
     };
   }

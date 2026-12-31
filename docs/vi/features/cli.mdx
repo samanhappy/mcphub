@@ -84,6 +84,8 @@ mcphub servers add fetch \
   --type stdio --command uvx \
   --arg mcp-server-fetch \
   --env USER_AGENT=mcphub
+mcphub servers add petstore \
+  --type openapi --url https://petstore3.swagger.io/api/v3/openapi.json
 
 mcphub servers remove fetch
 mcphub servers toggle fetch --on   # --off
