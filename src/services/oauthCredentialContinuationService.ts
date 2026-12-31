@@ -297,13 +297,15 @@ export const resolveOAuthCredentialTarget = async (
     const parsed = parseResourceTarget(rawResource, systemConfig);
     let targetKind: 'server' | 'group';
     let targetName: string;
+    let groupRouteKind: 'mcp_group' | 'mcp_smart' = 'mcp_group';
 
+    if (parsed.user && parsed.user !== user.username) return null;
     if (parsed.kind === 'smart') {
       if (!parsed.smartGroup) return null;
       targetKind = 'group';
       targetName = parsed.smartGroup;
+      groupRouteKind = 'mcp_smart';
     } else if (parsed.kind === 'target' && parsed.name) {
-      if (parsed.user && parsed.user !== user.username) return null;
       const [group, server] = await Promise.all([
         getGroupDao().findByName(parsed.name),
         getServerDao().findById(parsed.name),
@@ -356,7 +358,7 @@ export const resolveOAuthCredentialTarget = async (
         server.enabled === false ||
         !hasCredentialTemplate(server) ||
         !(await authorizationService.canAsync('server.discover', server, user, {
-          routeKind: 'mcp_group',
+          routeKind: groupRouteKind,
           routeGroupId: group.id,
         }))
       ) {

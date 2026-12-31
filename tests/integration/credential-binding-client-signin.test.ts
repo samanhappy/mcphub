@@ -130,6 +130,7 @@ import {
   saveCredentialBinding,
 } from '../../src/services/credentialBindingService.js';
 import { deleteCredentialBindings } from '../../src/services/credentialBindingService.js';
+import { authorizationService } from '../../src/services/authorizationService.js';
 import { getCredentialBindingDao } from '../../src/dao/DaoFactory.js';
 import { getCredentialContinuationCookieName } from '../../src/services/oauthCredentialContinuationService.js';
 import { setFrontendDistPath } from '../../src/utils/frontendShell.js';
@@ -475,6 +476,55 @@ describe('Per-user credential binding during OAuth client sign-in (#2156)', () =
     // Bob already has zammad; crm is hidden from him, so nothing is missing anymore.
     expect(restricted.status).toBe(302);
     expect(new URL(restricted.headers.location).searchParams.get('code')).toBeTruthy();
+  });
+
+  it('handles SSE and user-scoped smart resources and evaluates smart groups as mcp_smart', async () => {
+    servers = [makeCredentialServer('zammad'), makeCredentialServer('crm')];
+    groups = [
+      {
+        id: 'group-helpdesk',
+        name: 'helpdesk',
+        visibility: 'public',
+        owner: 'admin',
+        servers: ['zammad', 'crm'],
+      },
+    ];
+    const originalCanAsync = authorizationService.canAsync.bind(authorizationService);
+    const seenRouteKinds: Array<string | undefined> = [];
+    jest
+      .spyOn(authorizationService, 'canAsync')
+      .mockImplementation(async (action, server, principal, context) => {
+        seenRouteKinds.push(context?.routeKind);
+        return originalCanAsync(action, server, principal, context);
+      });
+
+    for (const resource of [
+      `${publicInstallBaseUrl}/sse/helpdesk`,
+      `${publicInstallBaseUrl}/sse/$smart/helpdesk`,
+      `${publicInstallBaseUrl}/alice/sse/$smart/helpdesk`,
+      `${publicInstallBaseUrl}/alice/mcp/$smart/helpdesk`,
+    ]) {
+      seenRouteKinds.length = 0;
+      const step = await startCredentialStep(aliceJwt, { resource });
+      expect(step.res.status).toBe(200);
+      expect(step.html).toContain('<legend>zammad</legend>');
+      expect(step.html).toContain('<legend>crm</legend>');
+      const expectedRouteKind = resource.includes('/$smart/') ? 'mcp_smart' : 'mcp_group';
+      expect(seenRouteKinds.length).toBeGreaterThan(0);
+      expect(seenRouteKinds.every((routeKind) => routeKind === expectedRouteKind)).toBe(true);
+    }
+
+    // A resource scoped to another user does not trigger the step for alice.
+    const otherUser = await request(app)
+      .post('/oauth/authorize')
+      .send(
+        clientAuthPayload(aliceJwt, {
+          resource: `${publicInstallBaseUrl}/bob/mcp/$smart/helpdesk`,
+          state: 'other-user-smart',
+        }),
+      );
+    expect(otherUser.status).toBe(302);
+    expect(otherUser.text).not.toContain('zammad API token');
   });
 
   it('does not prompt for aggregate /mcp resources and re-prompts under remembered consent', async () => {

@@ -80,11 +80,19 @@ export function parseResourceTarget(
     return { raw, path: clean, kind: 'admin' };
   }
 
-  const transportMatch =
-    routePath.match(/^\/mcp\/(.+)$/i) ?? routePath.match(/^\/[^/]+\/mcp\/(.+)$/i);
-  let group = transportMatch?.[1];
+  const directTransportMatch = routePath.match(/^\/(?:mcp|sse)\/(.+)$/i);
+  const scopedTransportMatch = directTransportMatch
+    ? null
+    : routePath.match(/^\/([^/]+)\/(?:mcp|sse)\/(.+)$/i);
+  let group = directTransportMatch?.[1] ?? scopedTransportMatch?.[2];
+  let user = scopedTransportMatch?.[1];
   try {
     if (group) group = decodeURIComponent(group);
+  } catch {
+    // Keep malformed encodings unchanged for best-effort display.
+  }
+  try {
+    if (user) user = decodeURIComponent(user);
   } catch {
     // Keep malformed encodings unchanged for best-effort display.
   }
@@ -98,6 +106,7 @@ export function parseResourceTarget(
       path: clean,
       kind: 'smart',
       ...(smartGroup ? { smartGroup } : {}),
+      ...(user ? { user } : {}),
     };
   }
 
