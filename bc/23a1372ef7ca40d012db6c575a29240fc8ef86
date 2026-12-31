@@ -1,0 +1,35 @@
+README.vi.md
+  s_401b4596724cdf::t_961f817f21d034 217-218,222-229
+README.ar.md
+  s_401b4596724cdf::t_961f817f21d034 218,220-225
+README.md
+  s_401b4596724cdf::t_961f817f21d034 220,222-227
+README.ko.md
+  s_401b4596724cdf::t_961f817f21d034 222-227
+README.tr.md
+  s_401b4596724cdf::t_961f817f21d034 224,226-231
+README.ru.md
+  s_401b4596724cdf::t_961f817f21d034 213-214,218-225
+README.zh.md
+  s_401b4596724cdf::t_961f817f21d034 210-211,215-222
+README.ja.md
+  s_401b4596724cdf::t_961f817f21d034 213-214,218-225
+README.fr.md
+  s_401b4596724cdf::t_961f817f21d034 200-201,205-212
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bc23a1372ef7ca40d012db6c575a29240fc8ef86",
+  "prompts": {},
+  "sessions": {
+    "s_401b4596724cdf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c9a3-9d8d-7f92-88b3-fcdf5e9e164d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
