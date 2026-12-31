@@ -2558,6 +2558,71 @@ describe('serverController - updateServer', () => {
     });
   });
 
+  it('broadcasts prompt and resource lists when a visibility edit changes grant exposure', async () => {
+    mockRequest.body.config = {
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'public',
+      allowGroupGrants: true,
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'sse',
+      url: 'https://example.com/sse',
+      enabled: true,
+      owner: 'admin',
+      visibility: 'private',
+      allowGroupGrants: true,
+    });
+
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
+    expect(mockBroadcastToolListChanged).toHaveBeenCalled();
+    expect(mockBroadcastPromptListChanged).toHaveBeenCalledTimes(1);
+    expect(mockBroadcastResourceListChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('broadcasts prompt and resource lists when grant exposure changes with a reconnect', async () => {
+    mockRequest.body.config = {
+      type: 'stdio',
+      command: 'node',
+      args: ['server.js'],
+      visibility: 'group',
+      sharedWithUsers: ['carol'],
+      allowGroupGrants: true,
+    };
+    mockServerDao.findById.mockResolvedValue({
+      name: 'test-server',
+      type: 'stdio',
+      command: 'uvx',
+      args: ['mcp-server-fetch'],
+      enabled: true,
+      owner: 'admin',
+      visibility: 'group',
+      sharedWithUsers: ['carol'],
+      allowGroupGrants: false,
+    });
+    mockAddOrUpdateServer.mockResolvedValue({ success: true });
+
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    expect(mockAddOrUpdateServer).toHaveBeenCalled();
+    expect(mockNotifyToolChanged).toHaveBeenCalled();
+    expect(mockBroadcastPromptListChanged).toHaveBeenCalledTimes(1);
+    expect(mockBroadcastResourceListChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not broadcast prompt and resource lists for access edits when grants are off', async () => {
+    await updateServer(mockRequest as Request, mockResponse as Response);
+
+    expect(mockBroadcastToolListChanged).toHaveBeenCalled();
+    expect(mockBroadcastPromptListChanged).not.toHaveBeenCalled();
+    expect(mockBroadcastResourceListChanged).not.toHaveBeenCalled();
+  });
+
   it('keeps the metadata-document marker through a dashboard save that only re-emits clientId', async () => {
     // The dashboard rebuilds oauth from its own whitelist, so the marker MCPHub
     // wrote for its own document URL never comes back in the payload. Losing it

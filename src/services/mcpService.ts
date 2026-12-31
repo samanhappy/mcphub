@@ -141,7 +141,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
 import {
   isActiveGroupRouteForGroup,
+  resolveActiveGroupGrantedServerNames,
   resolveGroupGrantedServerNames,
+  resolveGroupGrantedServerNamesForRoute,
 } from './groupServerGrants.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { createResourceHandlers, normalizeResourceForList } from './mcpResources.js';
@@ -697,6 +699,21 @@ const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
         : info.config?.startOnDemand === true && info.supportsResourceSubscribe === true),
   );
 
+// Legacy transports build their descriptor before a request context exists, so
+// capabilities must also account for servers the route may grant.
+const hasGrantedResourceSubscriptionSupport = async (
+  group: string | undefined,
+  directInfos: ServerInfo[],
+): Promise<boolean> => {
+  if (!group || RequestContextService.getInstance().getRequestContext()) return false;
+  const granted = await resolveGroupGrantedServerNamesForRoute(group);
+  if (granted.size === 0) return false;
+  const directNames = new Set(directInfos.map((info) => info.name));
+  return hasResourceSubscriptionSupport(
+    getRequestServerPool().filter((info) => granted.has(info.name) && !directNames.has(info.name)),
+  );
+};
+
 // Blank parts are dropped; nothing left means no instructions at all, not "".
 const joinInstructions = (...parts: (string | undefined)[]): string | undefined =>
   parts
@@ -803,13 +820,17 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
-      resourcesSubscribe: hasResourceSubscriptionSupport(routeServers.filteredServerInfos),
+      resourcesSubscribe:
+        hasResourceSubscriptionSupport(routeServers.filteredServerInfos) ||
+        (await hasGrantedResourceSubscriptionSupport(group, routeServers.filteredServerInfos)),
     };
   }
 
   const routeServers = await getFilteredServerInfosForGroup(group);
   const { filteredServerInfos } = routeServers;
-  const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
+  const resourcesSubscribe =
+    hasResourceSubscriptionSupport(filteredServerInfos) ||
+    (await hasGrantedResourceSubscriptionSupport(group, filteredServerInfos));
   const groupSkills = await getGroupUpstreamSkills(group);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
@@ -871,7 +892,6 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
       const { filteredServerInfos, serverConfigsByName } = descriptor.routeServers;
       registerTaskHandlers(server, filteredServerInfos, async (info, name) =>
         withReplicaServerScope(async () => {
-          if (getVisibleServerByName(info.name)?.client !== info.client) return false;
           const tool = info.tools.find(
             (t) => normalizeToolNameForServer(info.name, t.name) === name,
           );
@@ -881,9 +901,26 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
             !live ||
             live.enabled === false ||
             live.id !== info.config?.id ||
-            live.owner !== info.config?.owner ||
-            !getDataService().filterData([live]).length
+            live.owner !== info.config?.owner
           ) return false;
+          const directVisible = getVisibleServerByName(info.name);
+          if (directVisible && directVisible.client !== info.client) return false;
+          if (!directVisible || getDataService().filterData([live]).length === 0) {
+            const principal = UserContextService.getInstance().getCurrentUser() as
+              | RequestPrincipal
+              | null;
+            if (
+              !(await authorizationService.canAccessServer(
+                'server.invoke',
+                live,
+                principal,
+              ))
+            ) {
+              return false;
+            }
+            const scoped = getRequestServerPool().find((item) => item.name === info.name);
+            if (!scoped || scoped.client !== info.client) return false;
+          }
           const enabled = await filterToolsByConfig(info.name, [tool], live);
           const visible = await filterToolsByGroup(
             lookup,
@@ -1393,7 +1430,7 @@ export const updateServerInfoVisibility = (
       visibility,
       sharedWithUsers,
       sharedWithUserGroups,
-      allowGroupGrants: allowGroupGrants === true,
+      ...(allowGroupGrants !== undefined ? { allowGroupGrants } : {}),
     };
   }
 };
@@ -7336,10 +7373,19 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
   if (current && (!user || user.disabled || (current.id && current.id !== user.id))) {
     throw new Error('User no longer exists');
   }
-  const definitions = getDataService().filterData(
-    await getServerDao().findAll(),
-    user ?? undefined,
-  );
+  const allDefinitions = await getServerDao().findAll();
+  const directDefinitions = getDataService().filterData(allDefinitions, user ?? undefined);
+  const grantedNames = await resolveActiveGroupGrantedServerNames(user ?? undefined);
+  const directNames = new Set(directDefinitions.map((server) => server.name));
+  const definitions =
+    grantedNames.size === 0
+      ? directDefinitions
+      : [
+          ...directDefinitions,
+          ...allDefinitions.filter(
+            (server) => grantedNames.has(server.name) && !directNames.has(server.name),
+          ),
+        ];
   const byName = new Map<string, ServerConfigWithName>(
     definitions.map((server) => [server.name, server]),
   );
@@ -7857,8 +7903,15 @@ export const subscribeResourceForClient = async (
               if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
                 return false;
               }
+              const directAllowed =
+                getDataService().filterData([liveDefinition], liveUser ?? undefined).length > 0;
               if (
-                getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0
+                !directAllowed &&
+                !(await authorizationService.canAccessServer(
+                  'server.invoke',
+                  liveDefinition,
+                  liveUser ?? undefined,
+                ))
               ) {
                 return false;
               }

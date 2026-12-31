@@ -2,6 +2,8 @@ import { getServerDao, getUserDao } from '../dao/index.js';
 import type { ServerConfigWithName } from '../dao/ServerDao.js';
 import type { IGroup, IUser } from '../types/index.js';
 import { getGroupLookupName } from '../utils/mcpRouteNames.js';
+import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
 import { logger } from '../utils/logger.js';
 import { RequestContextService } from './requestContextService.js';
@@ -31,6 +33,38 @@ export const isActiveGroupRouteForGroup = (group: IGroup): boolean => {
   }
   const target = getGroupLookupName(context.group);
   return Boolean(target && (target === group.id || target === group.name));
+};
+
+/**
+ * Group grants active for the current request route, after verifying the caller
+ * may use that group. Used by replica mode to include granted runtimes in the
+ * request-scoped pool.
+ */
+export const resolveActiveGroupGrantedServerNames = async (
+  user?: IUser,
+): Promise<ReadonlySet<string>> => {
+  const context = RequestContextService.getInstance().getRequestContext();
+  if (!context) return new Set();
+  const target = getGroupLookupName(context.group);
+  if (!target) return new Set();
+  const group = await findRouteGroup(target);
+  if (!group || !isActiveGroupRouteForGroup(group)) return new Set();
+  if (!canAccessGroupRoute(group, user)) return new Set();
+  return resolveGroupGrantedServerNames(group);
+};
+
+/**
+ * Group grants for an MCP group route descriptor, where a legacy transport may
+ * not have a request context yet. Callers must only pass an MCP route's group.
+ */
+export const resolveGroupGrantedServerNamesForRoute = async (
+  groupTarget: string | undefined,
+): Promise<ReadonlySet<string>> => {
+  const target = getGroupLookupName(groupTarget);
+  if (!target) return new Set();
+  const group = await findRouteGroup(target);
+  if (!group || !canAccessGroupRoute(group)) return new Set();
+  return resolveGroupGrantedServerNames(group);
 };
 
 const ownerHasDirectServerAccess = (server: ServerConfigWithName, owner: IUser): boolean =>
