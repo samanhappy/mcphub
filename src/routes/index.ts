@@ -275,6 +275,11 @@ import {
   getBetterAuthRuntimeConfig,
   setMountedSsoProviders,
 } from '../services/betterAuthConfig.js';
+import { registerBuiltinBackendExtensions } from '../extensions/loadBuiltinExtensions.js';
+import {
+  registerBackendExtensionPrincipalMiddlewares,
+  registerBackendExtensionRoutes,
+} from '../extensions/registry.js';
 import {
   authAttemptRateLimiter,
   authRegistrationRateLimiter,
@@ -437,6 +442,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
 
   authenticatedRouter.use(authenticatedRouteRateLimiter);
+  authenticatedRouter.use(replicaConfiguration);
+  // Backend extension principal resolution must precede every management route,
+  // including `/cluster`, so authorization memos are seeded before any handler runs.
+  registerBuiltinBackendExtensions();
+  registerBackendExtensionPrincipalMiddlewares(authenticatedRouter);
   authenticatedRouter.get(
     '/cluster',
     requireManagementPermission('diagnostics.read'),
@@ -445,7 +455,6 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
       res.json({ success: true, data: replicaStatus() });
     },
   );
-  authenticatedRouter.use(replicaConfiguration);
   // `authenticatedRouter` is mounted at the end of this function, after the public
   // routes below have been registered on `router`. The order matters: the limiter
   // above is a path-less `use`, so it runs for every request that reaches the
@@ -1186,6 +1195,9 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   // Better Auth user route requires authentication and shares the authenticated route limiter
   authenticatedRouter.get('/better-auth/user', getBetterAuthUser);
   authenticatedRouter.get('/auth/capabilities', getCapabilities);
+
+  // Registered backend extension routes (behind auth + rate limit)
+  registerBackendExtensionRoutes(authenticatedRouter);
 
   router.post(
     '/auth/login',
