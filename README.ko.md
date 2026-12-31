@@ -165,6 +165,28 @@ http://localhost:3000/mcp/$smart/{group}  # 그룹 내 스마트 라우팅
 
 <a id="로컬-개발"></a>
 
+## ❤️ MCPHub 후원하기
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
+
+### 🤝 후원사
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 로컬 개발
 
 ```bash
@@ -195,28 +217,6 @@ pnpm dev
 ### Market에 서버 등록하기
 
 MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가하는 풀 리퀘스트를 제출하세요. [기존 설정](servers/)을 참고해 설치 요건, 인증 방식, 비용 발생 여부를 명시하세요. 제출 전에 저장소 루트에서 `node scripts/validate-servers.js`를 실행하세요. 자동으로 생성되는 `servers.json`은 커밋하지 마세요.
-
-## ❤️ MCPHub 후원하기
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
-
-### 🤝 후원사
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## 감사의 말
 

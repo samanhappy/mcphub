@@ -153,6 +153,30 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
 | [CLI 指南](https://docs.mcphub.app/zh/features/cli)                           | 终端管理与工具调用           |
 | [Docker 部署](https://docs.mcphub.app/zh/configuration/docker-setup)          | Docker 部署指南              |
 
+## ❤️ 支持 MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+微信支付请扫描下方二维码。
+
+<img src="assets/reward.png" width="350">
+
+### 🤝 赞助商
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 本地开发
 
 ```bash
@@ -185,30 +209,6 @@ pnpm dev
 请直接提交 PR，仅新增一个 `servers/<server-id>.json` 文件。可参考[现有配置](servers/)，说明安装条件、认证方式和费用。提交前在仓库根目录运行 `node scripts/validate-servers.js` 校验配置。请勿提交自动生成的 `servers.json`。
 
 <img src="assets/wexin.png" width="350">
-
-## ❤️ 支持 MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-微信支付请扫描下方二维码。
-
-<img src="assets/reward.png" width="350">
-
-### 🤝 赞助商
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## 致谢
 

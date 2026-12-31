@@ -147,6 +147,28 @@ Définissez `SMART_ROUTING_PATH=my_smart` pour utiliser `/mcp/my_smart` et `/mcp
 | [Guide CLI](https://docs.mcphub.app/features/cli)                                 | Gérer et appeler le hub depuis un terminal  |
 | [Configuration Docker](https://docs.mcphub.app/configuration/docker-setup)           | Guide de déploiement Docker                 |
 
+## ❤️ Soutenir MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Vous préférez WeChat Pay ? Consultez la [version chinoise](README.zh.md).
+
+### 🤝 Sponsors
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 Développement local
 
 ```bash
@@ -177,28 +199,6 @@ Les contributions sont les bienvenues ! Rejoignez notre [communauté Discord](ht
 ### Ajouter un serveur au Market
 
 Pour référencer un serveur MCP, ouvrez une pull request qui ajoute un seul fichier, `servers/<server-id>.json`. Inspirez-vous des [configurations existantes](servers/) et précisez les prérequis d’installation, le mode d’authentification et les frais éventuels. Avant l’envoi, exécutez `node scripts/validate-servers.js` à la racine du dépôt. N’incluez pas le fichier généré `servers.json` dans la PR.
-
-## ❤️ Soutenir MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-Vous préférez WeChat Pay ? Consultez la [version chinoise](README.zh.md).
-
-### 🤝 Sponsors
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## Remerciements
 

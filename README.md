@@ -165,6 +165,28 @@ Set `SMART_ROUTING_PATH=my_smart` to use `/mcp/my_smart` (and `/mcp/my_smart/{gr
 
 <a name="local-development"></a>
 
+## ❤️ Support MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Prefer WeChat Pay? See the [中文版](README.zh.md).
+
+### 🤝 Sponsors
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 Local Development
 
 ```bash
@@ -195,28 +217,6 @@ Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5
 ### Market submissions
 
 To list an MCP server in the Market, open a pull request adding one file, `servers/<server-id>.json`. Use an existing [server definition](servers/) as a template. Describe any installation requirements, authentication, and costs. Run `node scripts/validate-servers.js` from the repository root before submitting. Leave the generated `servers.json` out of the PR.
-
-## ❤️ Support MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-Prefer WeChat Pay? See the [中文版](README.zh.md).
-
-### 🤝 Sponsors
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## Acknowledgements
 

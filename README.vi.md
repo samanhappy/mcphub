@@ -162,6 +162,28 @@ http://localhost:3000/mcp/$smart/{group}  # Smart Routing trong một nhóm
 | [Hướng dẫn CLI](https://docs.mcphub.app/vi/features/cli)                         | Quản lý và gọi hub từ terminal              |
 | [Thiết lập Docker](https://docs.mcphub.app/vi/configuration/docker-setup)        | Hướng dẫn triển khai bằng Docker            |
 
+## ❤️ Ủng hộ MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
+
+### 🤝 Nhà tài trợ
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## Phát triển cục bộ
 
 ```bash
@@ -192,28 +214,6 @@ Mọi đóng góp đều được hoan nghênh! Tham gia [cộng đồng Discord
 ### Thêm máy chủ vào Market
 
 Để đưa máy chủ MCP vào danh mục, hãy mở một pull request chỉ thêm một tệp `servers/<server-id>.json`. Tham khảo [các cấu hình hiện có](servers/) và nêu rõ yêu cầu cài đặt, phương thức xác thực và chi phí nếu có. Trước khi gửi, hãy chạy `node scripts/validate-servers.js` tại thư mục gốc của kho mã. Không đưa tệp `servers.json` được tạo tự động vào PR.
-
-## ❤️ Ủng hộ MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
-
-### 🤝 Nhà tài trợ
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## Lời cảm ơn
 

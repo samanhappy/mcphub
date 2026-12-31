@@ -160,6 +160,28 @@ http://localhost:3000/mcp/$smart/{group}  # Умная маршрутизаци�
 | [Руководство по CLI](https://docs.mcphub.app/features/cli) | Управление и вызовы из терминала |
 | [Настройка Docker](https://docs.mcphub.app/configuration/docker-setup) | Руководство по развёртыванию в Docker |
 
+## ❤️ Поддержать MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Поддержать samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Предпочитаете WeChat Pay? См. [китайскую версию](README.zh.md).
+
+### 🤝 Спонсоры
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 Локальная разработка
 
 ```bash
@@ -190,28 +212,6 @@ pnpm dev
 ### Добавление сервера в Market
 
 Чтобы добавить MCP-сервер в каталог, откройте пул-реквест с одним новым файлом `servers/<server-id>.json`. Возьмите за образец [существующие конфигурации](servers/). Укажите требования к установке, способ аутентификации и возможные расходы. Перед отправкой выполните `node scripts/validate-servers.js` в корне репозитория. Не включайте в пул-реквест автоматически созданный файл `servers.json`.
-
-## ❤️ Поддержать MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Поддержать samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-Предпочитаете WeChat Pay? См. [китайскую версию](README.zh.md).
-
-### 🤝 Спонсоры
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## Благодарности
 

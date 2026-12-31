@@ -169,6 +169,28 @@ http://localhost:3000/mcp/$smart/{group}  # Grup içinde akıllı yönlendirme
 
 <a id="yerel-gelistirme"></a>
 
+## ❤️ MCPHub’ı destekleyin
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
+
+### 🤝 Sponsorlar
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 Yerel Geliştirme
 
 ```bash
@@ -199,28 +221,6 @@ Katkılarınızı bekliyoruz! Tartışmalar ve destek için [Discord topluluğum
 ### Market’e sunucu ekleme
 
 Bir MCP sunucusunu listelemek için yalnızca `servers/<server-id>.json` dosyasını ekleyen bir pull request açın. [Mevcut yapılandırmaları](servers/) örnek alarak kurulum gereksinimlerini, kimlik doğrulama yöntemini ve varsa ücretleri belirtin. Göndermeden önce depo kökünde `node scripts/validate-servers.js` komutunu çalıştırın. Otomatik oluşturulan `servers.json` dosyasını PR’a dahil etmeyin.
-
-## ❤️ MCPHub’ı destekleyin
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
-
-### 🤝 Sponsorlar
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## Teşekkürler
 

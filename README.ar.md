@@ -163,6 +163,28 @@ http://localhost:3000/mcp/$smart/{group}  # Smart routing within group
 | [دليل CLI](https://docs.mcphub.app/features/cli)                             | أدر واستدعِ المركز من الطرفية |
 | [إعداد Docker](https://docs.mcphub.app/configuration/docker-setup)            | دليل نشر Docker           |
 
+## ❤️ ادعم MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+تفضّل WeChat Pay؟ راجع [النسخة الصينية](README.zh.md).
+
+### 🤝 الرعاة
+
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
+  </picture>
+</a>
+<a href="https://leaflow.net" target="_blank" rel="noopener">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
+    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
+  </picture>
+</a>
+
 ## 🧑‍💻 التطوير المحلي
 
 ```bash
@@ -193,28 +215,6 @@ pnpm dev
 ### إضافة خادم إلى Market
 
 لإدراج خادم MCP، افتح طلب سحب يضيف ملفًا واحدًا فقط باسم `servers/<server-id>.json`. استعن [بالإعدادات الحالية](servers/) ووضّح متطلبات التثبيت وطريقة المصادقة وأي تكاليف محتملة. قبل الإرسال، شغّل `node scripts/validate-servers.js` من المجلد الجذر للمستودع. لا تُضمّن ملف `servers.json` المُنشأ تلقائيًا في طلب السحب.
-
-## ❤️ ادعم MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-تفضّل WeChat Pay؟ راجع [النسخة الصينية](README.zh.md).
-
-### 🤝 الرعاة
-
-<a href="https://neon.com">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
-    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" />
-  </picture>
-</a>
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
 
 ## الشكر
 
