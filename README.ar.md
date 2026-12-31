@@ -163,13 +163,7 @@ http://localhost:3000/mcp/$smart/{group}  # Smart routing within group
 | [دليل CLI](https://docs.mcphub.app/features/cli)                             | أدر واستدعِ المركز من الطرفية |
 | [إعداد Docker](https://docs.mcphub.app/configuration/docker-setup)            | دليل نشر Docker           |
 
-## ❤️ ادعم MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-تفضّل WeChat Pay؟ راجع [النسخة الصينية](README.zh.md).
-
-### 🤝 الرعاة
+## 🤝 الرعاة
 
 <a href="https://neon.com">
   <picture>
@@ -184,6 +178,12 @@ http://localhost:3000/mcp/$smart/{group}  # Smart routing within group
     <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
+
+## ❤️ ادعم MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+تفضّل WeChat Pay؟ راجع [النسخة الصينية](README.zh.md).
 
 ## 🧑‍💻 التطوير المحلي
 

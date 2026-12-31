@@ -169,13 +169,7 @@ http://localhost:3000/mcp/$smart/{group}  # Grup içinde akıllı yönlendirme
 
 <a id="yerel-gelistirme"></a>
 
-## ❤️ MCPHub’ı destekleyin
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
-
-### 🤝 Sponsorlar
+## 🤝 Sponsorlar
 
 <a href="https://neon.com">
   <picture>
@@ -190,6 +184,12 @@ WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
     <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
+
+## ❤️ MCPHub’ı destekleyin
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay’i mi tercih ediyorsunuz? [Çince sürüme](README.zh.md) bakın.
 
 ## 🧑‍💻 Yerel Geliştirme
 

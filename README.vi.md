@@ -162,13 +162,7 @@ http://localhost:3000/mcp/$smart/{group}  # Smart Routing trong một nhóm
 | [Hướng dẫn CLI](https://docs.mcphub.app/vi/features/cli)                         | Quản lý và gọi hub từ terminal              |
 | [Thiết lập Docker](https://docs.mcphub.app/vi/configuration/docker-setup)        | Hướng dẫn triển khai bằng Docker            |
 
-## ❤️ Ủng hộ MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
-
-### 🤝 Nhà tài trợ
+## 🤝 Nhà tài trợ
 
 <a href="https://neon.com">
   <picture>
@@ -183,6 +177,12 @@ Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
     <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
+
+## ❤️ Ủng hộ MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Bạn muốn dùng WeChat Pay? Xem [bản tiếng Trung](README.zh.md).
 
 ## Phát triển cục bộ
 

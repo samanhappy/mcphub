@@ -165,13 +165,7 @@ http://localhost:3000/mcp/$smart/{group}  # 그룹 내 스마트 라우팅
 
 <a id="로컬-개발"></a>
 
-## ❤️ MCPHub 후원하기
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
-
-### 🤝 후원사
+## 🤝 후원사
 
 <a href="https://neon.com">
   <picture>
@@ -186,6 +180,12 @@ WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
     <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
+
+## ❤️ MCPHub 후원하기
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay로 후원하려면 [중국어판](README.zh.md)을 확인하세요.
 
 ## 🧑‍💻 로컬 개발
 

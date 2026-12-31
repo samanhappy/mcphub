@@ -153,15 +153,7 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
 | [CLI 指南](https://docs.mcphub.app/zh/features/cli)                           | 终端管理与工具调用           |
 | [Docker 部署](https://docs.mcphub.app/zh/configuration/docker-setup)          | Docker 部署指南              |
 
-## ❤️ 支持 MCPHub
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-微信支付请扫描下方二维码。
-
-<img src="assets/reward.png" width="350">
-
-### 🤝 赞助商
+## 🤝 赞助商
 
 <a href="https://neon.com">
   <picture>
@@ -176,6 +168,14 @@ http://localhost:3000/mcp/$smart/{group}  # 智能路由（特定分组）
     <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
+
+## ❤️ 支持 MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+微信支付请扫描下方二维码。
+
+<img src="assets/reward.png" width="350">
 
 ## 🧑‍💻 本地开发
 

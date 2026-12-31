@@ -160,13 +160,7 @@ http://localhost:3000/mcp/$smart/{group}  # Smart routing within group
 | [CLI Guide](https://docs.mcphub.app/features/cli)                                        | ターミナルからハブを管理・呼び出し |
 | [Docker Setup](https://docs.mcphub.app/configuration/docker-setup)                       | Docker デプロイガイド             |
 
-## ❤️ MCPHub を支援する
-
-<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
-
-WeChat Pay での支援は[中国語版](README.zh.md)をご覧ください。
-
-### 🤝 スポンサー
+## 🤝 スポンサー
 
 <a href="https://neon.com">
   <picture>
@@ -181,6 +175,12 @@ WeChat Pay での支援は[中国語版](README.zh.md)をご覧ください。
     <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
   </picture>
 </a>
+
+## ❤️ MCPHub を支援する
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+WeChat Pay での支援は[中国語版](README.zh.md)をご覧ください。
 
 ## 🧑‍💻 ローカル開発
 
