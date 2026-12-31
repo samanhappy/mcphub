@@ -24,6 +24,8 @@ describe('server visibility locale strings', () => {
       expect(translations.server.selectAllShareUsers).toBeTruthy();
       expect(translations.server.deselectAllShareUsers).toBeTruthy();
       expect(translations.server.noMatchingShareUsers).toBeTruthy();
+      expect(translations.server.allowGroupGrants).toBeTruthy();
+      expect(translations.server.allowGroupGrantsDescription).toBeTruthy();
     }
   });
 

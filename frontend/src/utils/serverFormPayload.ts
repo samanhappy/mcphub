@@ -370,6 +370,7 @@ export const buildServerPayload = ({
         : undefined,
     sharedWithUsers:
       formData.visibility === 'group' ? normalizeSharedUsers(formData.sharedWithUsers) : undefined,
+    allowGroupGrants: formData.allowGroupGrants === true,
     credentialTemplate: formData.credentialTemplate?.map(({ prefix, ...slot }) => {
       const target =
         serverType === 'stdio'

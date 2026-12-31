@@ -6,7 +6,15 @@ import {
   type AuthorizationContext,
   type AuthorizationDecision,
 } from './authorization/index.js';
+import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import { getGroupLookupName } from '../utils/mcpRouteNames.js';
+import { findRouteGroup, isGroupRouteEnabled } from '../utils/routeGroup.js';
+import {
+  isActiveGroupRouteForGroup,
+  resolveGroupGrantedServerNames,
+} from './groupServerGrants.js';
 import { RequestContextService } from './requestContextService.js';
+import { UserContextService } from './userContextService.js';
 
 // Phase 1 authorization boundary for issue #1036: server usage
 // (discover/invoke) is a separate decision from configuration disclosure
@@ -61,6 +69,7 @@ const buildServerRequest = (
     context: {
       routeKind,
       ...(context?.routeGroupId ? { routeGroupId: context.routeGroupId } : {}),
+      ...(context?.groupGrant ? { groupGrant: context.groupGrant } : {}),
       ...(context?.potential !== undefined ? { potential: context.potential } : {}),
       ...(context?.correlationId ? { correlationId: context.correlationId } : {}),
       ...(context?.memo ? { memo: context.memo } : {}),
@@ -84,6 +93,53 @@ export class AuthorizationService {
     context?: Partial<AuthorizationContext>,
   ): Promise<AuthorizationDecision> {
     return authorizationEngine.evaluate(buildServerRequest(action, server, principal, context));
+  }
+
+  /**
+   * Data-plane server access check with route-scoped group grants. Direct access is
+   * evaluated first and unchanged. A group grant applies only on the matching group
+   * route for the current authenticated principal; the normal authorization engine
+   * still makes the final decision, so custom evaluators are never bypassed.
+   */
+  async canAccessServer(
+    action: ServerAuthorizationAction,
+    server: AuthorizableServer,
+    principal?: RequestPrincipal | null,
+  ): Promise<boolean> {
+    if (this.can(action, server, principal)) return true;
+    if (action !== 'server.discover' && action !== 'server.invoke') return false;
+    if (!principal?.username || !server.name) return false;
+
+    const contextService = RequestContextService.getInstance();
+    const context = contextService.getRequestContext();
+    if (!context) return false;
+    const routeKind = context.routeKind;
+    if (routeKind !== undefined && routeKind !== 'mcp_group' && routeKind !== 'mcp_smart') {
+      return false;
+    }
+
+    const currentUser = UserContextService.getInstance().getCurrentUser();
+    if (!currentUser || currentUser.disabled || currentUser.username !== principal.username) {
+      return false;
+    }
+
+    const target = getGroupLookupName(context.group);
+    if (!target) return false;
+    const group = await findRouteGroup(target);
+    if (!group || !isActiveGroupRouteForGroup(group)) return false;
+    if (!canAccessGroupRoute(group, currentUser)) return false;
+    if (!(await isGroupRouteEnabled(group, target))) return false;
+
+    const excluded = contextService.getBearerKeyExclusions();
+    if (excluded?.includes(server.name)) return false;
+
+    const granted = await resolveGroupGrantedServerNames(group);
+    if (!granted.has(server.name)) return false;
+
+    const decision = await this.evaluate(action, server, principal, {
+      groupGrant: { groupId: group.id, serverName: server.name },
+    });
+    return decision.allowed;
   }
 
   async canAsync(

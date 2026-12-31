@@ -294,6 +294,8 @@
     "visibilityPublicShort": "Public",
     "visibilityPublic": "Public — every authenticated user",
     "visibilityDescription": "Controls which non-admin users can discover and call this server. Admins always have access.",
+    "allowGroupGrants": "Allow access through MCP groups",
+    "allowGroupGrantsDescription": "Groups containing this server can expose their selected capabilities to their audience while the group owner currently has direct access to this server. Direct access and configuration permissions are unchanged.",
     "shareWithUsers": "Share with users",
     "shareWithUsersDescription": "Selected users can discover and call this server, but cannot manage its configuration.",
     "shareCandidatesLoading": "Loading users...",

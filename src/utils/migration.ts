@@ -303,6 +303,7 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
             visibility: config.visibility ?? 'private',
             sharedWithUserGroups: config.sharedWithUserGroups,
             sharedWithUsers: config.sharedWithUsers,
+            allowGroupGrants: config.allowGroupGrants === true,
             enableKeepAlive: config.enableKeepAlive,
             protocolNegotiation: config.protocolNegotiation,
             keepAliveInterval: config.keepAliveInterval,

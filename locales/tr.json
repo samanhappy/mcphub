@@ -294,6 +294,8 @@
     "visibilityPublicShort": "Herkese açık",
     "visibilityPublic": "Herkese açık: kimliği doğrulanmış tüm kullanıcılar",
     "visibilityDescription": "Yönetici olmayan hangi kullanıcıların bu sunucuyu bulup çağırabileceğini denetler. Yöneticiler her zaman erişebilir.",
+    "allowGroupGrants": "MCP grupları üzerinden erişime izin ver",
+    "allowGroupGrantsDescription": "Bu sunucuyu içeren gruplar, grup sahibi bu sunucuya doğrudan erişebildiği sürece seçili yeteneklerini hedef kitlesine sunabilir. Doğrudan erişim ve yapılandırma izinleri değişmez.",
     "shareWithUsers": "Kullanıcılarla paylaş",
     "shareWithUsersDescription": "Seçilen kullanıcılar bu sunucuyu bulup çağırabilir, ancak yapılandırmasını yönetemez.",
     "shareCandidatesLoading": "Kullanıcılar yükleniyor...",

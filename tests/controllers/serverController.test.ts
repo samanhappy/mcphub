@@ -2540,8 +2540,15 @@ describe('serverController - updateServer', () => {
       enableKeepAlive: false,
       keepAliveInterval: 60000,
       openapi: undefined,
+      allowGroupGrants: false,
     });
-    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith('test-server', 'public', undefined, undefined);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith(
+      'test-server',
+      'public',
+      undefined,
+      undefined,
+      false,
+    );
     expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
     expect(mockNotifyToolChanged).not.toHaveBeenCalled();
@@ -2631,7 +2638,13 @@ describe('serverController - updateServer', () => {
         sharedWithUsers: ['bob'],
       }),
     );
-    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith('test-server', 'group', ['bob'], undefined);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith(
+      'test-server',
+      'group',
+      ['bob'],
+      undefined,
+      false,
+    );
     expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
   });
@@ -2663,7 +2676,13 @@ describe('serverController - updateServer', () => {
     await updateServer(mockRequest as Request, mockResponse as Response);
 
     expect(mockServerDao.update).toHaveBeenCalled();
-    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith('test-server', 'public', undefined, undefined);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith(
+      'test-server',
+      'public',
+      undefined,
+      undefined,
+      false,
+    );
     expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
     expect(mockNotifyToolChanged).not.toHaveBeenCalled();
@@ -2701,10 +2720,13 @@ describe('serverController - updateServer', () => {
     await updateServer(mockRequest as Request, mockResponse as Response);
 
     expect(mockServerDao.update).toHaveBeenCalled();
-    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith('test-server', 'group', [
-      'alice',
-      'bob',
-    ], undefined);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith(
+      'test-server',
+      'group',
+      ['alice', 'bob'],
+      undefined,
+      false,
+    );
     expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
     expect(mockNotifyToolChanged).not.toHaveBeenCalled();
@@ -2754,10 +2776,13 @@ describe('serverController - updateServer', () => {
     await updateServer(mockRequest as Request, mockResponse as Response);
 
     expect(mockServerDao.update).toHaveBeenCalled();
-    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith('test-server', 'group', [
-      'admin2',
-      'test2',
-    ], undefined);
+    expect(mockUpdateServerInfoVisibility).toHaveBeenCalledWith(
+      'test-server',
+      'group',
+      ['admin2', 'test2'],
+      undefined,
+      false,
+    );
     expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();
     expect(mockNotifyToolChanged).not.toHaveBeenCalled();
@@ -2799,6 +2824,7 @@ describe('serverController - updateServer', () => {
       'private',
       undefined,
       undefined,
+      false,
     );
     expect(mockBroadcastToolListChanged).toHaveBeenCalled();
     expect(mockAddOrUpdateServer).not.toHaveBeenCalled();

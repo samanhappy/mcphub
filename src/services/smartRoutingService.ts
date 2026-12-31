@@ -38,6 +38,7 @@ import { normalizeCodeModeConfig, type ResolvedCodeModeConfig } from './codeMode
 let serverInfosRef: ServerInfo[] = [];
 let getServerInfosFn: () => ServerInfo[] = () => serverInfosRef;
 let resolveRoutesFn: ((servers: ServerInfo[]) => Promise<ServerInfo[]>) | undefined;
+let getGroupServerInfosFn: ((group: string) => Promise<ServerInfo[]>) | undefined;
 let filterToolsByConfigFn: (
   serverName: string,
   tools: Tool[],
@@ -69,6 +70,7 @@ export const initSmartRoutingService = (
     options?: { skipPolicy?: boolean },
   ) => Promise<Tool[]>,
   resolveRoutes?: (servers: ServerInfo[]) => Promise<ServerInfo[]>,
+  getGroupServerInfos?: (group: string) => Promise<ServerInfo[]>,
 ) => {
   // Store the getter to avoid stale references while staying ESM-safe
   getServerInfosFn = getServerInfos;
@@ -76,6 +78,7 @@ export const initSmartRoutingService = (
   filterToolsByConfigFn = filterToolsByConfig;
   filterToolsByGroupFn = filterToolsByGroup;
   resolveRoutesFn = resolveRoutes;
+  getGroupServerInfosFn = getGroupServerInfos;
 };
 
 /**
@@ -156,7 +159,7 @@ const getGroupServerConfigMap = async (
     return new Map();
   }
 
-  const serverConfigs = await getServerConfigsInGroup(targetGroup);
+  const serverConfigs = await getServerConfigsInGroup(targetGroup, { raw: true });
   return new Map(serverConfigs.map((serverConfig) => [serverConfig.name, serverConfig]));
 };
 
@@ -540,7 +543,10 @@ const getAvailableServers = async (
   const policy =
     existingPolicy ??
     (await getToolPolicy(targetGroup, undefined, routeKind ? { routeKind } : undefined));
-  const infos = getServerInfos();
+  const infos =
+    targetGroup && getGroupServerInfosFn
+      ? await getGroupServerInfosFn(targetGroup)
+      : getServerInfos();
   const serving = ((await resolveRoutesFn?.(infos)) ?? infos).filter(canServeToolRequests);
   const servers: ServerInfo[] = [];
   for (const server of serving) {
@@ -555,7 +561,7 @@ const getAvailableServers = async (
   if (!targetGroup) {
     return servers;
   }
-  const serversInGroup = new Set(await getServersInGroup(targetGroup));
+  const serversInGroup = new Set(await getServersInGroup(targetGroup, { raw: true }));
   if (serversInGroup.size > 0 || !allowDirectServer || (await groupExists(targetGroup))) {
     return servers.filter((server) => serversInGroup.has(server.name));
   }

@@ -280,6 +280,7 @@ export interface ServerConfig {
   visibility?: 'private' | 'group' | 'public';
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
+  allowGroupGrants?: boolean;
   proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
@@ -525,6 +526,7 @@ export interface ServerFormData {
   visibility?: 'private' | 'group' | 'public';
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
+  allowGroupGrants?: boolean;
   options?: {
     timeout?: number;
     resetTimeoutOnProgress?: boolean;

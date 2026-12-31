@@ -401,9 +401,26 @@ export const removeServerFromGroup = async (
   }
 };
 
+const getRawGroupForRoute = async (groupId: string) => {
+  const dao = getGroupDao();
+  return (isGroupRouteId(groupId) ? await dao.findById(groupId) : null) ?? dao.findByName(groupId);
+};
+
+// Data-plane capability filters must use the complete group selection. The directory
+// helpers below strip servers the caller cannot see directly, which would drop a
+// group-granted server's selected tools, prompts, resources, or Skills.
+const getGroupForRead = async (
+  groupId: string,
+  options?: { raw?: boolean },
+): Promise<IGroup | undefined | null> =>
+  options?.raw ? await getRawGroupForRoute(groupId) : await getGroupByIdOrName(groupId);
+
 // Get all servers in a group
-export const getServersInGroup = async (groupId: string): Promise<string[]> => {
-  const group = await getGroupByIdOrName(groupId);
+export const getServersInGroup = async (
+  groupId: string,
+  options?: { raw?: boolean },
+): Promise<string[]> => {
+  const group = await getGroupForRead(groupId, options);
   if (!group) return [];
   const normalizedServers = normalizeGroupServers(group.servers);
   return normalizedServers.map((server) => server.name);
@@ -413,16 +430,20 @@ export const getServersInGroup = async (groupId: string): Promise<string[]> => {
 export const getServerConfigInGroup = async (
   groupId: string,
   serverName: string,
+  options?: { raw?: boolean },
 ): Promise<IGroupServerConfig | undefined> => {
-  const group = await getGroupByIdOrName(groupId);
+  const group = await getGroupForRead(groupId, options);
   if (!group) return undefined;
   const normalizedServers = normalizeGroupServers(group.servers);
   return normalizedServers.find((server) => server.name === serverName);
 };
 
 // Get all server configurations in a group
-export const getServerConfigsInGroup = async (groupId: string): Promise<IGroupServerConfig[]> => {
-  const group = await getGroupByIdOrName(groupId);
+export const getServerConfigsInGroup = async (
+  groupId: string,
+  options?: { raw?: boolean },
+): Promise<IGroupServerConfig[]> => {
+  const group = await getGroupForRead(groupId, options);
   if (!group) return [];
   return normalizeGroupServers(group.servers);
 };

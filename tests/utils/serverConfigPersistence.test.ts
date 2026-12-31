@@ -234,6 +234,30 @@ describe('normalizeServerConfigForPersistence', () => {
     expect(normalized).toHaveProperty('startOnDemand', true);
   });
 
+  it('normalizes allowGroupGrants as an explicit boolean defaulting to false', () => {
+    expect(
+      normalizeServerConfigForPersistence({ type: 'stdio', command: 'node' }).allowGroupGrants,
+    ).toBe(false);
+    expect(
+      normalizeServerConfigForPersistence({ type: 'stdio', command: 'node', allowGroupGrants: true })
+        .allowGroupGrants,
+    ).toBe(true);
+    expect(
+      normalizeServerConfigForPersistence({
+        type: 'stdio',
+        command: 'node',
+        allowGroupGrants: false,
+      }).allowGroupGrants,
+    ).toBe(false);
+    expect(() =>
+      normalizeServerConfigForPersistence({
+        type: 'stdio',
+        command: 'node',
+        allowGroupGrants: 'yes' as unknown as boolean,
+      }),
+    ).toThrow(/allowGroupGrants/);
+  });
+
   it('normalizes explicit user sharing for group visibility', () => {
     const normalized = normalizeServerConfigForPersistence({
       type: 'streamable-http',

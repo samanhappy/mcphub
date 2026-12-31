@@ -76,6 +76,9 @@ export class Server {
   sharedWithUsers?: string[];
 
   @Column({ type: 'boolean', default: false })
+  allowGroupGrants: boolean;
+
+  @Column({ type: 'boolean', default: false })
   enableKeepAlive?: boolean;
 
   @Column({ type: 'int', nullable: true })

@@ -128,6 +128,7 @@ describe('buildServerPayload', () => {
         description: '',
         tags: [],
         visibility: 'private',
+        allowGroupGrants: false,
         options: {},
         headers: {},
         openapi: {

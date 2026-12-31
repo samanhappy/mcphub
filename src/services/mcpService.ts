@@ -139,6 +139,10 @@ import {
 } from './mcpRequestScope.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import {
+  isActiveGroupRouteForGroup,
+  resolveGroupGrantedServerNames,
+} from './groupServerGrants.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { createResourceHandlers, normalizeResourceForList } from './mcpResources.js';
 import {
@@ -665,6 +669,7 @@ export const initUpstreamServers = async (): Promise<void> => {
     filterToolsByConfig,
     filterToolsByGroup,
     resolveRoutesForRequest,
+    async (group) => (await getFilteredServerInfosForGroup(group)).filteredServerInfos,
   );
 };
 
@@ -1371,6 +1376,7 @@ export const updateServerInfoVisibility = (
   visibility: ServerConfig['visibility'],
   sharedWithUsers?: string[],
   sharedWithUserGroups?: string[],
+  allowGroupGrants?: boolean,
 ): void => {
   const serverInfo = getServerByName(serverName);
   if (!serverInfo) {
@@ -1387,6 +1393,7 @@ export const updateServerInfoVisibility = (
       visibility,
       sharedWithUsers,
       sharedWithUserGroups,
+      allowGroupGrants: allowGroupGrants === true,
     };
   }
 };
@@ -1809,18 +1816,23 @@ let initGeneration = 0;
 // Header-dependent discovery must never publish descriptors or embeddings globally.
 const requestDiscoveryInfos = new WeakSet<ServerInfo>();
 
-const getVisibleServerInfos = (): ServerInfo[] => {
-  const visible = getDataService().filterData(getRequestServers(serverInfos));
+// Request-scoped runtimes minus server exclusions from a system bearer key. This is the
+// candidate pool for both direct visibility and group grants; it never widens key scope.
+const getRequestServerPool = (): ServerInfo[] => {
+  const scoped = getRequestServers(serverInfos);
   // A system key with accessType 'exclude' hides its excluded servers (and the
   // members of excluded groups, already expanded by the auth layer) from every
   // listing, call resolution and smart-routing surface that reads this list.
   const excludedServers = RequestContextService.getInstance().getBearerKeyExclusions();
   if (!excludedServers || excludedServers.length === 0) {
-    return visible;
+    return scoped;
   }
   const excluded = new Set(excludedServers);
-  return visible.filter((serverInfo) => !excluded.has(serverInfo.name));
+  return scoped.filter((serverInfo) => !excluded.has(serverInfo.name));
 };
+
+const getVisibleServerInfos = (): ServerInfo[] =>
+  getDataService().filterData(getRequestServerPool());
 
 const getVisibleServerByName = (name: string): ServerInfo | undefined => {
   return getVisibleServerInfos().find((serverInfo) => serverInfo.name === name);
@@ -8108,6 +8120,7 @@ export const getFilteredServerInfosForGroup = async (
   // Resolve raw groups so legacy routing remains compatible, then enforce explicit visibility.
   let matchedGroup = false;
   let serverConfigs: IGroupServerConfig[] = [];
+  let grantedServerNames: ReadonlySet<string> = new Set();
   if (group) {
     const foundGroup = await findRouteGroup(group);
     if (foundGroup) {
@@ -8116,6 +8129,11 @@ export const getFilteredServerInfosForGroup = async (
         return { filteredServerInfos: [], serverConfigsByName: new Map() };
       }
       serverConfigs = normalizeGroupServers(foundGroup.servers || []);
+      // A group grant is route-scoped. Dashboard previews and management APIs keep
+      // their direct-visibility view.
+      if (isActiveGroupRouteForGroup(foundGroup)) {
+        grantedServerNames = await resolveGroupGrantedServerNames(foundGroup);
+      }
     }
   }
 
@@ -8124,24 +8142,31 @@ export const getFilteredServerInfosForGroup = async (
     serverConfigs.map((serverConfig) => [serverConfig.name, serverConfig] as const),
   );
 
+  const directVisible = getVisibleServerInfos();
+  const directVisibleNames = new Set(directVisible.map((serverInfo) => serverInfo.name));
+  const candidates =
+    matchedGroup && grantedServerNames.size > 0 ? getRequestServerPool() : directVisible;
   const filteredServerInfos: ServerInfo[] = [];
-  for (const serverInfo of getVisibleServerInfos()) {
+  for (const serverInfo of candidates) {
     if (serverInfo.enabled === false) continue;
     if (options?.requireClient && !serverInfo.client) continue;
 
     if (!group) {
-      filteredServerInfos.push(serverInfo);
+      if (directVisibleNames.has(serverInfo.name)) filteredServerInfos.push(serverInfo);
       continue;
     }
 
     if (!matchedGroup) {
-      if (serverInfo.name === group) {
+      if (directVisibleNames.has(serverInfo.name) && serverInfo.name === group) {
         filteredServerInfos.push(serverInfo);
       }
       continue;
     }
 
-    if (serverNamesInGroup.has(serverInfo.name)) {
+    if (
+      serverNamesInGroup.has(serverInfo.name) &&
+      (directVisibleNames.has(serverInfo.name) || grantedServerNames.has(serverInfo.name))
+    ) {
       filteredServerInfos.push(serverInfo);
     }
   }
@@ -8158,7 +8183,7 @@ const getGroupServerConfig = async (
     return undefined;
   }
 
-  return serverConfig ?? getServerConfigInGroup(group, serverName);
+  return serverConfig ?? getServerConfigInGroup(group, serverName, { raw: true });
 };
 
 // Filter tools based on group configuration

@@ -202,6 +202,7 @@ const ServerForm = ({
     visibility: (initialData?.config?.visibility ?? 'private') as 'private' | 'group' | 'public',
     sharedWithUsers: initialData?.config?.sharedWithUsers || [],
     sharedWithUserGroups: initialData?.config?.sharedWithUserGroups || [],
+    allowGroupGrants: initialData?.config?.allowGroupGrants === true,
     options: {
       maxBufferSize: initialData?.config?.options?.maxBufferSize,
       timeout:

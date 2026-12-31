@@ -294,6 +294,8 @@
     "visibilityPublicShort": "Public",
     "visibilityPublic": "Public — tous les utilisateurs authentifiés",
     "visibilityDescription": "Contrôle quels utilisateurs non administrateurs peuvent découvrir et appeler ce serveur. Les administrateurs ont toujours accès.",
+    "allowGroupGrants": "Autoriser l’accès via les groupes MCP",
+    "allowGroupGrantsDescription": "Les groupes contenant ce serveur peuvent exposer leurs capacités sélectionnées à leur audience tant que le propriétaire du groupe dispose d’un accès direct à ce serveur. L’accès direct et les autorisations de configuration restent inchangés.",
     "shareWithUsers": "Partager avec des utilisateurs",
     "shareWithUsersDescription": "Les utilisateurs sélectionnés peuvent découvrir et appeler ce serveur, mais ne peuvent pas gérer sa configuration.",
     "shareCandidatesLoading": "Chargement des utilisateurs...",

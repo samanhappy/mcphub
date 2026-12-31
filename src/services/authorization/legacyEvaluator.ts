@@ -179,11 +179,21 @@ const evaluateServerAction = (request: AuthorizationRequest): AuthorizationDecis
           ? [...legacyMeta.sharedWithUserGroups]
           : undefined,
       };
-      const allowed = new DataService().filterData([candidate], user).length > 0;
+      const directAllowed = new DataService().filterData([candidate], user).length > 0;
+      const serverName = request.resource.serverName ?? request.resource.name;
+      const groupGrant = request.context.groupGrant;
+      const groupGrantAllowed = Boolean(
+        groupGrant && serverName && groupGrant.serverName === serverName,
+      );
+      const allowed = directAllowed || groupGrantAllowed;
       return {
         allowed,
         effect: allowed ? 'allow' : 'deny',
-        reason: allowed ? 'legacy-visibility-allow' : 'legacy-visibility-deny',
+        reason: directAllowed
+          ? 'legacy-visibility-allow'
+          : groupGrantAllowed
+            ? 'legacy-group-grant-allow'
+            : 'legacy-visibility-deny',
         mode: 'legacy',
         evaluatorId: LEGACY_EVALUATOR_ID,
       };

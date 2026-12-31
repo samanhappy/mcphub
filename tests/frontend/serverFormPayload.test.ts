@@ -898,3 +898,32 @@ describe('buildServerPayload tags (#1506)', () => {
     expect(cleared.config.tags).toEqual([]);
   });
 });
+
+describe('buildServerPayload group grants', () => {
+  it('sends an explicit boolean so the opt-in can be turned off', () => {
+    const base = {
+      name: 'remote',
+      url: 'https://example.com/mcp',
+      command: '',
+      arguments: '',
+      env: [],
+      headers: [],
+    };
+    expect(
+      buildServerPayload({
+        formData: { ...base, allowGroupGrants: true },
+        serverType: 'streamable-http',
+        envVars: [],
+        headerVars: [],
+      }).config.allowGroupGrants,
+    ).toBe(true);
+    expect(
+      buildServerPayload({
+        formData: { ...base, allowGroupGrants: false },
+        serverType: 'streamable-http',
+        envVars: [],
+        headerVars: [],
+      }).config.allowGroupGrants,
+    ).toBe(false);
+  });
+});

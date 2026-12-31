@@ -106,7 +106,7 @@ export class PrincipalRuntimeService {
       !definition ||
       definition.enabled === false ||
       hasPersonalAuthentication(definition) ||
-      !authorizationService.can('server.invoke', definition, principal)
+      !(await authorizationService.canAccessServer('server.invoke', definition, principal))
     ) {
       throw new CredentialBindingError('Request-scoped access denied');
     }
@@ -141,7 +141,7 @@ export class PrincipalRuntimeService {
       !beforeConnect ||
       beforeConnect.enabled === false ||
       JSON.stringify(beforeConnect) !== definitionSnapshot ||
-      !authorizationService.can('server.invoke', beforeConnect, principal)
+      !(await authorizationService.canAccessServer('server.invoke', beforeConnect, principal))
     ) {
       throw new CredentialBindingError('Request-scoped target configuration changed');
     }
@@ -154,7 +154,7 @@ export class PrincipalRuntimeService {
         !afterConnect ||
         afterConnect.enabled === false ||
         JSON.stringify(afterConnect) !== definitionSnapshot ||
-        !authorizationService.can('server.invoke', afterConnect, principal)
+        !(await authorizationService.canAccessServer('server.invoke', afterConnect, principal))
       ) {
         throw new CredentialBindingError('Request-scoped target configuration changed');
       }
@@ -177,7 +177,7 @@ export class PrincipalRuntimeService {
       !definition ||
       definition.enabled === false ||
       !hasPersonalAuthentication(definition) ||
-      !authorizationService.can('server.invoke', definition, principal)
+      !(await authorizationService.canAccessServer('server.invoke', definition, principal))
     ) {
       throw new CredentialBindingError('Server not available');
     }

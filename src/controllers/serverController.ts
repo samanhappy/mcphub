@@ -161,6 +161,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'visibility',
   'sharedWithUsers',
   'sharedWithUserGroups',
+  'allowGroupGrants',
   'staging',
   'tools',
   'prompts',
@@ -1660,6 +1661,7 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           normalizedConfig.visibility ?? 'private',
           normalizedConfig.sharedWithUsers,
           normalizedConfig.sharedWithUserGroups,
+          normalizedConfig.allowGroupGrants === true,
         );
         // The DAO merges, so a key absent from the request keeps its stored value;
         // tags are always present (normalized to undefined when cleared).
@@ -1695,6 +1697,13 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           descriptionChanged
         ) {
           syncServerMetadataEmbedding(finalName);
+        }
+        if (
+          (existingServer.allowGroupGrants === true) !==
+          (normalizedConfig.allowGroupGrants === true)
+        ) {
+          broadcastPromptListChanged();
+          broadcastResourceListChanged();
         }
         broadcastToolListChanged();
       });
