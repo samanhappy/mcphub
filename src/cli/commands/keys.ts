@@ -44,7 +44,7 @@ export async function run(
     case 'create':
       return create(client, args, globals);
     case 'delete':
-      return remove(client, args);
+      return remove(client, args, globals);
     default:
       throw new CliUsageError(`Unknown keys subcommand: ${sub}`);
   }
@@ -141,10 +141,11 @@ async function create(client: ApiClient, args: string[], globals: GlobalFlags): 
   }
 }
 
-async function remove(client: ApiClient, args: string[]): Promise<void> {
+async function remove(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const id = args[0];
   if (!id) throw new CliUsageError('Usage: mcphub keys delete <id>');
-  await client.delete(`/api/auth/keys/${encodeURIComponent(id)}`);
+  const res = await client.delete(`/api/auth/keys/${encodeURIComponent(id)}`);
+  if (globals.json) return printJson(res);
   printLine(green(`Deleted key ${id}.`));
 }
 
