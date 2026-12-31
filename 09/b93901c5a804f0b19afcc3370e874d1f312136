@@ -1,0 +1,50 @@
+README.ru.md
+  s_401b4596724cdf::t_4dce5e367c29c6 213-218
+  s_401b4596724cdf::t_c3c7feef6b0940 219
+README.tr.md
+  s_401b4596724cdf::t_c3c7feef6b0940 240
+  s_401b4596724cdf::t_4dce5e367c29c6 234-239
+README.ja.md
+  s_401b4596724cdf::t_4dce5e367c29c6 213-218
+  s_401b4596724cdf::t_c3c7feef6b0940 219
+README.md
+  s_401b4596724cdf::t_c3c7feef6b0940 236
+  s_401b4596724cdf::t_4dce5e367c29c6 230-235
+README.fr.md
+  s_401b4596724cdf::t_4dce5e367c29c6 200-205
+  s_401b4596724cdf::t_c3c7feef6b0940 206
+README.ar.md
+  s_401b4596724cdf::t_c3c7feef6b0940 234
+  s_401b4596724cdf::t_4dce5e367c29c6 228-233
+README.vi.md
+  s_401b4596724cdf::t_4dce5e367c29c6 217-222
+  s_401b4596724cdf::t_c3c7feef6b0940 223
+docs/configuration/database-configuration.mdx
+  s_401b4596724cdf::t_c3c7feef6b0940 37-52
+README.zh.md
+  s_401b4596724cdf::t_4dce5e367c29c6 210-215
+  s_401b4596724cdf::t_c3c7feef6b0940 216
+docs/vi/configuration/database-configuration.mdx
+  s_401b4596724cdf::t_c3c7feef6b0940 37-52
+docs/zh/configuration/database-configuration.mdx
+  s_401b4596724cdf::t_c3c7feef6b0940 37-52
+README.ko.md
+  s_401b4596724cdf::t_4dce5e367c29c6 230-235
+  s_401b4596724cdf::t_c3c7feef6b0940 236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "09b93901c5a804f0b19afcc3370e874d1f312136",
+  "prompts": {},
+  "sessions": {
+    "s_401b4596724cdf": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c9a3-9d8d-7f92-88b3-fcdf5e9e164d",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
