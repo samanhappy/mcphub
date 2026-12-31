@@ -231,6 +231,13 @@ Bir MCP sunucusunu listelemek için yalnızca `servers/<server-id>.json` dosyas�
   </picture>
 </a>
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## Teşekkürler
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub): MCPHub'ı Çin'de barındırarak Çin anakarasındaki kullanıcıların projeye daha kolay erişmesini sağlar.

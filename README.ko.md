@@ -227,6 +227,13 @@ MCP 서버를 등록하려면 `servers/<server-id>.json` 파일 하나만 추가
   </picture>
 </a>
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## 감사의 말
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub): 중국 내에서 MCPHub를 호스팅하여 중국 본토 사용자가 프로젝트에 더 쉽게 접근할 수 있도록 지원합니다.

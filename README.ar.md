@@ -225,6 +225,13 @@ pnpm dev
   </picture>
 </a>
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## الشكر
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub): يستضيف MCPHub في الصين، مما يجعل المشروع أسهل وصولاً للمستخدمين في البر الرئيسي للصين.

@@ -210,6 +210,13 @@ pnpm dev
 
 В Китае также можно поддержать проект через WeChat Pay. Подробности — в [китайской версии README](README.zh.md).
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## Благодарности
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub): размещает MCPHub в Китае, упрощая доступ к проекту для пользователей материкового Китая.

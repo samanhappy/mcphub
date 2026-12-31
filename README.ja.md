@@ -210,6 +210,13 @@ MCP サーバーを掲載するには、`servers/<server-id>.json` を 1 ファ�
 
 中国国内のユーザーは WeChat Pay でも支援できます — [中文版](README.zh.md) を参照してください。
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## 謝辞
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub): 中国で MCPHub をホストし、中国本土のユーザーからプロジェクトへアクセスしやすくしています。

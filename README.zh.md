@@ -207,6 +207,13 @@ MCPHub 开源社区版持续基于 Apache 2.0 免费开放。**MCPHub Enterprise
 
 海外用户可通过 [ko-fi](https://ko-fi.com/samanhappy) 支持。
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## 致谢
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub)：为 MCPHub 提供国内代码托管，方便中国大陆用户访问项目。

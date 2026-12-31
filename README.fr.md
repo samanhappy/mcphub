@@ -197,6 +197,13 @@ Pour référencer un serveur MCP, ouvrez une pull request qui ajoute un seul fic
 
 Les utilisateurs en Chine peuvent aussi soutenir via WeChat Pay — voir [中文版](README.zh.md).
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## Remerciements
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub) : héberge MCPHub en Chine et facilite l’accès au projet pour les utilisateurs en Chine continentale.

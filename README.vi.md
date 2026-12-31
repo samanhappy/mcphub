@@ -214,6 +214,13 @@ Mọi đóng góp đều được hoan nghênh! Tham gia [cộng đồng Discord
 
 Người dùng tại Trung Quốc cũng có thể ủng hộ qua WeChat Pay — xem [中文版](README.zh.md).
 
+<a href="https://neon.com">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" />
+    <img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="32" />
+  </picture>
+</a>
+
 ## Lời cảm ơn
 
 - [AtomGit](https://atomgit.com/samanhappy/mcphub): Lưu trữ MCPHub tại Trung Quốc, giúp người dùng ở Trung Quốc đại lục truy cập dự án dễ dàng hơn.

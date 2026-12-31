@@ -34,6 +34,22 @@ DB_URL=postgresql://user:password@localhost:5432/mcphub
 **简化配置**：您只需设置 `DB_URL` 即可启用数据库模式。MCPHub 会自动检测 `DB_URL` 是否存在并启用数据库模式。如果需要在设置了 `DB_URL` 的情况下禁用数据库模式，可以显式设置 `USE_DB=false`。
 </Note>
 
+## 使用 Neon
+
+MCPHub 可以使用 [Neon](https://neon.com) 托管的 PostgreSQL 数据库。
+
+1. 在 Neon 控制台[创建项目](https://neon.com/docs/manage/projects)，选择靠近 MCPHub 部署位置的区域。
+2. 点击 **Connect**，选择分支、主计算节点、数据库和角色。关闭 **Connection pooling**，复制[直连字符串](https://neon.com/docs/connect/connect-from-any-app)。
+3. 将以下内容保存到私有的 `neon.env` 文件中。用复制的连接字符串替换整个示例 URL，保留 SSL/TLS 参数。请勿将该文件提交到版本库。
+
+```bash
+DB_URL=postgresql://ROLE:PASSWORD@ep-example-123456.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
+```
+
+运行 `docker run -d -p 3000:3000 --env-file neon.env samanhappy/mcphub`。设置 `DB_URL` 即可启用数据库模式，除非显式设置了 `USE_DB` 来覆盖自动检测。MCPHub 默认会同步表结构，请使用独立的数据库，并确保所选角色可以创建和修改表、启用 `uuid-ossp` 和 `vector` 扩展。
+
+MCPHub 自带连接池（`DB_POOL_SIZE` 默认为每个池 10 个连接）。高并发场景也可使用 Neon 提供的[事务级连接池](https://neon.com/docs/connect/connection-pooling)，对应的主机名包含 `-pooler`。执行迁移或依赖会话状态的操作时，请使用直连。
+
 ## 设置说明
 
 ### 1. 使用 Docker
