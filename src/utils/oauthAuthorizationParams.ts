@@ -40,12 +40,16 @@ export const applyAuthorizationParams = (url: URL, input: unknown): URL => {
   const result = new URL(url);
   for (const [name, value] of Object.entries(params)) {
     for (const [existingName, existingValue] of result.searchParams) {
-      if (existingName.toLowerCase() === name && (existingName !== name || existingValue !== value))
-        throw new ServerConfigValidationError(
-          `oauth.authorizationParams.${name} conflicts with the authorization URL`,
-        );
+      if (existingName.toLowerCase() !== name) continue;
+      if (existingName === name && existingValue === value) continue;
+      // The SDK adds prompt=consent when offline_access is in scope; let an
+      // explicitly configured prompt replace that default while still rejecting
+      // conflicts with any other prompt value.
+      if (name === 'prompt' && existingName === name && existingValue === 'consent') continue;
+      throw new ServerConfigValidationError(
+        `oauth.authorizationParams.${name} conflicts with the authorization URL`,
+      );
     }
-    // The SDK may already have supplied prompt=consent when requesting offline_access.
     result.searchParams.set(name, value);
   }
   return result;

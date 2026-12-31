@@ -204,7 +204,7 @@ Với OAuth MCP HTTP dùng chung hoặc cá nhân và OAuth OpenAPI cá nhân, h
 }
 ```
 
-Ví dụ này chọn bật truy cập offline và lời nhắc consent cho Google Workspace. Các giá trị được hỗ trợ là `online` và `offline` cho `access_type`, và `consent`, `login`, `select_account` và `none` cho `prompt`. Để trống các trường này để dùng mặc định của provider và SDK. SDK có thể thêm `prompt=consent` khi yêu cầu scope `offline_access`. Một giá trị tùy chỉnh phải khớp với bất kỳ giá trị nào đã được SDK hoặc authorization endpoint cung cấp.
+Ví dụ này chọn bật truy cập offline và lời nhắc consent cho Google Workspace. Các giá trị được hỗ trợ là `online` và `offline` cho `access_type`, và `consent`, `login`, `select_account` và `none` cho `prompt`. Để trống các trường này để dùng mặc định của provider và SDK. SDK thêm `prompt=consent` khi yêu cầu scope `offline_access`, điều này có thể chặn người dùng không phải quản trị viên trên các authorization server đã được cấp consent toàn tenant (ví dụ Microsoft Entra ID). Đặt `prompt` thành giá trị khác như `select_account` hoặc `none` sẽ thay thế `prompt=consent` do SDK thêm vào; xung đột với một giá trị prompt khác do authorization endpoint cung cấp vẫn bị từ chối.
 
 MCPHub từ chối các khóa khác, bao gồm `scope`, `resource`, `state`, và các tham số cho request có chữ ký, response mode thay thế hoặc token binding. Hãy dùng các cài đặt scope và resource OAuth hiện có khi áp dụng được. Không đưa thông tin xác thực và dữ liệu cá nhân vào URL ủy quyền, vì chúng đi qua trình duyệt và có thể đi qua một authorization relay.
 
