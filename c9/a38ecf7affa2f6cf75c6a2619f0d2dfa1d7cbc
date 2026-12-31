@@ -1,0 +1,24 @@
+src/features/identityFederation/routes.ts
+  h_18676a549cd52a 2,84
+tests/features/casdoor-rfc8693-federation.test.ts
+  h_18676a549cd52a 4,129,176
+tests/features/entra-obo-federation.test.ts
+  h_18676a549cd52a 4,144,203
+tests/features/identity-federation.test.ts
+  h_18676a549cd52a 4,145,196
+tests/features/keycloak-federation.test.ts
+  h_18676a549cd52a 4,172,235
+tests/features/rbac-principal.test.ts
+  h_18676a549cd52a 2,246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c9a38ecf7affa2f6cf75c6a2619f0d2dfa1d7cbc",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
