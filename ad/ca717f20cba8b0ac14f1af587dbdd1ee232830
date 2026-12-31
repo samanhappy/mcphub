@@ -1,0 +1,178 @@
+src/extensions/loadBuiltinExtensions.ts
+  h_18676a549cd52a 1-3,4-6,7-8,9-11,12-14,15
+src/extensions/registry.ts
+  h_18676a549cd52a 1-109
+src/routes/index.ts
+  h_18676a549cd52a 278-282,445-449,1199-1201
+src/server.ts
+  h_18676a549cd52a 70-74,144-145,470-472
+tests/extensions/backendExtensionRegistry.test.ts
+  h_18676a549cd52a 1-113
+docs/migrations/0025-rbac.sql
+  h_18676a549cd52a 1-110
+docs/migrations/0026-identity-federation.sql
+  h_18676a549cd52a 1-47
+docs/migrations/0027-oidc-group-mapping.sql
+  h_18676a549cd52a 1-54
+frontend/src/features/extension.ts
+  h_18676a549cd52a 1-150
+frontend/src/features/identity/IdentityPage.tsx
+  h_18676a549cd52a 1-100
+frontend/src/features/identity/locales.ts
+  h_18676a549cd52a 1-20
+frontend/src/features/identityFederation/IdentityFederationPage.tsx
+  h_18676a549cd52a 1-832
+frontend/src/features/identityFederation/api.ts
+  h_18676a549cd52a 1-114
+frontend/src/features/identityFederation/locales.ts
+  h_18676a549cd52a 1-94
+frontend/src/features/identityFederation/types.ts
+  h_18676a549cd52a 1-77
+frontend/src/features/oidcGroupMapping/OidcGroupMappingPage.tsx
+  h_18676a549cd52a 1-857
+frontend/src/features/oidcGroupMapping/api.ts
+  h_18676a549cd52a 1-54
+frontend/src/features/oidcGroupMapping/locales.ts
+  h_18676a549cd52a 1-131
+frontend/src/features/oidcGroupMapping/types.ts
+  h_18676a549cd52a 1-43
+frontend/src/features/rbac/Modal.tsx
+  h_18676a549cd52a 1-121
+frontend/src/features/rbac/RbacPage.tsx
+  h_18676a549cd52a 1-204
+frontend/src/features/rbac/RoleDetailModal.tsx
+  h_18676a549cd52a 1-156
+frontend/src/features/rbac/RolesTab.tsx
+  h_18676a549cd52a 1-716
+frontend/src/features/rbac/api.ts
+  h_18676a549cd52a 1-218
+frontend/src/features/rbac/format.ts
+  h_18676a549cd52a 1-22
+frontend/src/features/rbac/locales.ts
+  h_18676a549cd52a 1-897
+frontend/src/features/rbac/roleProvider.ts
+  h_18676a549cd52a 1-125
+frontend/src/features/rbac/tableControls.tsx
+  h_18676a549cd52a 1-89
+frontend/src/features/rbac/types.ts
+  h_18676a549cd52a 1-222
+scripts/recover-rbac-administrator.mjs
+  h_18676a549cd52a 1-215
+scripts/verify-casdoor-federation.sh
+  h_18676a549cd52a 1-31
+scripts/verify-entra-obo.sh
+  h_18676a549cd52a 1-70
+scripts/verify-keycloak-federation.sh
+  h_18676a549cd52a 1-35
+src/features/identityFederation/casdoorPoc.ts
+  h_18676a549cd52a 1-259
+src/features/identityFederation/index.ts
+  h_18676a549cd52a 1-117
+src/features/identityFederation/orchestrator.ts
+  h_18676a549cd52a 1-279
+src/features/identityFederation/routes.ts
+  h_18676a549cd52a 1-497
+src/features/identityFederation/schema.ts
+  h_18676a549cd52a 1-95
+src/features/identityFederation/secretResolver.ts
+  h_18676a549cd52a 1-75
+src/features/identityFederation/store.ts
+  h_18676a549cd52a 1-456
+src/features/identityFederation/strategies/entraObo.ts
+  h_18676a549cd52a 1-323
+src/features/identityFederation/strategies/rfc8693.ts
+  h_18676a549cd52a 1-285
+src/features/identityFederation/types.ts
+  h_18676a549cd52a 1-126
+src/features/identityFederation/validation.ts
+  h_18676a549cd52a 1-227
+src/features/inboundConnectors/index.ts
+  h_18676a549cd52a 1-68
+src/features/inboundConnectors/openWebui.ts
+  h_18676a549cd52a 1-421
+src/features/index.ts
+  h_18676a549cd52a 1-115
+src/features/oidcGroupMapping/index.ts
+  h_18676a549cd52a 1-132
+src/features/oidcGroupMapping/repository.ts
+  h_18676a549cd52a 1-392
+src/features/oidcGroupMapping/routes.ts
+  h_18676a549cd52a 1-199
+src/features/oidcGroupMapping/schema.ts
+  h_18676a549cd52a 1-103
+src/features/oidcGroupMapping/service.ts
+  h_18676a549cd52a 1-695
+src/features/oidcGroupMapping/types.ts
+  h_18676a549cd52a 1-82
+src/features/oidcGroupMapping/verifier.ts
+  h_18676a549cd52a 1-170
+src/features/rbac/evaluator.ts
+  h_18676a549cd52a 1-233
+src/features/rbac/index.ts
+  h_18676a549cd52a 1-145
+src/features/rbac/principalMiddleware.ts
+  h_18676a549cd52a 1-715
+src/features/rbac/repository.ts
+  h_18676a549cd52a 1-409
+src/features/rbac/routes.ts
+  h_18676a549cd52a 1-197
+src/features/rbac/schema.ts
+  h_18676a549cd52a 1-151
+src/features/rbac/service.ts
+  h_18676a549cd52a 1-545
+src/features/rbac/types.ts
+  h_18676a549cd52a 1-386
+tests/features/casdoor-rfc8693-federation.test.ts
+  h_18676a549cd52a 1-354
+tests/features/entra-obo-federation.test.ts
+  h_18676a549cd52a 1-682
+tests/features/fixtures/casdoor-seed.mjs
+  h_18676a549cd52a 1-87
+tests/features/fixtures/keycloak-seed.mjs
+  h_18676a549cd52a 1-205
+tests/features/identity-federation-core.test.ts
+  h_18676a549cd52a 1-461
+tests/features/identity-federation-routes.test.ts
+  h_18676a549cd52a 1-222
+tests/features/identity-federation.test.ts
+  h_18676a549cd52a 1-559
+tests/features/inbound-connectors.test.ts
+  h_18676a549cd52a 1-391
+tests/features/keycloak-federation.test.ts
+  h_18676a549cd52a 1-680
+tests/features/oidcGroupMapping.test.ts
+  h_18676a549cd52a 1-781
+tests/features/rbac-evaluator.test.ts
+  h_18676a549cd52a 1-380
+tests/features/rbac-init.test.ts
+  h_18676a549cd52a 1-241
+tests/features/rbac-principal.test.ts
+  h_18676a549cd52a 1-1218
+tests/features/rbac-repository.test.ts
+  h_18676a549cd52a 1-82
+tests/features/rbac-route-ordering.test.ts
+  h_18676a549cd52a 1-85
+tests/features/rbac-router.test.ts
+  h_18676a549cd52a 1-270
+tests/features/rbac-service.test.ts
+  h_18676a549cd52a 1-463
+tests/features/rbac-user-roles-route.test.ts
+  h_18676a549cd52a 1-72
+tests/features/rbacFrontendExtension.test.ts
+  h_18676a549cd52a 1-481
+tests/features/rbacRoleProvider.test.ts
+  h_18676a549cd52a 1-264
+tests/features/rbacRoleProviderWiring.test.ts
+  h_18676a549cd52a 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "adca717f20cba8b0ac14f1af587dbdd1ee232830",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
