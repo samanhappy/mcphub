@@ -71,7 +71,7 @@ PostgreSQL 部署使用 `DB_SYNCHRONIZE=false` 时，升级前请执行 `docs/mi
 - 可选技能默认勾选，维护工具（`tooling: true`）默认不勾选，可手动选择。
 - 与已安装技能同名的条目（`conflict: true`）仍列在 `skills` 中，但无法勾选。`skipped` 中的条目也无法勾选。
 
-如果扫描还发现了 `skills/*/SKILL.md` 或 `.claude-plugin/` 目录，MCPHub 会将仓库根目录下 `.claude/skills/`、`.agents/skills/`、`.gemini/skills/` 和 `.opencode/skills/` 中的技能标为维护工具。
+扫描整个仓库时，如果发现 `skills/*/SKILL.md` 或 `.claude-plugin/` 目录，MCPHub 会将仓库根目录下 `.claude/skills/`、`.agents/skills/`、`.gemini/skills/` 和 `.opencode/skills/` 中的技能标为维护工具。只扫描子目录时，可能看不到目录外的这些标记，因此上述四个路径下的技能会标为 `tooling: true`，默认不勾选。
 
 ### 预览 API
 

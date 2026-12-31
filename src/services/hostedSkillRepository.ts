@@ -156,8 +156,10 @@ export function discoverRepositorySkills(tree: TreeItem[], path = '', hasPlugin 
     let candidate = candidates.get(root);
     if (!candidate) {
       const dir = root ? join(path, root) : path;
-      const tooling = shipsSkills && maintainer.test(dir);
-      candidate = { path: dir, files: [], tooling, rank: rank(dir, tooling, plugins) };
+      const rankedTooling = shipsSkills && maintainer.test(dir);
+      // A narrow scan may hide the shipping signal; uncheck maintainer paths without changing rank.
+      const tooling = rankedTooling || (Boolean(path) && maintainer.test(dir));
+      candidate = { path: dir, files: [], tooling, rank: rank(dir, rankedTooling, plugins) };
       candidates.set(root, candidate);
     }
     // Include all files inside a Skill, even vendored files, exactly as single import does.

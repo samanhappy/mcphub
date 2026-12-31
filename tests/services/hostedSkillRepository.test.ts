@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Agent, EnvHttpProxyAgent, ProxyAgent } from 'undici';
 import {
   buildSkillSnapshot,
+  readFrontmatter,
   saveSkillSnapshot,
   SkillInputError,
 } from '../../src/services/hostedSkillCatalog.js';
@@ -469,6 +470,146 @@ describe('Skill discovery and validation', () => {
       });
     },
   );
+
+  it('keeps a maintainer Skill unchecked for the repository root and .claude/skills at the same commit', async () => {
+    const fetch = github([manifest('skills/product'), manifest('.claude/skills/check')]);
+    expect(await scanSkillRepository(url)).toMatchObject({
+      commit,
+      skills: [
+        { path: '.claude/skills/check', name: 'check', tooling: true },
+        { path: 'skills/product', name: 'product', tooling: false },
+      ],
+      skipped: [],
+    });
+    expect(fetch.mock.calls.map(([target]) => String(target)).sort()).toEqual(
+      [
+        `${api}/commits/HEAD`,
+        `${api}/git/trees/${root}?recursive=1`,
+        `${raw}.claude/skills/check/SKILL.md`,
+        `${raw}skills/product/SKILL.md`,
+      ].sort(),
+    );
+    fetch.mockRestore();
+    const subtree = github([manifest('check')], { path: '.claude/skills', ref: 'main' });
+    expect(await scanSkillRepository(`${url}/tree/main/.claude/skills`)).toMatchObject({
+      commit,
+      path: '.claude/skills',
+      skills: [{ path: '.claude/skills/check', name: 'check', tooling: true }],
+      skipped: [],
+    });
+    expect(subtree).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps ordinary Skills selected when a skills folder scan cannot see maintainer copies', async () => {
+    const fetch = github([manifest('product')], { path: 'skills', ref: 'main' });
+    expect(await scanSkillRepository(`${url}/tree/main/skills`)).toMatchObject({
+      skills: [{ path: 'skills/product', name: 'product', tooling: false }],
+      skipped: [],
+    });
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it.each([
+    [false, '.claude/skills/kit', '.claude/other/kit', true],
+    [true, '.claude/other/kit', '.claude/skills/kit', false],
+  ] as const)(
+    'ranks .claude copies with a root plugin folder present: %s',
+    async (plugin, keptPath, droppedPath, tooling) => {
+      github([manifest('skills/kit'), manifest('other/kit')], {
+        path: '.claude',
+        ref: 'main',
+        rootFolder: plugin ? '.claude-plugin' : '',
+      });
+      expect(await scanSkillRepository(`${url}/tree/main/.claude`)).toMatchObject({
+        skills: [{ path: keptPath, name: 'kit', tooling }],
+        skipped: [{ path: droppedPath, code: 'duplicate_name', keptPath }],
+      });
+    },
+  );
+
+  it('reports detailed YAML syntax errors for a single Skill without leaking them in preview skips', async () => {
+    const markdown = [
+      '---',
+      'name: demo-skill',
+      'description: Give an overview: total count of items.',
+      '---',
+      '',
+    ].join('\n');
+    expect(() =>
+      buildSkillSnapshot('demo-skill', { type: 'directory', name: 'demo-skill' }, [
+        { path: 'SKILL.md', bytes: Buffer.from(markdown) },
+      ]),
+    ).toThrow(/Invalid SKILL\.md frontmatter:/);
+    const fetch = github([manifest('kit', markdown.replace('demo-skill', 'kit')), manifest('good')]);
+    const scan = await scanSkillRepository(url);
+    expect(scan).toMatchObject({
+      skills: [{ name: 'good' }],
+      skipped: [{ path: 'kit', code: 'frontmatter_invalid', message: 'Invalid SKILL.md frontmatter' }],
+    });
+    fetch.mockRestore();
+    github([manifest('kit'), manifest('kit/examples/sub', markdown.replace('demo-skill', 'sub'))]);
+    expect(await scanSkillRepository(url)).toMatchObject({
+      skills: [],
+      skipped: [
+        {
+          path: 'kit',
+          code: 'nested_invalid',
+          message: 'kit/examples/sub/SKILL.md: Invalid SKILL.md frontmatter',
+        },
+      ],
+    });
+  });
+
+  it('keeps the invalid UTF-8 diagnostic when previewing a SKILL.md with a 0xff byte', async () => {
+    const bytes = Uint8Array.of(0xff);
+    github(
+      [
+        {
+          ...file('kit/SKILL.md', 'x'),
+          sha: createHash('sha1').update('blob 1\0').update(bytes).digest('hex'),
+        },
+      ],
+      {},
+      () => new Response(bytes),
+    );
+    expect(await scanSkillRepository(url)).toMatchObject({
+      skills: [],
+      skipped: [
+        { path: 'kit', code: 'frontmatter_invalid', message: 'SKILL.md must be valid UTF-8' },
+      ],
+    });
+  });
+
+  it('accepts a repository-root Skill name and still rejects a directory mismatch', async () => {
+    expect(readFrontmatter(Buffer.from(frontmatter('root-skill')), null)).toMatchObject({
+      name: 'root-skill',
+    });
+    expect(() => readFrontmatter(Buffer.from(frontmatter('other')), 'kit')).toThrow(
+      'Invalid SKILL.md frontmatter or name does not match its directory',
+    );
+    expect(() =>
+      buildSkillSnapshot('kit', { type: 'directory', name: 'kit' }, [
+        { path: 'SKILL.md', bytes: Buffer.from(frontmatter('other')) },
+      ]),
+    ).toThrow('Invalid SKILL.md frontmatter or name does not match its directory');
+    const fetch = github([manifest('', frontmatter('root-skill'))]);
+    expect(await scanSkillRepository(url)).toMatchObject({
+      skills: [{ path: '', name: 'root-skill', tooling: false }],
+      skipped: [],
+    });
+    fetch.mockRestore();
+    github([manifest('kit', frontmatter('other'))]);
+    expect(await scanSkillRepository(url)).toMatchObject({
+      skills: [],
+      skipped: [
+        {
+          path: 'kit',
+          code: 'name_mismatch',
+          message: 'SKILL.md name does not match its directory',
+        },
+      ],
+    });
+  });
 
   it.each([
     ['frontmatter_missing', 'no frontmatter'],

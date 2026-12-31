@@ -71,7 +71,7 @@ Filter by name or path. **Select all eligible** affects only visible, selectable
 - Selectable Skills start checked except for maintenance tools (`tooling: true`). You can select these manually.
 - A Skill with `conflict: true` has the same name as an installed Skill. It stays visible in `skills` but cannot be selected. Entries in `skipped` also cannot be selected.
 
-MCPHub marks Skills under `.claude/skills/`, `.agents/skills/`, `.gemini/skills/` or `.opencode/skills/` at the repository root as maintenance tools when the scan also finds `skills/*/SKILL.md` or a `.claude-plugin/` directory.
+When scanning a whole repository, MCPHub marks Skills under `.claude/skills/`, `.agents/skills/`, `.gemini/skills/` or `.opencode/skills/` at the repository root as maintenance tools if it also finds `skills/*/SKILL.md` or a `.claude-plugin/` directory. A folder scan may miss those markers outside the folder, so it marks Skills under these four paths as `tooling: true` and leaves them unchecked by default.
 
 ### Preview API
 

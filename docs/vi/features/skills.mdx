@@ -71,7 +71,7 @@ Bạn có thể lọc theo tên hoặc đường dẫn. **Chọn tất cả mụ
 - Các Skill có thể chọn được đánh dấu sẵn, trừ công cụ bảo trì (`tooling: true`). Bạn có thể chọn các công cụ này theo cách thủ công.
 - Skill trùng tên với một Skill đã cài đặt (`conflict: true`) vẫn xuất hiện trong `skills` nhưng không thể chọn. Các mục trong `skipped` cũng không thể chọn.
 
-Nếu quá trình quét cũng tìm thấy `skills/*/SKILL.md` hoặc thư mục `.claude-plugin/`, MCPHub đánh dấu các Skill trong `.claude/skills/`, `.agents/skills/`, `.gemini/skills/` hoặc `.opencode/skills/` ở gốc kho lưu trữ là công cụ bảo trì.
+Khi quét toàn bộ kho lưu trữ, nếu tìm thấy `skills/*/SKILL.md` hoặc thư mục `.claude-plugin/`, MCPHub đánh dấu các Skill trong `.claude/skills/`, `.agents/skills/`, `.gemini/skills/` hoặc `.opencode/skills/` ở gốc kho lưu trữ là công cụ bảo trì. Khi chỉ quét một thư mục con, MCPHub có thể không thấy các dấu hiệu này bên ngoài thư mục đó nên gán `tooling: true` cho các Skill thuộc bốn đường dẫn trên và mặc định không chọn chúng.
 
 ### API xem trước
 

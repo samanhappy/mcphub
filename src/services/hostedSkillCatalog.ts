@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import { getDataDir } from '../utils/dataDir.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { isHostedModeEnabled } from './hostedMode.js';
+import { isReadOnlyPreview } from './requestContextService.js';
 import {
   MAX_SKILL_PREVIEW_BYTES,
   type HostedSkill,
@@ -128,10 +129,21 @@ export const readFrontmatter = (
       'frontmatter_missing',
     );
   }
+  let value: unknown;
+  try {
+    value = load(yaml, { schema: CORE_SCHEMA });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new SkillInputError(
+      isReadOnlyPreview()
+        ? 'Invalid SKILL.md frontmatter'
+        : `Invalid SKILL.md frontmatter: ${message}`,
+      'frontmatter_invalid',
+    );
+  }
   let frontmatter: SkillEntry['frontmatter'];
   try {
     const seen = new Set<object>();
-    const value = load(yaml, { schema: CORE_SCHEMA });
     frontmatter = JSON.parse(
       JSON.stringify(value, (_, field: unknown) => {
         if (typeof field === 'number' && !Number.isFinite(field)) throw new Error();
@@ -157,7 +169,12 @@ export const readFrontmatter = (
     throw new SkillInputError('Invalid SKILL.md name', 'name_invalid');
   }
   if (directory !== null && name !== directory) {
-    throw new SkillInputError('SKILL.md name does not match its directory', 'name_mismatch');
+    throw new SkillInputError(
+      isReadOnlyPreview()
+        ? 'SKILL.md name does not match its directory'
+        : 'Invalid SKILL.md frontmatter or name does not match its directory',
+      'name_mismatch',
+    );
   }
   if (typeof description !== 'string' || !description.trim() || description.length > 1024) {
     throw new SkillInputError('Invalid SKILL.md description', 'description_invalid');
