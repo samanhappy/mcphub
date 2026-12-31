@@ -181,6 +181,7 @@ jest.mock('../../src/controllers/oauthCallbackController.js', () => ({
 jest.mock('../../src/controllers/oauthServerController.js', () => ({
   getAuthorize: routeHandler,
   postAuthorize: routeHandler,
+  postCredentialAuthorize: routeHandler,
   postToken: routeHandler,
   getUserInfo: routeHandler,
   getMetadata: routeHandler,
