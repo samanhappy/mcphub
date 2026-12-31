@@ -88,6 +88,20 @@ describe('keys command', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it.each([
+    [['--group', 'dev'], '--group'],
+    [['--acces-type', 'groups'], '--acces-type'],
+    [['--access-type', 'groups', '--group=dev'], '--group=dev'],
+    [['--disable'], '--disable'],
+    [['dev'], 'dev'],
+  ])('create rejects arguments it does not know: %j', async (extra, unexpected) => {
+    const { client, calls } = makeClient(() => ({ success: true, data: { id: 'x' } }));
+    await expect(
+      keys.run(['create', '--name', 'ci', ...(extra as string[])], {}, { client }),
+    ).rejects.toThrow(`Unexpected argument for keys create: ${unexpected}.`);
+    expect(calls).toHaveLength(0);
+  });
+
   it('create with --access-type exclude sends the excluded groups and servers', async () => {
     const { client, calls } = makeClient(() => ({ success: true, data: { id: 'x' } }));
     await keys.run(
