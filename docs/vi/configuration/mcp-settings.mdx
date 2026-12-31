@@ -125,7 +125,7 @@ Với tham số truy vấn `color` theo kiểu `form`, mặc định MCPHub gử
 
 Mặc định, đối tượng được gửi theo từng thuộc tính: với tham số `pageable`, MCPHub gửi `{"page": 0, "size": 20}` dưới dạng `page=0&size=20`. Nếu đặt `explode: false`, MCPHub gửi `pageable=page,0,size,20`; với kiểu `deepObject`, MCPHub gửi `pageable[page]=0&pageable[size]=20`. Khi gửi theo từng thuộc tính, MCPHub bỏ qua thuộc tính trùng tên với tham số truy vấn khác hoặc với khóa API đã cấu hình.
 
-Tham số có `in: cookie` được gửi trong header `Cookie`. Nếu `security` có cookie API key cùng tên, MCPHub gửi giá trị đã cấu hình và không liệt kê tham số đó trong input schema của công cụ. Với `cookieSession: true`, cookie mà API đã đặt được ưu tiên hơn đối số, nên các tham số này là tùy chọn.
+Tham số có `in: cookie` được gửi trong header `Cookie`, cùng với các cookie của header `Cookie` trong `headers` của máy chủ. Nếu header đó hoặc API key trong `security` có cookie cùng tên, MCPHub gửi giá trị đã cấu hình và không liệt kê tham số đó trong input schema của công cụ. Với `cookieSession: true`, cookie mà API đã đặt được ưu tiên hơn đối số, nên các tham số này là tùy chọn.
 
 #### OAuth cá nhân cho OpenAPI
 
