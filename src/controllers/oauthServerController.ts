@@ -36,7 +36,10 @@ import { normalizeResourceUri } from '../utils/resourceUri.js';
 import { isConfidentialOAuthClient } from '../utils/oauthCredentialHash.js';
 import {
   injectOAuthConsentShell,
+  injectOAuthCredentialShell,
   type OAuthConsentContext,
+  type OAuthCredentialContext,
+  type OAuthCredentialServerContext,
   type ConsentClientInfo,
 } from '../utils/frontendShell.js';
 import { parseResourceTarget, type ResourceTarget } from '../utils/oauthConsentResource.js';
@@ -51,7 +54,40 @@ import {
   resolveSingleServerPersonalOAuthTarget,
   setBrowserNonceCookie,
 } from '../services/personalOAuthContinuationService.js';
-import type { PendingPersonalOAuthContinuation } from '../types/index.js';
+import {
+  OAUTH_CREDENTIAL_CONTINUATION_TTL_MS,
+  buildCredentialTemplateFingerprint,
+  clearCredentialBrowserNonceCookie,
+  consumeOAuthCredentialContinuation,
+  createCredentialBrowserNonce,
+  findMissingOAuthCredentialServers,
+  resolveOAuthCredentialTarget,
+  setCredentialBrowserNonceCookie,
+  signOAuthCredentialContinuation,
+  verifyCredentialBrowserNonce,
+  verifyOAuthCredentialContinuation,
+  type OAuthCredentialMissingServer,
+} from '../services/oauthCredentialContinuationService.js';
+import {
+  getCredentialBindingStatus,
+  saveCredentialBinding,
+  validateCredentialBindingValues,
+} from '../services/credentialBindingService.js';
+import { withServerConfigLock } from '../services/serverConfigLock.js';
+import {
+  CredentialBindingError,
+  credentialSlotId,
+  validateCredentialTemplate,
+} from '../utils/credentialTemplate.js';
+import { safeCompare } from '../utils/safeCompare.js';
+import { randomBytes } from 'node:crypto';
+import type { ServerConfigWithName } from '../dao/ServerDao.js';
+import type {
+  CredentialSlot,
+  IUser,
+  PendingOAuthCredentialContinuation,
+  PendingPersonalOAuthContinuation,
+} from '../types/index.js';
 
 const { Request: OAuth2Request, Response: OAuth2Response } = OAuth2Server;
 
@@ -357,6 +393,7 @@ type ValidatedContinuationRequest =
   | {
       valid: true;
       clientId: string;
+      clientName: string;
       responseType: string;
       scope?: string;
       state?: string;
@@ -364,6 +401,7 @@ type ValidatedContinuationRequest =
       codeChallengeMethod?: string;
       resource: string;
       sessionVersion: string;
+      userRecord: IUser;
     }
   | {
       valid: false;
@@ -512,6 +550,7 @@ async function validateClientRequestForContinuation(
   return {
     valid: true,
     clientId,
+    clientName: client.name || clientId,
     responseType,
     scope: rawScope,
     state: state || undefined,
@@ -519,6 +558,7 @@ async function validateClientRequestForContinuation(
     codeChallengeMethod,
     resource,
     sessionVersion,
+    userRecord: currentUser,
   };
 }
 
@@ -531,7 +571,10 @@ async function executeOAuthAuthorizeAndRedirect(
   user: AuthorizeUser,
   redirectUri: string,
   state?: string,
+  redirectStatus = 302,
 ): Promise<void> {
+  const redirect = (url: string) =>
+    redirectStatus === 302 ? res.redirect(url) : res.redirect(redirectStatus, url);
   let code;
   try {
     code = await oauth.authorize(oauthRequest, oauthResponse, {
@@ -545,7 +588,7 @@ async function executeOAuthAuthorizeAndRedirect(
       redirectUrl.searchParams.set('error_description', error.message);
       setIssuerParam(redirectUrl, await resolveIssuer(req));
       if (state) redirectUrl.searchParams.set('state', state);
-      res.redirect(redirectUrl.toString());
+      redirect(redirectUrl.toString());
       return;
     }
     throw error;
@@ -554,18 +597,36 @@ async function executeOAuthAuthorizeAndRedirect(
   redirectUrl.searchParams.set('code', code.authorizationCode);
   setIssuerParam(redirectUrl, await resolveIssuer(req));
   if (state) redirectUrl.searchParams.set('state', state);
-  res.redirect(redirectUrl.toString());
+  redirect(redirectUrl.toString());
 }
 
+type OAuthAuthorizationContinuation = Pick<
+  PendingPersonalOAuthContinuation,
+  | 'clientId'
+  | 'redirectUri'
+  | 'responseType'
+  | 'scope'
+  | 'state'
+  | 'resource'
+  | 'codeChallenge'
+  | 'codeChallengeMethod'
+  | 'username'
+  | 'sessionVersion'
+  | 'suspendedAt'
+  | 'approvalId'
+  | 'approvalContext'
+>;
+
 /**
- * Issue the MCPHub authorization code after a personal upstream OAuth
- * continuation finishes and all revalidation checks pass.
+ * Issue the MCPHub authorization code after a personal upstream OAuth or
+ * credential continuation finishes and all revalidation checks pass.
  */
 export async function issueAuthorizationCodeForContinuation(
   req: Request,
   res: Response,
-  continuation: PendingPersonalOAuthContinuation,
+  continuation: OAuthAuthorizationContinuation,
   user: AuthenticatedUser,
+  options?: { redirectStatus?: number },
 ): Promise<boolean> {
   const oauth = getOAuthServer();
   if (!oauth) {
@@ -612,7 +673,228 @@ export async function issueAuthorizationCodeForContinuation(
     },
     continuation.redirectUri,
     continuation.state,
+    options?.redirectStatus ?? 302,
   );
+  return true;
+}
+
+const setCredentialSecurityHeaders = (res: Response): void => {
+  if (typeof res.setHeader !== 'function') return;
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+};
+
+const escapeHtmlText = (value: string): string => escapeHtml(value);
+
+const generateCredentialFallbackHtml = (
+  context: OAuthCredentialContext,
+  postUrl: string,
+): string => {
+  const errorBlock = context.error
+    ? `<div role="alert" class="error">${escapeHtmlText(context.error)}</div>`
+    : '';
+  const serverBlocks = context.servers
+    .map((server, serverIndex) => {
+      const fields = server.slots
+        .map((slot, slotIndex) => {
+          const id = `cred_${serverIndex}_${slotIndex}`;
+          const hints: string[] = [];
+          if (slot.prefix) hints.push(`Prefix "${slot.prefix}" is added automatically.`);
+          if (slot.allowed?.length) hints.push(`Allowed: ${slot.allowed.join(', ')}`);
+          return `
+            <div class="field">
+              <label for="${id}">${escapeHtmlText(slot.label)}</label>
+              <input id="${id}" name="${id}" type="password" autocomplete="new-password" />
+              ${hints.length ? `<div class="hint">${escapeHtmlText(hints.join(' '))}</div>` : ''}
+            </div>`;
+        })
+        .join('');
+      return `
+        <fieldset>
+          <legend>${escapeHtmlText(server.name)}</legend>
+          ${server.partiallyConfigured ? `<p class="hint">Your existing binding will be replaced when you save.</p>` : ''}
+          ${fields}
+        </fieldset>`;
+    })
+    .join('');
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Connect your accounts - MCPHub</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 620px; margin: 40px auto; padding: 20px; background: #f6f7f9; color: #111827; }
+  .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  .sub, .hint { color: #6b7280; font-size: 12.5px; }
+  fieldset { border: 1px solid #e5e7eb; border-radius: 8px; margin: 16px 0; padding: 12px 14px; }
+  legend { font-weight: 600; padding: 0 4px; }
+  .field { margin-top: 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  input[type=password] { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 6px; }
+  .error { color: #b91c1c; background: #fee2e2; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+  button { padding: 9px 14px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; cursor: pointer; font-weight: 600; }
+  button.primary { background: #111827; color: #fff; border-color: #111827; }
+  button.danger { color: #b91c1c; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Connect your accounts</h1>
+    <p class="sub">${escapeHtmlText(context.clientName)} wants to access ${escapeHtmlText(context.resource?.name || context.resource?.raw || 'MCPHub')}. These values are stored encrypted for ${escapeHtmlText(context.username)} and are never sent to ${escapeHtmlText(context.clientName)}.</p>
+    ${errorBlock}
+    <form method="POST" action="${escapeHtmlText(postUrl)}" autocomplete="off">
+      <input type="hidden" name="continuation" value="${escapeHtmlText(context.continuation)}" />
+      <input type="hidden" name="csrf" value="${escapeHtmlText(context.csrfToken)}" />
+      ${serverBlocks}
+      <div class="actions">
+        <button class="primary" type="submit" name="action" value="save">Save and continue</button>
+        <button type="submit" name="action" value="skip">Skip for now</button>
+        <button class="danger" type="submit" name="action" value="cancel">Cancel</button>
+      </div>
+    </form>
+  </div>
+</body>
+</html>`;
+};
+
+const sendCredentialErrorPage = (
+  res: Response,
+  status: number,
+  title: string,
+  message: string,
+): void => {
+  if (res.headersSent) return;
+  setCredentialSecurityHeaders(res);
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>${escapeHtmlText(title)}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:560px;margin:60px auto;padding:20px;background:#f6f7f9;color:#111827}.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:24px}h1{font-size:20px;margin:0 0 8px}p{color:#4b5563;font-size:14px;line-height:1.6}</style></head><body><div class="card"><h1>${escapeHtmlText(title)}</h1><p>${escapeHtmlText(message)}</p></div></body></html>`;
+  res.status(status).type('html').send(html);
+};
+
+const buildCredentialServerContexts = (
+  servers: OAuthCredentialMissingServer[],
+): OAuthCredentialServerContext[] =>
+  servers.map(({ server, slots, partiallyConfigured }) => ({
+    name: server.name,
+    partiallyConfigured,
+    slots: slots.map((slot) => ({
+      id: credentialSlotId(slot),
+      label: slot.label || credentialSlotId(slot),
+      target: slot.target,
+      name: slot.name,
+      ...(slot.prefix ? { prefix: slot.prefix } : {}),
+      ...(slot.allowed ? { allowed: slot.allowed } : {}),
+    })),
+  }));
+
+async function renderCredentialStep(
+  req: Request,
+  res: Response,
+  options: {
+    continuation: PendingOAuthCredentialContinuation;
+    continuationToken: string;
+    clientName: string;
+    missingServers: OAuthCredentialMissingServer[];
+    error?: string;
+    status?: number;
+  },
+): Promise<void> {
+  const context: OAuthCredentialContext = {
+    continuation: options.continuationToken,
+    csrfToken: options.continuation.csrfToken,
+    clientName: options.clientName,
+    username: options.continuation.username,
+    resource: await resolveResourceTarget(options.continuation.resource),
+    servers: buildCredentialServerContexts(options.missingServers),
+    ...(options.error ? { error: options.error } : {}),
+  };
+  setCredentialSecurityHeaders(res);
+  const status = options.status ?? 200;
+  const shell = injectOAuthCredentialShell(context);
+  if (shell) {
+    res.status(status).type('html').send(shell);
+    return;
+  }
+  res
+    .status(status)
+    .type('html')
+    .send(generateCredentialFallbackHtml(context, `${config.basePath}/oauth/credentials`));
+}
+
+async function handleCredentialStep(
+  req: Request,
+  res: Response,
+  user: AuthorizeUser,
+  params: Record<string, unknown> | undefined,
+  redirectUri: string,
+  state?: string,
+): Promise<boolean> {
+  const rawResource = typeof params?.resource === 'string' ? params.resource : undefined;
+  if (!rawResource) return false;
+  const currentUser = await resolveUserSession({
+    username: user.username,
+    sessionVersion: user.sessionVersion,
+  });
+  if (!currentUser) return false;
+  const target = await resolveOAuthCredentialTarget(rawResource, currentUser);
+  if (!target) return false;
+  const missingTarget = await findMissingOAuthCredentialServers(target, user.username);
+  if (!missingTarget) return false;
+
+  const validation = await validateClientRequestForContinuation(params, user, redirectUri, state);
+  if (!validation.valid) {
+    res.redirect(
+      buildClientErrorRedirectUrl(redirectUri, validation.error, {
+        errorDescription: validation.errorDescription,
+        state: state || undefined,
+        issuer: await resolveIssuer(req),
+      }),
+    );
+    return true;
+  }
+
+  const { cookieId, nonce, hash } = createCredentialBrowserNonce();
+  const csrfToken = randomBytes(32).toString('base64url');
+  const continuation: PendingOAuthCredentialContinuation = {
+    jti: randomBytes(24).toString('base64url'),
+    clientId: validation.clientId,
+    redirectUri,
+    responseType: validation.responseType,
+    ...(validation.scope ? { scope: validation.scope } : {}),
+    ...(validation.state ? { state: validation.state } : {}),
+    resource: validation.resource,
+    ...(validation.codeChallenge ? { codeChallenge: validation.codeChallenge } : {}),
+    ...(validation.codeChallengeMethod
+      ? { codeChallengeMethod: validation.codeChallengeMethod }
+      : {}),
+    username: user.username,
+    sessionVersion: validation.sessionVersion,
+    suspendedAt: user.suspendedAt,
+    ...(user.approvalId ? { approvalId: user.approvalId } : {}),
+    ...(user.approvalContext ? { approvalContext: user.approvalContext } : {}),
+    cookieId,
+    csrfToken,
+    browserNonceHash: hash,
+    targetKind: missingTarget.kind,
+    targetName: missingTarget.name,
+    servers: missingTarget.servers.map(({ server }) => ({
+      name: server.name,
+      templateFingerprint: buildCredentialTemplateFingerprint(server),
+    })),
+    expiresAt: Date.now() + OAUTH_CREDENTIAL_CONTINUATION_TTL_MS,
+  };
+  const continuationToken = signOAuthCredentialContinuation(continuation);
+  setCredentialBrowserNonceCookie(req, res, cookieId, nonce, OAUTH_CREDENTIAL_CONTINUATION_TTL_MS);
+  await renderCredentialStep(req, res, {
+    continuation,
+    continuationToken,
+    clientName: validation.clientName,
+    missingServers: missingTarget.servers,
+  });
   return true;
 }
 
@@ -711,6 +993,10 @@ async function authorizeAndRedirect(
         return;
       }
     }
+  }
+
+  if (await handleCredentialStep(req, res, user, params, redirectUri, state)) {
+    return;
   }
 
   const request = new OAuth2Request(req);
@@ -839,7 +1125,10 @@ export const getAuthorize = async (req: Request, res: Response): Promise<void> =
 
     // RFC 7636 + GHSA-3m7m: public clients (no registered secret) must present
     // an S256 code challenge up front. Confidential clients may omit PKCE.
-    if (!isConfidentialOAuthClient(client) && (!code_challenge || code_challenge_method !== 'S256')) {
+    if (
+      !isConfidentialOAuthClient(client) &&
+      (!code_challenge || code_challenge_method !== 'S256')
+    ) {
       res.status(400).json({
         error: 'invalid_request',
         error_description: 'PKCE with code_challenge_method=S256 is required for public clients',
@@ -1109,6 +1398,447 @@ export const postAuthorize = async (req: Request, res: Response): Promise<void> 
       }
     } else {
       res.status(500).json({ error: 'server_error', error_description: 'Internal server error' });
+    }
+  }
+};
+
+const isAllowedCredentialPostOrigin = async (req: Request): Promise<boolean> => {
+  const fetchSite = req.header('sec-fetch-site');
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    return false;
+  }
+  const origin = req.header('origin');
+  if (!origin) return true;
+  if (origin === 'null') return false;
+  try {
+    const originUrl = new URL(origin);
+    const host = req.header('host');
+    if (host && originUrl.host.toLowerCase() === host.toLowerCase()) return true;
+    const systemConfig = await getSystemConfigDao()
+      .get()
+      .catch(() => undefined);
+    const publicBase = getPublicInstallBaseUrl(req, systemConfig);
+    if (publicBase && originUrl.origin === new URL(publicBase).origin) return true;
+  } catch {
+    // Malformed Origin headers are rejected below.
+  }
+  return false;
+};
+
+const resolveCredentialAuthorizeUser = async (req: Request): Promise<AuthenticatedUser | null> => {
+  let user = (req as any).user;
+  if (!user) {
+    const tokenUser = await resolveUserFromRequest(req);
+    if (tokenUser) {
+      (req as any).user = tokenUser;
+      user = tokenUser;
+    }
+  }
+  if (!user) {
+    user = await resolveBetterAuthUserForAuthorize(req);
+  }
+  return user ?? null;
+};
+
+const readCredentialField = (
+  body: Record<string, unknown>,
+  serverIndex: number,
+  slotIndex: number,
+): { value?: string; invalid?: boolean } => {
+  const raw = body[`cred_${serverIndex}_${slotIndex}`];
+  if (raw === undefined) return { value: '' };
+  if (typeof raw !== 'string') return { invalid: true };
+  return { value: raw };
+};
+
+const buildMissingServersForContinuation = async (
+  continuationServers: Array<{ server: ServerConfigWithName; slots: CredentialSlot[] }>,
+  username: string,
+): Promise<OAuthCredentialMissingServer[]> => {
+  const result: OAuthCredentialMissingServer[] = [];
+  for (const { server, slots } of continuationServers) {
+    let partiallyConfigured = false;
+    try {
+      const status = await getCredentialBindingStatus(server.name, username, server, false);
+      partiallyConfigured = status.configuredSlots.length > 0;
+    } catch {
+      // The form can still be rendered without the optional partial-binding hint.
+    }
+    result.push({ server, slots, partiallyConfigured });
+  }
+  return result;
+};
+
+/**
+ * POST /oauth/credentials
+ * Complete or skip the personal credential step, then issue the authorization
+ * code or return an OAuth error through the validated client redirect URI.
+ */
+export const postCredentialAuthorize = async (req: Request, res: Response): Promise<void> => {
+  try {
+    setCredentialSecurityHeaders(res);
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+      string,
+      unknown
+    >;
+    if (!(await isAllowedCredentialPostOrigin(req))) {
+      sendCredentialErrorPage(
+        res,
+        403,
+        'Request invalid',
+        'This authorization request could not be verified. Please start again from your application.',
+      );
+      return;
+    }
+    const continuation = verifyOAuthCredentialContinuation(body.continuation);
+    if (!continuation) {
+      sendCredentialErrorPage(
+        res,
+        400,
+        'Request invalid',
+        'This authorization request is invalid or has expired. Please start again from your application.',
+      );
+      return;
+    }
+    if (!verifyCredentialBrowserNonce(req, continuation)) {
+      sendCredentialErrorPage(
+        res,
+        400,
+        'Request invalid',
+        'This authorization request is not bound to this browser session. Please start again from your application.',
+      );
+      return;
+    }
+    if (typeof body.csrf !== 'string' || !safeCompare(body.csrf, continuation.csrfToken)) {
+      sendCredentialErrorPage(
+        res,
+        400,
+        'Request invalid',
+        'This authorization request could not be verified. Please start again from your application.',
+      );
+      return;
+    }
+
+    const requestUser = await resolveCredentialAuthorizeUser(req);
+    if (requestUser && requestUser.username !== continuation.username) {
+      sendCredentialErrorPage(
+        res,
+        403,
+        'Request invalid',
+        'This authorization request belongs to another account. Please start again from your application.',
+      );
+      return;
+    }
+
+    const currentUser = await resolveUserSession({
+      username: continuation.username,
+      sessionVersion: continuation.sessionVersion,
+    });
+    if (
+      !currentUser ||
+      currentUser.suspendedAt !== continuation.suspendedAt ||
+      !safeCompare(getUserSessionVersion(currentUser), continuation.sessionVersion)
+    ) {
+      sendCredentialErrorPage(
+        res,
+        401,
+        'Request invalid',
+        'Your MCPHub session is no longer valid. Please start again from your application.',
+      );
+      return;
+    }
+
+    const validation = await validateClientRequestForContinuation(
+      {
+        client_id: continuation.clientId,
+        redirect_uri: continuation.redirectUri,
+        response_type: continuation.responseType,
+        ...(continuation.scope ? { scope: continuation.scope } : {}),
+        ...(continuation.state ? { state: continuation.state } : {}),
+        ...(continuation.codeChallenge ? { code_challenge: continuation.codeChallenge } : {}),
+        ...(continuation.codeChallengeMethod
+          ? { code_challenge_method: continuation.codeChallengeMethod }
+          : {}),
+        resource: continuation.resource,
+      },
+      {
+        username: continuation.username,
+        isAdmin: requestUser?.isAdmin,
+        sessionVersion: continuation.sessionVersion,
+        suspendedAt: continuation.suspendedAt,
+        ...(continuation.approvalId ? { approvalId: continuation.approvalId } : {}),
+        ...(continuation.approvalContext ? { approvalContext: continuation.approvalContext } : {}),
+      },
+      continuation.redirectUri,
+      continuation.state,
+    );
+    if (!validation.valid) {
+      sendCredentialErrorPage(
+        res,
+        400,
+        'Request invalid',
+        'This authorization request is no longer valid. Please start again from your application.',
+      );
+      return;
+    }
+
+    const target = await resolveOAuthCredentialTarget(continuation.resource, currentUser);
+    if (
+      !target ||
+      target.kind !== continuation.targetKind ||
+      target.name !== continuation.targetName
+    ) {
+      clearCredentialBrowserNonceCookie(req, res, continuation.cookieId);
+      sendCredentialErrorPage(
+        res,
+        403,
+        'Request invalid',
+        'Access to the requested resource changed. Please start again from your application.',
+      );
+      return;
+    }
+    const serverByName = new Map(target.servers.map((server) => [server.name, server]));
+    const continuationServers: Array<{ server: ServerConfigWithName; slots: CredentialSlot[] }> =
+      [];
+    for (const entry of continuation.servers) {
+      const server = serverByName.get(entry.name);
+      if (!server) {
+        clearCredentialBrowserNonceCookie(req, res, continuation.cookieId);
+        sendCredentialErrorPage(
+          res,
+          403,
+          'Request invalid',
+          'Access to a server in this request changed. Please start again from your application.',
+        );
+        return;
+      }
+      let slots: CredentialSlot[];
+      try {
+        slots = validateCredentialTemplate(server) ?? [];
+      } catch {
+        slots = [];
+      }
+      if (
+        slots.length === 0 ||
+        buildCredentialTemplateFingerprint(server) !== entry.templateFingerprint
+      ) {
+        clearCredentialBrowserNonceCookie(req, res, continuation.cookieId);
+        sendCredentialErrorPage(
+          res,
+          409,
+          'Request invalid',
+          'The server credential requirements changed while this request was open. Please start again from your application.',
+        );
+        return;
+      }
+      continuationServers.push({ server, slots });
+    }
+
+    const action = typeof body.action === 'string' ? body.action : 'save';
+    if (action !== 'save' && action !== 'skip' && action !== 'cancel') {
+      sendCredentialErrorPage(
+        res,
+        400,
+        'Request invalid',
+        'Choose whether to save credentials, skip for now, or cancel.',
+      );
+      return;
+    }
+
+    if (action === 'cancel' || action === 'skip') {
+      const fresh = await consumeOAuthCredentialContinuation(continuation);
+      if (!fresh) {
+        sendCredentialErrorPage(
+          res,
+          400,
+          'Request invalid',
+          'This authorization request has already been used. Please start again from your application.',
+        );
+        return;
+      }
+      clearCredentialBrowserNonceCookie(req, res, continuation.cookieId);
+      if (action === 'cancel') {
+        const issuer = await resolveIssuer(req);
+        res.redirect(
+          303,
+          buildClientErrorRedirectUrl(continuation.redirectUri, 'access_denied', {
+            errorDescription: 'User denied credential setup',
+            state: continuation.state,
+            issuer,
+          }),
+        );
+        return;
+      }
+      await issueAuthorizationCodeForContinuation(
+        req,
+        res,
+        continuation,
+        {
+          username: currentUser.username,
+          isAdmin: currentUser.isAdmin,
+          sessionVersion: continuation.sessionVersion,
+          suspendedAt: continuation.suspendedAt,
+        },
+        { redirectStatus: 303 },
+      );
+      return;
+    }
+
+    const prepared: Array<{ server: ServerConfigWithName; values: Record<string, string> }> = [];
+    for (const [serverIndex, { server, slots }] of continuationServers.entries()) {
+      const values: Record<string, string> = {};
+      let filled = 0;
+      let malformed = false;
+      for (const [slotIndex, slot] of slots.entries()) {
+        const field = readCredentialField(body, serverIndex, slotIndex);
+        if (field.invalid) {
+          malformed = true;
+          break;
+        }
+        const value = field.value ?? '';
+        if (value.trim() !== '') filled += 1;
+        values[credentialSlotId(slot)] = value;
+      }
+      if (malformed) {
+        sendCredentialErrorPage(
+          res,
+          400,
+          'Request invalid',
+          'Credential values must be submitted as single values.',
+        );
+        return;
+      }
+      if (filled === 0) continue;
+      if (filled !== slots.length) {
+        const missingServers = await buildMissingServersForContinuation(
+          continuationServers,
+          currentUser.username,
+        );
+        await renderCredentialStep(req, res, {
+          continuation,
+          continuationToken: body.continuation as string,
+          clientName: validation.clientName,
+          missingServers,
+          error: `Enter a value for every field for ${server.name}, or leave the whole server empty to skip it.`,
+          status: 400,
+        });
+        return;
+      }
+      try {
+        validateCredentialBindingValues(server, values);
+      } catch (error) {
+        const missingServers = await buildMissingServersForContinuation(
+          continuationServers,
+          currentUser.username,
+        );
+        await renderCredentialStep(req, res, {
+          continuation,
+          continuationToken: body.continuation as string,
+          clientName: validation.clientName,
+          missingServers,
+          error:
+            error instanceof CredentialBindingError
+              ? error.message
+              : 'Unable to validate the credential values.',
+          status: 400,
+        });
+        return;
+      }
+      prepared.push({ server, values });
+    }
+
+    if (prepared.length === 0) {
+      const missingServers = await buildMissingServersForContinuation(
+        continuationServers,
+        currentUser.username,
+      );
+      await renderCredentialStep(req, res, {
+        continuation,
+        continuationToken: body.continuation as string,
+        clientName: validation.clientName,
+        missingServers,
+        error: 'Enter credentials for at least one server, or choose Skip for now.',
+        status: 400,
+      });
+      return;
+    }
+
+    const finalUser = await resolveUserSession({
+      username: continuation.username,
+      sessionVersion: continuation.sessionVersion,
+    });
+    if (!finalUser || finalUser.suspendedAt !== continuation.suspendedAt) {
+      clearCredentialBrowserNonceCookie(req, res, continuation.cookieId);
+      sendCredentialErrorPage(
+        res,
+        401,
+        'Request invalid',
+        'Your MCPHub session is no longer valid. Please start again from your application.',
+      );
+      return;
+    }
+
+    if (!(await consumeOAuthCredentialContinuation(continuation))) {
+      sendCredentialErrorPage(
+        res,
+        400,
+        'Request invalid',
+        'This authorization request has already been used. Please start again from your application.',
+      );
+      return;
+    }
+    clearCredentialBrowserNonceCookie(req, res, continuation.cookieId);
+
+    try {
+      for (const { server, values } of prepared) {
+        await withServerConfigLock(server.name, undefined, async () => {
+          const fresh = await getServerDao().findById(server.name);
+          if (
+            !fresh ||
+            fresh.enabled === false ||
+            buildCredentialTemplateFingerprint(fresh) !==
+              continuation.servers.find((entry) => entry.name === server.name)?.templateFingerprint
+          ) {
+            throw new CredentialBindingError('Server credential requirements changed');
+          }
+          await saveCredentialBinding(server.name, finalUser.username, fresh, values);
+        });
+      }
+    } catch (error) {
+      logger.warn('Failed to save personal credentials during OAuth sign-in:', {
+        username: continuation.username,
+        error: error instanceof CredentialBindingError ? error.message : 'unexpected error',
+      });
+      sendCredentialErrorPage(
+        res,
+        500,
+        'Could not save credentials',
+        'The credential setup could not be completed. Please start again from your application.',
+      );
+      return;
+    }
+
+    await issueAuthorizationCodeForContinuation(
+      req,
+      res,
+      continuation,
+      {
+        username: finalUser.username,
+        isAdmin: finalUser.isAdmin,
+        sessionVersion: continuation.sessionVersion,
+        suspendedAt: continuation.suspendedAt,
+      },
+      { redirectStatus: 303 },
+    );
+  } catch (error) {
+    logger.error('Credential authorization error:', error);
+    if (!res.headersSent) {
+      sendCredentialErrorPage(
+        res,
+        500,
+        'Request invalid',
+        'The authorization request could not be completed. Please start again from your application.',
+      );
     }
   }
 };

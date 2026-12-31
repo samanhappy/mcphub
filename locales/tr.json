@@ -2429,5 +2429,21 @@
     "deleteError": "Kullanıcı grubu silinemedi",
     "membersFetchError": "Grup üyeleri yüklenemedi",
     "membersSaveError": "Grup üyeleri kaydedilemedi"
+  },
+  "oauthCredentials": {
+    "title": "Hesaplarınızı bağlayın",
+    "subtitle": "Bu uygulama erişeceği sunucular için kişisel kimlik bilgilerinize ihtiyaç duyar.",
+    "stepLabel": "Kimlik bilgileri",
+    "signedInAs": "{{username}} olarak oturum açıldı",
+    "prefixHint": "\"{{prefix}}\" ifadesini eklemeyin; otomatik olarak eklenir.",
+    "allowedHint": "İzin verilen değerler: {{values}}",
+    "hide": "Gizle",
+    "show": "Göster",
+    "configuredHint": "Kaydetmek bu sunucu için mevcut bağlantınızı değiştirir.",
+    "privacyNote": "Bu değerler MCPHub hesabınız için şifrelenerek saklanır ve {{clientName}} uygulamasına asla gönderilmez.",
+    "groupNote": "Kullanmak istediğiniz sunucuları doldurun; bir sunucuyu şimdilik atlamak için boş bırakın. Daha sonra Kimlik bilgileri bölümünden ayarlayabilirsiniz.",
+    "saveAndContinue": "Kaydet ve devam et",
+    "skip": "Şimdilik atla",
+    "cancel": "İptal"
   }
 }

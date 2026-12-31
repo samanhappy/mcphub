@@ -57,6 +57,38 @@ export type OAuthConsentContext = {
   client?: ConsentClientInfo;
 };
 
+export type OAuthCredentialSlotContext = {
+  /** Slot id such as `headers.Authorization`; only used as a stable key. */
+  id: string;
+  label: string;
+  target: string;
+  name: string;
+  prefix?: string;
+  allowed?: string[];
+};
+
+export type OAuthCredentialServerContext = {
+  name: string;
+  slots: OAuthCredentialSlotContext[];
+  partiallyConfigured: boolean;
+};
+
+/**
+ * Context for the post-consent credential binding step rendered in the SPA
+ * shell at `/oauth/authorize` or `/oauth/credentials`. The server has already
+ * validated the client request and authenticated the user; the SPA only renders
+ * this payload and submits the one-time continuation token back to MCPHub.
+ */
+export type OAuthCredentialContext = {
+  continuation: string;
+  csrfToken: string;
+  clientName: string;
+  username: string;
+  resource?: ResourceTarget;
+  servers: OAuthCredentialServerContext[];
+  error?: string;
+};
+
 /**
  * Escape a value for use inside a double-quoted HTML attribute.
  */
@@ -85,7 +117,7 @@ function escapeHtmlAttribute(value: string): string {
  *   avoid breaking out of the script element). The SPA reads it from
  *   `window.__OAUTH_CONSENT_CONTEXT__` when rendering the consent page.
  */
-export function injectOAuthConsentShell(context: OAuthConsentContext): string | null {
+function injectSpaContext(contextScript: string): string | null {
   if (!frontendDistPath) {
     return null;
   }
@@ -99,7 +131,7 @@ export function injectOAuthConsentShell(context: OAuthConsentContext): string | 
   try {
     html = fs.readFileSync(indexPath, 'utf8');
   } catch (error) {
-    logger.warn('Failed to read frontend index.html for OAuth consent shell:', error);
+    logger.warn('Failed to read frontend index.html for OAuth shell:', error);
     return null;
   }
 
@@ -107,11 +139,6 @@ export function injectOAuthConsentShell(context: OAuthConsentContext): string | 
   const basePath = normalizeBasePath(process.env.BASE_PATH);
   const baseHref = `${basePath}/`;
   const baseTag = `<base href="${escapeHtmlAttribute(baseHref)}">`;
-
-  // Neutralize `</script>` / `<!--` so the serialized context cannot break out
-  // of the inline script element.
-  const safeJson = JSON.stringify(context).replace(/</g, '\\u003c');
-  const contextScript = `<script>window.__OAUTH_CONSENT_CONTEXT__ = ${safeJson};</script>`;
 
   // `<base>` must precede every relative resource reference, so place it
   // directly after the opening <head> tag (index.html uses a plain `<head>`).
@@ -134,4 +161,19 @@ export function injectOAuthConsentShell(context: OAuthConsentContext): string | 
   }
 
   return html;
+}
+
+const serializeContextScript = (variable: string, context: unknown): string => {
+  // Neutralize `</script>` / `<!--` so the serialized context cannot break out
+  // of the inline script element.
+  const safeJson = JSON.stringify(context).replace(/</g, '\\u003c');
+  return `<script>window.${variable} = ${safeJson};</script>`;
+};
+
+export function injectOAuthConsentShell(context: OAuthConsentContext): string | null {
+  return injectSpaContext(serializeContextScript('__OAUTH_CONSENT_CONTEXT__', context));
+}
+
+export function injectOAuthCredentialShell(context: OAuthCredentialContext): string | null {
+  return injectSpaContext(serializeContextScript('__OAUTH_CREDENTIAL_CONTEXT__', context));
 }

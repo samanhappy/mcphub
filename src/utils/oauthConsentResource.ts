@@ -26,6 +26,8 @@ export interface ResourceTarget {
   kind: ResourceTargetKind;
   /** Target name for `/mcp/{name}` resources (e.g. a server or group name). */
   name?: string;
+  /** Group name for explicit `$smart/{group}` resources. */
+  smartGroup?: string;
   /** Optional user prefix for `/{user}/mcp/{name}` resources. */
   user?: string;
 }
@@ -88,7 +90,15 @@ export function parseResourceTarget(
   }
   const normalizedGroup = normalizeSmartRoutingGroup(group);
   if (normalizedGroup === '$smart' || normalizedGroup?.startsWith('$smart/')) {
-    return { raw, path: clean, kind: 'smart' };
+    const smartGroup = normalizedGroup.startsWith('$smart/')
+      ? normalizedGroup.slice('$smart/'.length)
+      : undefined;
+    return {
+      raw,
+      path: clean,
+      kind: 'smart',
+      ...(smartGroup ? { smartGroup } : {}),
+    };
   }
 
   const mcpMatch = routePath.match(/^\/(?:mcp|sse)\/([^/]+)$/i);

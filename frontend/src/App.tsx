@@ -84,6 +84,14 @@ function App() {
                         </Suspense>
                       }
                     />
+                    <Route
+                      path="/oauth/credentials"
+                      element={
+                        <Suspense fallback={<RouteFallback />}>
+                          <OAuthConsentPage />
+                        </Suspense>
+                      }
+                    />
 
                     {/* Protected routes inside MainLayout */}
                     <Route element={<ProtectedRoute />}>

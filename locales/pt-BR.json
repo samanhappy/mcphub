@@ -2431,5 +2431,21 @@
     "deleteError": "Falha ao excluir grupo de usuários",
     "membersFetchError": "Falha ao buscar membros do grupo de usuários",
     "membersSaveError": "Falha ao salvar membros do grupo de usuários"
+  },
+  "oauthCredentials": {
+    "title": "Conecte suas contas",
+    "subtitle": "Este aplicativo precisa das suas credenciais pessoais para os servidores que acessará.",
+    "stepLabel": "Credenciais",
+    "signedInAs": "Conectado como {{username}}",
+    "prefixHint": "Não inclua \"{{prefix}}\"; ele é adicionado automaticamente.",
+    "allowedHint": "Valores permitidos: {{values}}",
+    "hide": "Ocultar",
+    "show": "Mostrar",
+    "configuredHint": "Salvar substituirá sua vinculação atual para este servidor.",
+    "privacyNote": "Esses valores são armazenados criptografados para sua conta MCPHub e nunca são enviados para {{clientName}}.",
+    "groupNote": "Preencha os servidores que deseja usar; deixe um servidor vazio para ignorá-lo por enquanto. Você pode configurá-lo depois em Credenciais.",
+    "saveAndContinue": "Salvar e continuar",
+    "skip": "Ignorar por enquanto",
+    "cancel": "Cancelar"
   }
 }

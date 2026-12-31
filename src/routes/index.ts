@@ -186,6 +186,7 @@ import { handleOAuthCallback } from '../controllers/oauthCallbackController.js';
 import {
   getAuthorize,
   postAuthorize,
+  postCredentialAuthorize,
   postToken,
   getUserInfo,
   getMetadata,
@@ -383,6 +384,12 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     express.urlencoded({ extended: true }),
     mcpConnectionRateLimiter,
     postAuthorize,
+  );
+  app.post(
+    withBasePathAliases('/oauth/credentials'),
+    express.urlencoded({ extended: true, limit: '1mb' }),
+    mcpConnectionRateLimiter,
+    postCredentialAuthorize,
   );
   app.post(
     withBasePathAliases('/oauth/token'),

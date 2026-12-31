@@ -44,6 +44,17 @@ describe('parseResourceTarget', () => {
     });
   });
 
+  it('records the group of an explicit $smart/{group} resource', () => {
+    expect(parseResourceTarget('https://mcphub.example.com/mcp/$smart/team')).toMatchObject({
+      kind: 'smart',
+      path: '/mcp/$smart/team',
+      smartGroup: 'team',
+    });
+    expect(parseResourceTarget('https://mcphub.example.com/mcp/$smart/team')?.smartGroup).toBe(
+      'team',
+    );
+  });
+
   it('maps /mcp-admin to "admin", not to a target named "-admin"', () => {
     expect(parseResourceTarget('https://mcphub.example.com/mcp-admin')).toEqual({
       raw: 'https://mcphub.example.com/mcp-admin',
