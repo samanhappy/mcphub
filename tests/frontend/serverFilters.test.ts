@@ -1,4 +1,9 @@
-import { filterServers, getServerFilterCounts, selectServerPage } from '../../frontend/src/utils/serverFilters';
+import {
+  filterServers,
+  getGroupServerOptions,
+  getServerFilterCounts,
+  selectServerPage,
+} from '../../frontend/src/utils/serverFilters';
 import type { Server, Tool } from '../../frontend/src/types';
 import {
   buildTagFilterOptions,
@@ -79,6 +84,40 @@ describe('serverFilters', () => {
     expect(filterServers(servers, 'disabled', 'archive').map((server) => server.name)).toEqual([
       'disabled-offline-server',
     ]);
+  });
+});
+
+describe('group server selection (#2122)', () => {
+  const server = (name: string, enabled = true): Server => ({
+    name,
+    status: 'connected',
+    enabled,
+  });
+
+  it('sorts visible servers case-insensitively without mutating API order', () => {
+    const servers = [
+      server('zeta'),
+      server('beta'),
+      server('Alpha'),
+      server('alpha'),
+      server('disabled', false),
+    ];
+    const originalOrder = servers.map(({ name }) => name);
+
+    expect(
+      getGroupServerOptions(servers, new Set()).map(({ name }) => name),
+    ).toEqual(['Alpha', 'alpha', 'beta', 'zeta']);
+    expect(servers.map(({ name }) => name)).toEqual(originalOrder);
+  });
+
+  it('retains configured disabled servers in sorted display order only', () => {
+    const savedOrder = ['zeta', 'disabled', 'beta'];
+    const servers = [server('zeta'), server('disabled', false), server('beta'), server('alpha')];
+
+    expect(
+      getGroupServerOptions(servers, new Set(savedOrder)).map(({ name }) => name),
+    ).toEqual(['alpha', 'beta', 'disabled', 'zeta']);
+    expect(savedOrder).toEqual(['zeta', 'disabled', 'beta']);
   });
 });
 
