@@ -1,0 +1,19 @@
+tests/services/requestScopedRuntime.test.ts
+  s_399b337fa58fa1::t_846332e3048a10 252,259-262,264-266,268-340,342-354
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a54f6864f179d4fbf29fdca0c72ea6ad378a6568",
+  "prompts": {},
+  "sessions": {
+    "s_399b337fa58fa1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2cc22-8a70-7293-9b9c-6495f1cc33b4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
