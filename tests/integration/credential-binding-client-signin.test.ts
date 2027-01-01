@@ -24,6 +24,9 @@ let tokens: IOAuthToken[] = [];
 let allowedScopes = ['read', 'write'];
 let requireState = false;
 let alwaysShowApprovalScreen = false;
+let routingConfig:
+  | { enableGroupNameRoute?: boolean; groupServerNameConflict?: 'deny' | 'prefer-group' }
+  | undefined;
 const publicInstallBaseUrl = 'https://hub.example';
 
 jest.mock('../../src/dao/index.js', () => ({
@@ -49,7 +52,8 @@ jest.mock('../../src/dao/index.js', () => ({
     findAll: async () => servers,
   }),
   getGroupDao: () => ({
-    findByName: async (name: string) => groups.find((group) => group.name === name),
+    findById: async (id: string) => groups.find((group) => group.id === id) ?? null,
+    findByName: async (name: string) => groups.find((group) => group.name === name) ?? null,
   }),
   getOAuthClientDao: () => ({
     findByClientId: async (clientId: string) =>
@@ -76,6 +80,7 @@ jest.mock('../../src/dao/index.js', () => ({
     get: async () => ({
       install: { baseUrl: publicInstallBaseUrl },
       oauthServer: { enabled: true, alwaysShowApprovalScreen, allowedScopes, requireState },
+      routing: routingConfig,
     }),
   }),
 }));
@@ -94,6 +99,7 @@ jest.mock('../../src/dao/DaoFactory.js', () => ({
     get: async () => ({
       install: { baseUrl: publicInstallBaseUrl },
       oauthServer: { enabled: true, alwaysShowApprovalScreen, allowedScopes, requireState },
+      routing: routingConfig,
     }),
   }),
 }));
@@ -244,6 +250,7 @@ describe('Per-user credential binding during OAuth client sign-in (#2156)', () =
     allowedScopes = ['read', 'write'];
     requireState = false;
     alwaysShowApprovalScreen = false;
+    routingConfig = undefined;
 
     jest.spyOn(logger, 'log').mockImplementation(() => undefined);
     jest.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -525,6 +532,96 @@ describe('Per-user credential binding during OAuth client sign-in (#2156)', () =
       );
     expect(otherUser.status).toBe(302);
     expect(otherUser.text).not.toContain('zammad API token');
+  });
+
+  it('resolves group UUID resources and enforces the group name route setting', async () => {
+    const groupId = '123e4567-e89b-42d3-a456-426614174000';
+    servers = [makeCredentialServer('zammad'), makeCredentialServer('crm')];
+    groups = [
+      {
+        id: groupId,
+        name: 'helpdesk',
+        visibility: 'public',
+        owner: 'admin',
+        servers: ['zammad', 'crm'],
+      },
+    ];
+
+    // Group UUIDs resolve to the group on all explicit transports, including
+    // user-scoped and $smart routes.
+    for (const resource of [
+      `${publicInstallBaseUrl}/mcp/${groupId}`,
+      `${publicInstallBaseUrl}/sse/${groupId}`,
+      `${publicInstallBaseUrl}/mcp/$smart/${groupId}`,
+      `${publicInstallBaseUrl}/alice/sse/$smart/${groupId}`,
+    ]) {
+      const step = await startCredentialStep(aliceJwt, { resource });
+      expect(step.res.status).toBe(200);
+      expect(step.html).toContain('<legend>zammad</legend>');
+      expect(step.html).toContain('<legend>crm</legend>');
+    }
+
+    // With group name routes disabled, name resources skip the credential step
+    // while the UUID route still resolves the same group.
+    routingConfig = { enableGroupNameRoute: false };
+    for (const resource of [
+      `${publicInstallBaseUrl}/mcp/helpdesk`,
+      `${publicInstallBaseUrl}/sse/helpdesk`,
+      `${publicInstallBaseUrl}/mcp/$smart/helpdesk`,
+    ]) {
+      const skipped = await request(app)
+        .post('/oauth/authorize')
+        .send(clientAuthPayload(aliceJwt, { resource }));
+      expect(skipped.status).toBe(302);
+      expect(new URL(skipped.headers.location).searchParams.get('code')).toBeTruthy();
+      expect(skipped.text).not.toContain('zammad API token');
+    }
+
+    const uuidStep = await startCredentialStep(aliceJwt, {
+      resource: `${publicInstallBaseUrl}/mcp/${groupId}`,
+    });
+    expect(uuidStep.res.status).toBe(200);
+    expect(uuidStep.html).toContain('<legend>zammad</legend>');
+  });
+
+  it('applies the group/server name conflict policy to group routes', async () => {
+    servers = [
+      makeCredentialServer('helpdesk'),
+      makeCredentialServer('zammad'),
+      makeCredentialServer('crm'),
+    ];
+    groups = [
+      {
+        id: 'group-helpdesk',
+        name: 'helpdesk',
+        visibility: 'public',
+        owner: 'admin',
+        servers: ['zammad', 'crm'],
+      },
+    ];
+
+    // Default 'deny': the conflicting group name route is not enabled, so the
+    // credential step is skipped.
+    const denied = await request(app)
+      .post('/oauth/authorize')
+      .send(
+        clientAuthPayload(aliceJwt, {
+          resource: `${publicInstallBaseUrl}/mcp/helpdesk`,
+        }),
+      );
+    expect(denied.status).toBe(302);
+    expect(new URL(denied.headers.location).searchParams.get('code')).toBeTruthy();
+    expect(denied.text).not.toContain('zammad API token');
+
+    // 'prefer-group': the group name route resolves the group, not the server.
+    routingConfig = { groupServerNameConflict: 'prefer-group' };
+    const step = await startCredentialStep(aliceJwt, {
+      resource: `${publicInstallBaseUrl}/mcp/helpdesk`,
+    });
+    expect(step.res.status).toBe(200);
+    expect(step.html).toContain('<legend>zammad</legend>');
+    expect(step.html).toContain('<legend>crm</legend>');
+    expect(step.html).not.toContain('<legend>helpdesk</legend>');
   });
 
   it('does not prompt for aggregate /mcp resources and re-prompts under remembered consent', async () => {

@@ -1,12 +1,13 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { getGroupDao, getServerDao, getSystemConfigDao } from '../dao/index.js';
+import { getServerDao, getSystemConfigDao } from '../dao/index.js';
 import { getAppDataSource } from '../db/connection.js';
 import type { OAuthState } from '../db/entities/OAuthState.js';
 import { JWT_SECRET } from '../config/jwt.js';
 import { isReplicaMode } from '../utils/replicaMode.js';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import { findRouteGroup, isGroupRouteEnabled } from '../utils/routeGroup.js';
 import { normalizeBasePath } from '../utils/basePath.js';
 import { parseResourceTarget } from '../utils/oauthConsentResource.js';
 import {
@@ -298,29 +299,38 @@ export const resolveOAuthCredentialTarget = async (
     let targetKind: 'server' | 'group';
     let targetName: string;
     let groupRouteKind: 'mcp_group' | 'mcp_smart' = 'mcp_group';
+    let routeKey: string;
 
     if (parsed.user && parsed.user !== user.username) return null;
     if (parsed.kind === 'smart') {
       if (!parsed.smartGroup) return null;
-      targetKind = 'group';
-      targetName = parsed.smartGroup;
+      routeKey = parsed.smartGroup;
       groupRouteKind = 'mcp_smart';
     } else if (parsed.kind === 'target' && parsed.name) {
-      const [group, server] = await Promise.all([
-        getGroupDao().findByName(parsed.name),
-        getServerDao().findById(parsed.name),
-      ]);
-      if (group) {
-        targetKind = 'group';
-        targetName = group.name;
-      } else if (server) {
-        targetKind = 'server';
-        targetName = server.name;
-      } else {
-        return null;
-      }
+      routeKey = parsed.name;
     } else {
       return null;
+    }
+
+    // Resolve group routes the same way runtime routing does: group UUIDs are
+    // valid route keys, and group name routes honor enableGroupNameRoute and
+    // group/server name-conflict policy.
+    const routeGroup = await findRouteGroup(routeKey);
+    if (routeGroup) {
+      if (
+        !canAccessGroupRoute(routeGroup as IGroup, user) ||
+        !(await isGroupRouteEnabled(routeGroup, routeKey, systemConfig?.routing))
+      ) {
+        return null;
+      }
+      targetKind = 'group';
+      targetName = routeGroup.name;
+    } else {
+      if (parsed.kind === 'smart') return null;
+      const server = await getServerDao().findById(routeKey);
+      if (!server) return null;
+      targetKind = 'server';
+      targetName = server.name;
     }
 
     if (targetKind === 'server') {
@@ -338,8 +348,7 @@ export const resolveOAuthCredentialTarget = async (
       return { kind: 'server', name: targetName, servers: [server] };
     }
 
-    const group = await getGroupDao().findByName(targetName);
-    if (!group || !canAccessGroupRoute(group as IGroup, user)) return null;
+    const group = routeGroup!;
     const entryNames = (group.servers ?? []).map((entry) =>
       typeof entry === 'string' ? entry : entry?.name,
     );
