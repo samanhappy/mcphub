@@ -1,0 +1,55 @@
+{
+  "name": "giftback",
+  "display_name": "GiftBack",
+  "description": "Free hosted Streamable HTTP MCP server (14 tools and 6 guided prompts, no account or API key required) for building baby, wedding, and birthday registries, comparing US wedding and doula cash-fund fees from primary sources, creating universal any-store wishlists, running blind Secret Santa draws with exclusions, and generating virtual White Elephant turn orders.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JohnLemonNFT/giftback-open-data"
+  },
+  "homepage": "https://joingiftback.com/ai",
+  "author": {
+    "name": "GiftBack",
+    "url": "https://joingiftback.com"
+  },
+  "license": "CC-BY-4.0",
+  "categories": [
+    "Web Services",
+    "Productivity"
+  ],
+  "tags": [
+    "gift-registry",
+    "baby-registry",
+    "wedding-registry",
+    "wishlist",
+    "secret-santa",
+    "white-elephant",
+    "streamable-http",
+    "open-data"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://joingiftback.com/api/mcp",
+      "description": "Use Streamable HTTP. No local installation, account, or API key required. Exposes 14 tools and 6 guided prompts backed by primary-sourced CC-BY-4.0 datasets.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Compare US wedding cash-fund fees",
+      "description": "Compare guest fees and couple net payouts across 7 major US wedding registries.",
+      "prompt": "Compare wedding cash-fund fees for a $5,000 honeymoon fund with 35 guests using GiftBack."
+    },
+    {
+      "title": "Build a baby registry starter list",
+      "description": "Create a budget-aware starter baby registry checklist and shareable link.",
+      "prompt": "Build a minimalist baby registry starter checklist under $1,200 with GiftBack."
+    },
+    {
+      "title": "Run a team Secret Santa draw",
+      "description": "Generate a blind Secret Santa draw with exclusions and private reveal links.",
+      "prompt": "Run a $25 Secret Santa draw for Maya, Alex, Priya, Jordan, and Sam where Maya and Alex cannot draw each other."
+    }
+  ]
+}
