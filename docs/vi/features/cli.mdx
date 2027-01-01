@@ -93,6 +93,8 @@ mcphub servers toggle fetch        # đảo trạng thái hiện tại
 mcphub servers reload fetch
 ```
 
+`servers toggle` chỉ nhận đúng một tên máy chủ. Nếu có đối số thừa, chẳng hạn khi gõ nhầm `fetch --off` thành `fetch --of`, CLI sẽ báo lỗi cú pháp trước khi gửi yêu cầu đến hub. Để tắt máy chủ, hãy dùng `--off` hoặc `--on=false`.
+
 ### `groups`
 
 ```bash

@@ -93,6 +93,8 @@ mcphub servers toggle fetch        # flip the current state
 mcphub servers reload fetch
 ```
 
+`servers toggle` takes exactly one server name. If you pass extra arguments, for example by typing `fetch --of` instead of `fetch --off`, the CLI reports a usage error before contacting the hub. To disable a server, use `--off` or `--on=false`.
+
 ### `groups`
 
 ```bash

@@ -93,6 +93,8 @@ mcphub servers toggle fetch        # 切换当前状态
 mcphub servers reload fetch
 ```
 
+`servers toggle` 只接受一个服务器名称。如果传入多余的参数，例如把 `fetch --off` 写成 `fetch --of`，CLI 会提示用法错误，不会向 MCPHub 发送请求。要停用服务器，请使用 `--off` 或 `--on=false`。
+
 ### `groups`
 
 ```bash
