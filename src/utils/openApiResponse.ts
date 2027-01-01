@@ -62,6 +62,11 @@ const EXPLICIT_TEXT_MEDIA_TYPES = new Set([
   'application/x-yaml',
   'application/ndjson',
   'application/x-ndjson',
+  'application/jsonl',
+  'application/x-jsonlines',
+  'application/json-seq',
+  'application/toml',
+  'application/sql',
   'application/csv',
 ]);
 
@@ -169,6 +174,8 @@ function isTextMediaType(mimeType: string): boolean {
   if (mimeType.startsWith('text/')) return true;
   if (EXPLICIT_TEXT_MEDIA_TYPES.has(mimeType)) return true;
   if (mimeType.endsWith('+xml') && !mimeType.startsWith('image/')) return true;
+  // RFC 9512, such as `application/openapi+yaml`.
+  if (mimeType.endsWith('+yaml')) return true;
   return false;
 }
 
