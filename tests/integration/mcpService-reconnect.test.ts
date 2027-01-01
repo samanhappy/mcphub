@@ -157,6 +157,7 @@ jest.mock('../../src/dao/index.js', () => ({
   })),
   getBuiltinPromptDao: jest.fn(() => ({
     findEnabled: jest.fn(async () => []),
+    findByName: jest.fn(async () => undefined),
   })),
   getBuiltinResourceDao: jest.fn(() => ({
     findEnabled: jest.fn(async () => []),
@@ -793,6 +794,105 @@ describe('mcpService reconnect config integration', () => {
       else process.env.MCPHUB_TEST_RECONNECT_TOKEN = previousToken;
       mcpService.setServerInfosForTest([]);
     }
+  });
+
+  describe('prompt and resource reads after an upstream restart', () => {
+    const sessionGone = { status: 404 };
+    const uri = 'clock://now';
+    const sources = {
+      prompt: {
+        method: 'getPrompt' as const,
+        answer: { messages: [{ role: 'user', content: { type: 'text', text: 'It is noon' } }] },
+        read: (extra: object) =>
+          mcpService.handleGetPromptRequest({ params: { name: 'clock-server::tell_time' } }, extra),
+      },
+      resource: {
+        method: 'readResource' as const,
+        answer: { contents: [{ uri, text: 'It is noon' }] },
+        read: (extra: object) => mcpService.handleReadResourceRequest({ params: { uri } }, extra),
+      },
+    };
+    const extra = { sessionId: 'reads' };
+
+    const serve = (method: 'getPrompt' | 'readResource', oldRead: jest.Mock, more = {}) => {
+      const info = createServerInfo(jest.fn()) as any;
+      info.client[method] = oldRead;
+      info.prompts = [{ name: 'clock-server::tell_time' }];
+      info.resources = [{ uri, name: 'now' }];
+      Object.assign(info, more);
+      mcpService.setServerInfosForTest([info]);
+      return info;
+    };
+
+    beforeEach(() => {
+      const fresh = mockReconnectClient as any;
+      fresh.getPrompt = jest.fn().mockResolvedValue(sources.prompt.answer);
+      fresh.readResource = jest.fn().mockResolvedValue(sources.resource.answer);
+    });
+
+    afterEach(() => {
+      delete (mockReconnectClient as any).getPrompt;
+      delete (mockReconnectClient as any).readResource;
+      mcpService.setServerInfosForTest([]);
+    });
+
+    it.each(['prompt', 'resource'] as const)('reconnects and reads the %s', async (kind) => {
+      const { method, answer, read } = sources[kind];
+      const info = serve(method, jest.fn().mockRejectedValue(sessionGone));
+
+      expect(await read(extra)).toMatchObject(answer);
+      expect(await read(extra)).toMatchObject(answer);
+
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      expect(info.initialClientClose).toHaveBeenCalledTimes(1);
+      expect(info.client).toBe(mockReconnectClient);
+      expect(info.status).toBe('connected');
+      // The restarted server may have other tools, and no tool call will notice now.
+      expect(mockReconnectClient.listTools).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens one connection for reads that fail together', async () => {
+      const info = serve('getPrompt', jest.fn().mockRejectedValue(sessionGone));
+      info.client.readResource = jest.fn().mockRejectedValue(sessionGone);
+
+      const [prompt, resource] = await Promise.all([
+        sources.prompt.read(extra),
+        sources.resource.read(extra),
+      ]);
+
+      expect(prompt).toMatchObject(sources.prompt.answer);
+      expect(resource).toMatchObject(sources.resource.answer);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads once more at most', async () => {
+      serve('getPrompt', jest.fn().mockRejectedValue(sessionGone));
+      (mockReconnectClient as any).getPrompt.mockRejectedValue(sessionGone);
+
+      expect(await sources.prompt.read(extra)).toMatchObject({ isError: true });
+      expect((mockReconnectClient as any).getPrompt).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+    });
+
+    it('marks the server disconnected when it cannot reconnect', async () => {
+      const info = serve('getPrompt', jest.fn().mockRejectedValue(sessionGone));
+      mockReconnectClient.connect.mockRejectedValueOnce(new Error('still starting'));
+
+      expect(await sources.prompt.read(extra)).toMatchObject({ isError: true });
+      expect(info.status).toBe('disconnected');
+      expect(info.error).toContain('still starting');
+    });
+
+    it.each([
+      ['another error', { status: 400 }, {}],
+      ['a personal connection', sessionGone, { requestScoped: true }],
+    ])('keeps the connection on %s', async (_case, error, more) => {
+      const info = serve('getPrompt', jest.fn().mockRejectedValue(error), more);
+
+      expect(await sources.prompt.read(extra)).toMatchObject({ isError: true });
+      expect(mockReconnectClient.connect).not.toHaveBeenCalled();
+      expect(info.initialClientClose).not.toHaveBeenCalled();
+    });
   });
 
   describe('SSE tool call failures', () => {

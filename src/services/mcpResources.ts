@@ -61,6 +61,7 @@ interface ResourceRoutingDependencies {
   ): Promise<UpstreamResourceTemplate[] | undefined>;
   beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
   ensureServerReady(info: ServerInfo): Promise<void>;
+  readWithReconnect<T>(info: ServerInfo, read: (client: Client) => Promise<T>): Promise<T>;
 }
 
 // Normalize resource payload to avoid nullable DB fields violating MCP schema
@@ -94,6 +95,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
     refreshServerResourceTemplatesCache,
     beginOnDemandToolCall,
     ensureServerReady,
+    readWithReconnect,
   } = dependencies;
 
   const handleListResourcesRequestImpl = async (_: any, extra: any) => {
@@ -442,6 +444,10 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
       const readOptions = RequestContextService.getInstance().getRequestContext()?.stateless
         ? { cacheMode: 'bypass' as const }
         : undefined;
+      const readFrom = (info: ServerInfo) =>
+        readWithReconnect(info, (client) =>
+          readOptions ? client.readResource({ uri }, readOptions) : client.readResource({ uri }),
+        );
 
       if (server) {
         // A widget URI the upstream also lists in resources/list is read here, not in
@@ -455,9 +461,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
           }
           server.lastUsedAt = Date.now();
           if (!server.client) throw new Error(`Resource not found: ${uri}`);
-          result = readOptions
-            ? await server.client.readResource({ uri }, readOptions)
-            : await server.client.readResource({ uri });
+          result = await readFrom(server);
         } finally {
           releaseOnDemandRead?.();
         }
@@ -504,9 +508,7 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
             if (!candidate.client) {
               continue;
             }
-            const candidateResult = readOptions
-              ? await candidate.client.readResource({ uri }, readOptions)
-              : await candidate.client.readResource({ uri });
+            const candidateResult = await readFrom(candidate);
             if (candidateResult && Array.isArray(candidateResult.contents)) {
               result = candidateResult;
               break;
@@ -541,13 +543,10 @@ export const createResourceHandlers = (dependencies: ResourceRoutingDependencies
             }
             templateServer.lastUsedAt = Date.now();
           }
-          const client = templateServer.client;
-          if (!client) {
+          if (!templateServer.client) {
             throw new Error(`Resource not found: ${uri}`);
           }
-          result = readOptions
-            ? await client.readResource({ uri }, readOptions)
-            : await client.readResource({ uri });
+          result = await readFrom(templateServer);
         } finally {
           releaseOnDemandRead?.();
         }
