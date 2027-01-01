@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import { AddressInfo } from 'net';
@@ -59,24 +59,23 @@ describe('mcphub CLI dispatcher', () => {
     fs.rmSync(homeDir, { recursive: true, force: true });
   });
 
+  const cliEnv = (): NodeJS.ProcessEnv => ({
+    ...process.env,
+    HOME: homeDir,
+    XDG_CONFIG_HOME: path.join(homeDir, 'config'),
+    XDG_DATA_HOME: path.join(homeDir, 'data'),
+    MCPHUB_URL: baseUrl,
+    MCPHUB_TOKEN: 'test-token',
+    MCPHUB_TOKEN_KIND: undefined,
+    NO_COLOR: '1',
+  });
+
   const runCli = (args: string[]): Promise<CliResult> =>
     new Promise((resolve) => {
       execFile(
         tsxBin,
         [mainPath, ...args],
-        {
-          cwd: projectRoot,
-          env: {
-            ...process.env,
-            HOME: homeDir,
-            XDG_CONFIG_HOME: path.join(homeDir, 'config'),
-            XDG_DATA_HOME: path.join(homeDir, 'data'),
-            MCPHUB_URL: baseUrl,
-            MCPHUB_TOKEN: 'test-token',
-            MCPHUB_TOKEN_KIND: undefined,
-            NO_COLOR: '1',
-          },
-        },
+        { cwd: projectRoot, env: cliEnv() },
         (error, stdout, stderr) => {
           const code = error ? (typeof error.code === 'number' ? error.code : 1) : 0;
           resolve({ code, stdout, stderr });
@@ -264,5 +263,27 @@ describe('mcphub CLI dispatcher', () => {
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain('mcphub export [--out <path>]');
     expect(JSON.parse(result.stdout)).toEqual({ mcpServers: {} });
+  }, 30000);
+
+  it('exits quietly when stdout is closed before the output ends, as `| head` does', async () => {
+    // More rows than a pipe buffers, so the CLI is still writing when the reader leaves.
+    response = {
+      success: true,
+      data: Array.from({ length: 5000 }, (_, i) => ({ name: `server-${i}`, status: 'connected' })),
+    };
+
+    const result = await new Promise<CliResult>((resolve) => {
+      const child = spawn(tsxBin, [mainPath, 'servers', 'list'], {
+        cwd: projectRoot,
+        env: cliEnv(),
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk) => (stderr += chunk));
+      child.stdout.once('data', () => child.stdout.destroy());
+      child.on('close', (code) => resolve({ code: code ?? 1, stdout: '', stderr }));
+    });
+
+    expect(result.stderr).toBe('');
+    expect(result.code).toBe(0);
   }, 30000);
 });
