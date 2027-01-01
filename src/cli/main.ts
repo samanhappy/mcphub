@@ -27,7 +27,22 @@ const SUBCOMMAND_LOADERS: Record<string, () => Promise<CommandModule>> = {
   cache: () => import('./commands/cache.js'),
 };
 
+let handlesBrokenPipe = false;
+
+// A reader such as `head` can close stdout while rows are still being written.
+// Node reports that as an EPIPE error event, and an unhandled one ends the
+// process with a stack trace.
+function exitOnBrokenPipe(): void {
+  if (handlesBrokenPipe) return;
+  handlesBrokenPipe = true;
+  process.stdout.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EPIPE') process.exit();
+    throw error;
+  });
+}
+
 export async function runCli(argv: string[]): Promise<void> {
+  exitOnBrokenPipe();
   const { globalFlags, rest } = parseGlobalFlags(argv);
   const command = rest.shift();
 
