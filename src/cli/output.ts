@@ -33,22 +33,31 @@ export function printWarn(text: string): void {
 }
 
 // Minimal column-aligned table printer. Renders to stdout. Columns are sized
-// by the widest cell in each column; values are coerced via String().
+// by the widest cell in each column; values are coerced via String(). Each
+// cell is printed on one line, so a multi-line tool description does not
+// split its row.
 export function printTable(rows: Array<Record<string, unknown>>, columns: string[]): void {
   if (rows.length === 0) {
     printLine(dim('(empty)'));
     return;
   }
-  const widths = columns.map((col) =>
-    Math.max(col.length, ...rows.map((r) => String(r[col] ?? '').length)),
+  const cells = rows.map((row) =>
+    columns.map((col) =>
+      String(row[col] ?? '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    ),
   );
-  const renderRow = (cells: string[]): string =>
-    cells.map((cell, i) => cell.padEnd(widths[i])).join('  ');
+  const widths = columns.map((col, i) =>
+    Math.max(col.length, ...cells.map((row) => row[i].length)),
+  );
+  const renderRow = (row: string[]): string =>
+    row.map((cell, i) => cell.padEnd(widths[i])).join('  ');
 
   printLine(bold(renderRow(columns)));
   printLine(dim(renderRow(widths.map((w) => '-'.repeat(w)))));
-  for (const row of rows) {
-    printLine(renderRow(columns.map((col) => String(row[col] ?? ''))));
+  for (const row of cells) {
+    printLine(renderRow(row));
   }
 }
 
