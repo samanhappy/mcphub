@@ -1,3 +1,4 @@
+import type { Client } from '../clients/mcpSdkClient.js';
 import type { IGroupServerConfig, ServerInfo } from '../types/index.js';
 import type { FilteredGroupServersResult } from '../types/mcpRouting.js';
 import { getBuiltinPromptDao, getServerDao } from '../dao/index.js';
@@ -32,6 +33,7 @@ interface PromptRoutingDependencies {
   classifyUnavailableReason(name: string): string;
   beginOnDemandToolCall(info: ServerInfo): (() => void) | undefined;
   ensureServerReady(info: ServerInfo): Promise<void>;
+  readWithReconnect<T>(info: ServerInfo, read: (client: Client) => Promise<T>): Promise<T>;
 }
 
 // Normalize prompt payload to satisfy MCP ListPrompts response schema
@@ -60,6 +62,7 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
     classifyUnavailableReason,
     beginOnDemandToolCall,
     ensureServerReady,
+    readWithReconnect,
   } = dependencies;
 
   // Idle on-demand servers keep their cached prompts; prompts/get wakes them.
@@ -228,7 +231,9 @@ export const createPromptHandlers = (dependencies: PromptRoutingDependencies) =>
         if (server.config?.startOnDemand && !server.client) {
           await ensureServerReady(server);
         }
-        const prompt = await server.client?.getPrompt(promptParams);
+        const prompt =
+          server.client &&
+          (await readWithReconnect(server, (client) => client.getPrompt(promptParams)));
         logger.log('Received prompt', summarizePromptForLogging(prompt));
         if (!prompt) {
           throw new Error(`Prompt not found: ${cleanPromptName}`);

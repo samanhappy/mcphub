@@ -3267,6 +3267,165 @@ const refreshCapabilitiesAfterFailedCall = async (info: ServerInfo): Promise<voi
   }
 };
 
+interface FreshConnection {
+  client: Client;
+  transport: NonNullable<ServerInfo['transport']>;
+  config: ServerConfig;
+}
+
+/** Connect to a remote server again with its current configuration. */
+const openFreshConnection = async (
+  serverInfo: ServerInfo,
+  cause: unknown,
+): Promise<FreshConnection> => {
+  const rawConfig = await getServerDao().findById(serverInfo.name);
+  if (!rawConfig) {
+    throw new Error(`Server configuration not found for: ${serverInfo.name}`, { cause });
+  }
+
+  // Match initial connection expansion before URL validation and transport creation.
+  const config = await expandServerConfig(rawConfig);
+  const createTransport = () =>
+    createTransportFromConfig(serverInfo.name, config, serverInfo.principalUsername);
+  const transport = await createTransport();
+  const client = createUpstreamMcpClient(serverInfo.name, () => serverInfo, config);
+
+  // The new transport outlives the request that needed it.
+  await withServerLogContext(serverInfo.name, () =>
+    connectClientWithDiagnostics(
+      client,
+      transport,
+      resolveUpstreamProtocolMode(config) === 'auto'
+        ? { ...(serverInfo.options || {}), legacyFallbackTransport: createTransport }
+        : serverInfo.options || {},
+    ),
+  );
+  // A legacy retry after a failed probe connects on a fresh transport.
+  return { client, transport: (client.transport as any) ?? transport, config };
+};
+
+/** Put a fresh connection in the place of the one that all sessions share. */
+const replaceSharedConnection = async (
+  serverInfo: ServerInfo,
+  { client, transport, config }: FreshConnection,
+  oldTransport: { close(): unknown } | undefined,
+): Promise<void> => {
+  if (serverInfo.keepAliveIntervalId) {
+    clearInterval(serverInfo.keepAliveIntervalId);
+    serverInfo.keepAliveIntervalId = undefined;
+  }
+  const replacedClient = serverInfo.client;
+  if (replacedClient) replacedClient.onclose = undefined;
+  await resourceSubscriptions
+    .handleServerClosed(serverInfo.name, { permanent: false })
+    .catch(() => undefined);
+  try {
+    replacedClient?.close();
+  } catch {
+    /* empty */
+  }
+  try {
+    oldTransport?.close();
+  } catch {
+    /* empty */
+  }
+
+  serverInfo.client = client;
+  serverInfo.transport = transport;
+  serverInfo.status = 'connected';
+  serverInfo.supportsResourceSubscribe = isHubSelfConnection(client)
+    ? false
+    : client.getServerCapabilities?.()?.resources?.subscribe === true;
+  setupServerKeepAlive(serverInfo, config);
+  void resourceSubscriptions.handleServerConnected(serverInfo);
+};
+
+const reloadToolsAfterReconnect = async (serverInfo: ServerInfo, client: Client): Promise<void> => {
+  try {
+    const tools = await client.listTools({}, serverInfo.options || {});
+    updateServerToolsCache(serverInfo, tools.tools);
+  } catch (listToolsError) {
+    logger.warn('Failed to reload tools after reconnection', {
+      serverName: serverInfo.name,
+      error: summarizeErrorForLogging(listToolsError),
+    });
+    // Continue anyway, as the connection might still work for the current request
+  }
+};
+
+const recordFailedReconnect = (serverInfo: ServerInfo, error: unknown): void => {
+  serverInfo.status = 'disconnected';
+  serverInfo.error = `Failed to reconnect: ${formatErrorForLogging(error)}`;
+  if (serverInfo.config) setupServerKeepAlive(serverInfo, serverInfo.config);
+};
+
+// Reads that fail together share one reconnect.
+const readReconnects = new WeakMap<ServerInfo, Promise<void>>();
+
+/**
+ * Run a prompt or resource read. An upstream that restarted has forgotten the session and
+ * rejects it with 404, and an expired token gives 401: reconnect as tool calls do, then
+ * read once more.
+ */
+const readWithReconnect = async <T>(
+  serverInfo: ServerInfo,
+  read: (client: Client) => Promise<T>,
+): Promise<T> => {
+  const { client, transport } = serverInfo;
+  if (!client) {
+    throw new Error(`Client not found for server: ${serverInfo.name}`);
+  }
+  try {
+    return await read(client);
+  } catch (error) {
+    // The same connections that tool calls leave alone.
+    if (
+      isReplicaMode() ||
+      serverInfo.requestScoped ||
+      hasPersonalAuthentication(serverInfo.config) ||
+      !(
+        transport instanceof StreamableHTTPClientTransport ||
+        transport instanceof SSEClientTransport
+      ) ||
+      !isRecoverableHttp4xxError(error)
+    ) {
+      throw error;
+    }
+
+    if (serverInfo.client === client) {
+      let reconnect = readReconnects.get(serverInfo);
+      if (!reconnect) {
+        logger.warn(`HTTP 40x error on a read from server ${serverInfo.name}, reconnecting`);
+        reconnect = (async () => {
+          try {
+            const fresh = await openFreshConnection(serverInfo, error);
+            if (serverInfo.client !== client) {
+              // A tool call or a reload replaced the connection meanwhile.
+              fresh.client.close();
+              return;
+            }
+            await replaceSharedConnection(serverInfo, fresh, transport);
+            await reloadToolsAfterReconnect(serverInfo, fresh.client);
+          } catch (reconnectError) {
+            logger.error('Failed to reconnect to server', {
+              serverName: serverInfo.name,
+              error: summarizeErrorForLogging(reconnectError),
+            });
+            if (serverInfo.client === client) recordFailedReconnect(serverInfo, reconnectError);
+          } finally {
+            readReconnects.delete(serverInfo);
+          }
+        })();
+        readReconnects.set(serverInfo, reconnect);
+      }
+      await reconnect;
+    }
+
+    if (!serverInfo.client || serverInfo.client === client) throw error;
+    return await read(serverInfo.client);
+  }
+};
+
 // Helper function to handle client.callTool with reconnection logic
 const callToolWithReconnectInner = async (
   serverInfo: ServerInfo,
@@ -3401,42 +3560,8 @@ const callToolWithReconnectInner = async (
         );
 
         try {
-          const rawConfig = await getServerDao().findById(serverInfo.name);
-          if (!rawConfig) {
-            throw new Error(`Server configuration not found for: ${serverInfo.name}`, {
-              cause: error,
-            });
-          }
-
-          // Match initial connection expansion before URL validation and transport creation.
-          const server = await expandServerConfig(rawConfig);
-          let newTransport = await createTransportFromConfig(
-            serverInfo.name,
-            server,
-            serverInfo.principalUsername,
-          );
-          const newClient = createUpstreamMcpClient(serverInfo.name, () => serverInfo, server);
-
-          // Reconnect with new transport, which outlives this tool call
-          await withServerLogContext(serverInfo.name, () =>
-            connectClientWithDiagnostics(
-              newClient,
-              newTransport,
-              resolveUpstreamProtocolMode(server) === 'auto'
-                ? {
-                    ...(serverInfo.options || {}),
-                    legacyFallbackTransport: () =>
-                      createTransportFromConfig(
-                        serverInfo.name,
-                        server,
-                        serverInfo.principalUsername,
-                      ),
-                  }
-                : serverInfo.options || {},
-            ),
-          );
-          // A legacy retry after a failed probe connects on a fresh transport.
-          newTransport = (newClient.transport as any) ?? newTransport;
+          const fresh = await openFreshConnection(serverInfo, error);
+          const { client: newClient, transport: newTransport } = fresh;
 
           if (isolated) {
             // Isolated path: close only this session's stale connection and
@@ -3456,34 +3581,7 @@ const callToolWithReconnectInner = async (
             setSessionIsolatedClient(isolated.sessionId, serverInfo.name, newClient, newTransport);
           } else {
             // Shared path: tear down and replace the shared connection.
-            if (serverInfo.keepAliveIntervalId) {
-              clearInterval(serverInfo.keepAliveIntervalId);
-              serverInfo.keepAliveIntervalId = undefined;
-            }
-            const replacedClient = serverInfo.client;
-            if (replacedClient) replacedClient.onclose = undefined;
-            await resourceSubscriptions
-              .handleServerClosed(serverInfo.name, { permanent: false })
-              .catch(() => undefined);
-            try {
-              replacedClient?.close();
-            } catch {
-              /* empty */
-            }
-            try {
-              transport.close();
-            } catch {
-              /* empty */
-            }
-
-            serverInfo.client = newClient;
-            serverInfo.transport = newTransport;
-            serverInfo.status = 'connected';
-            serverInfo.supportsResourceSubscribe = isHubSelfConnection(newClient)
-              ? false
-              : newClient.getServerCapabilities?.()?.resources?.subscribe === true;
-            setupServerKeepAlive(serverInfo, server);
-            void resourceSubscriptions.handleServerConnected(serverInfo);
+            await replaceSharedConnection(serverInfo, fresh, transport);
           }
 
           // Point the local refs at the new connection for the next attempt.
@@ -3496,17 +3594,7 @@ const callToolWithReconnectInner = async (
             reconnectedAfterUnauthorized = true;
           }
 
-          // Reload tools list after reconnection
-          try {
-            const tools = await newClient.listTools({}, serverInfo.options || {});
-            updateServerToolsCache(serverInfo, tools.tools);
-          } catch (listToolsError) {
-            logger.warn('Failed to reload tools after reconnection', {
-              serverName: serverInfo.name,
-              error: summarizeErrorForLogging(listToolsError),
-            });
-            // Continue anyway, as the connection might still work for the current tool
-          }
+          await reloadToolsAfterReconnect(serverInfo, newClient);
 
           logger.log(`Successfully reconnected to server: ${serverInfo.name}`);
 
@@ -3518,11 +3606,7 @@ const callToolWithReconnectInner = async (
             error: summarizeErrorForLogging(reconnectError),
           });
 
-          if (!isolated) {
-            serverInfo.status = 'disconnected';
-            serverInfo.error = `Failed to reconnect: ${formatErrorForLogging(reconnectError)}`;
-            if (serverInfo.config) setupServerKeepAlive(serverInfo, serverInfo.config);
-          }
+          if (!isolated) recordFailedReconnect(serverInfo, reconnectError);
 
           // If this was the last attempt, throw the original error
           if (attempt === maxRetries) {
@@ -6211,6 +6295,7 @@ const { handleGetPromptRequestImpl, handleListPromptsRequestImpl } = createPromp
   classifyUnavailableReason,
   beginOnDemandToolCall,
   ensureServerReady,
+  readWithReconnect,
 });
 
 const {
@@ -6231,6 +6316,7 @@ const {
   refreshServerResourceTemplatesCache,
   beginOnDemandToolCall,
   ensureServerReady,
+  readWithReconnect,
 });
 
 // Preserve credential-safe errors for personal clients in every discovery scope.
