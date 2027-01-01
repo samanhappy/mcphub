@@ -1,0 +1,30 @@
+{
+  "name": "infron-docs",
+  "display_name": "Infron Docs",
+  "description": "Search Infron's API guides and retrieve pages on model IDs, provider routing and usage fields. Queries and page requests go to GitBook. The separate sendFeedback tool submits feedback to the documentation team.",
+  "homepage": "https://infron.ai/docs",
+  "categories": [
+    "Dev Tools",
+    "Knowledge Base"
+  ],
+  "tags": [
+    "api-documentation",
+    "inference",
+    "model-routing"
+  ],
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://infronai.gitbook.io/docs/~gitbook/mcp",
+      "description": "Hosted Streamable HTTP. Search and page retrieval need no local package, account, API key or paid inference. Keep private data out of queries and feedback.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check route selection",
+      "description": "Find how to constrain fallback providers.",
+      "prompt": "Find the Infron provider routing guide and explain the difference between order and allow_fallbacks."
+    }
+  ]
+}
