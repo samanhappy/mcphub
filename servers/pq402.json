@@ -1,0 +1,283 @@
+{
+  "name": "pq402",
+  "display_name": "PQ402",
+  "description": "Lets an AI agent pay HTTP 402 requests with post-quantum (ML-DSA-44) signatures on a Solana test network, under a spending limit, and check the signed receipts (ML-DSA-65). It can also show whether a Solana Mainnet address exposes its public key. Beta, with no independent security audit. Payments run only on Solana Edgenet, a temporary test network whose SOL has no value, or on a local simulator. It does not pay on Mainnet. Runs locally with Node.js 20.19 or later. Needs no account, login or API key, and costs nothing: payments use test SOL. Wallet files are saved unencrypted on this computer.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pq402/pq402"
+  },
+  "homepage": "https://github.com/pq402/pq402/tree/main/packages/mcp",
+  "author": {
+    "name": "PQ402"
+  },
+  "license": "MIT",
+  "categories": [
+    "Finance",
+    "Dev Tools"
+  ],
+  "tags": [
+    "x402",
+    "payments",
+    "post-quantum",
+    "ml-dsa",
+    "solana",
+    "testnet",
+    "receipts"
+  ],
+  "arguments": {
+    "PQ402_MAX_LAMPORTS": {
+      "description": "The most one payment can cost, in lamports of test SOL. Must not be empty. The default is 10000000 (0.01 SOL).",
+      "required": false,
+      "example": "10000000"
+    },
+    "PQ402_KEY_DIR": {
+      "description": "Where wallet files are saved. An absolute path to a directory that only you can open. The default is ~/.pq402/keys.",
+      "required": false,
+      "example": "/home/me/.pq402/keys"
+    },
+    "PQ402_API": {
+      "description": "The facilitator to trust. The default is the hosted one.",
+      "required": false,
+      "example": "https://pq402.com/api/v1"
+    }
+  },
+  "installations": {
+    "npm": {
+      "type": "npm",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@pq402xyz/mcp"
+      ],
+      "package": "@pq402xyz/mcp",
+      "env": {
+        "PQ402_MAX_LAMPORTS": "10000000"
+      },
+      "description": "Runs locally over stdio. Needs Node.js 20.19 or later.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check the test network",
+      "description": "See whether payments can be settled right now.",
+      "prompt": "Is PQ402 able to settle payments at the moment?"
+    },
+    {
+      "title": "Pay for a request",
+      "description": "Pay a demo URL with test SOL and check the receipt.",
+      "prompt": "Pay for https://pq402.com/api/v1/demo/protected and verify the receipt."
+    },
+    {
+      "title": "Create a test wallet",
+      "description": "Create an ML-DSA-44 wallet for the test network.",
+      "prompt": "Create a new PQ402 wallet and show me its address."
+    }
+  ],
+  "tools": [
+    {
+      "name": "pq402_check_wallet",
+      "description": "Reports whether a Solana Mainnet address exposes an Ed25519 public key. Sends the address to pq402.com, which reads its public record. Only pass a public address, never a seed phrase or secret key.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "A Solana Mainnet address in base58"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pq402_status",
+      "description": "Shows whether the PQ402 facilitator at pq402.com can settle payments now, which network it uses, and which key signs its receipts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pq402_keygen",
+      "description": "Creates an ML-DSA-44 wallet and saves its key to a new file on this computer. Returns the address, the public key and the file's path, never the seed. The file is not encrypted. The wallet works only on Solana Edgenet and the local simulator: never send Mainnet funds to it. It starts empty. pq402_pay_edgenet doesn't need one: without it, a temporary wallet is funded and used.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pq402_verify_receipt",
+      "description": "Checks a PQ402 receipt's ML-DSA-65 signature and who signed it. Works offline. A valid receipt from a trusted signer shows that the facilitator saw the payment confirmed. It doesn't show that the seller delivered anything.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "fields": {
+                    "type": "object",
+                    "properties": {
+                      "mode": {
+                        "type": "string"
+                      },
+                      "network": {
+                        "type": "string"
+                      },
+                      "transaction": {
+                        "type": "string"
+                      },
+                      "payer": {
+                        "type": "string"
+                      },
+                      "payTo": {
+                        "type": "string"
+                      },
+                      "amount": {
+                        "type": "string"
+                      },
+                      "asset": {
+                        "type": "string"
+                      },
+                      "resource": {
+                        "type": "string"
+                      },
+                      "settledAt": {
+                        "type": "string"
+                      },
+                      "authorizationHash": {
+                        "type": "string"
+                      },
+                      "qavviCapsuleReview": {
+                        "type": "string"
+                      },
+                      "qavviVerdict": {
+                        "description": "The verdict of an optional @qavvi/capsules review"
+                      },
+                      "splits": {
+                        "maxItems": 3,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "payTo": {
+                              "type": "string"
+                            },
+                            "bps": {
+                              "type": "number"
+                            },
+                            "amount": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "payTo",
+                            "bps",
+                            "amount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "order": {
+                        "description": "Digest of the checkout order that was paid for",
+                        "type": "string"
+                      },
+                      "transactionDigest": {
+                        "description": "Digest of the exact Mainnet transaction that the payer authorized",
+                        "type": "string"
+                      },
+                      "messageSha256": {
+                        "type": "string"
+                      },
+                      "messageBlake3": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "network",
+                      "transaction",
+                      "payer",
+                      "payTo",
+                      "amount",
+                      "asset",
+                      "resource",
+                      "settledAt"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "signature": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "publicKey": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "hash": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fields",
+                  "signature",
+                  "publicKey",
+                  "hash"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "string",
+                "maxLength": 40000
+              }
+            ],
+            "description": "The receipt as an object, as JSON, or as the base64 value of the X-PQ402-RECEIPT header"
+          },
+          "trustedKey": {
+            "description": "Trust this key instead of pq402.com's: a facilitator's receiptPublicKey, from a source you trust, not from the receipt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "pq402_pay_edgenet",
+      "description": "Requests a URL with GET. If it answers HTTP 402, pays once with an ML-DSA-44 signature, checks the ML-DSA-65 receipt itself and returns the content. Payments use test SOL on Solana Edgenet, or a local simulator started with `pq402 dev`, never Mainnet. Pays at most 10000000 lamports, a limit only the user can raise. If a call times out, is cancelled or says unproven, it may have paid. Don't call this again for that URL: tell the user, who can look up the transaction ID at https://pq402.com/verify and decide. If it paid and no ID came back, the ID is in this server's log, which only the user can open. If the URL asks for no payment, only its status is returned.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "The URL to pay for: https, or http on localhost"
+          },
+          "maxLamports": {
+            "description": "Refuse a higher price, and show it. Nothing is paid then, so 1 shows the price of anything that costs more. Can only lower the limit of 10000000 lamports",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "from": {
+            "description": "Address of a wallet made by pq402_keygen. It must have test SOL in it: a new one is empty, and paying from it fails. Leave this out to pay from a temporary wallet that is funded for you",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "is_official": true
+}
