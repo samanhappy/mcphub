@@ -1800,12 +1800,6 @@ const createConnectGate = (limit: number): ConnectGate => {
   };
 };
 
-// Bumped by every initializeClientsFromSettings pass. Connections are started
-// fire-and-forget and settle long after the pass that started them returned, so
-// a callback needs to know whether a later pass has run before it writes its
-// result anywhere. See the `liveServerInfo` helper in that function.
-let initGeneration = 0;
-
 // Header-dependent discovery must never publish descriptors or embeddings globally.
 const requestDiscoveryInfos = new WeakSet<ServerInfo>();
 
@@ -3709,7 +3703,6 @@ const initializeClientsForPass = async (
   const nextServerInfos: ServerInfo[] = [];
   const preservedServerInfos = new Set<ServerInfo>();
   const stdioRecovery = options?.stdioRecovery;
-  const generation = stdioRecovery ? initGeneration : ++initGeneration;
   const concurrency = resolveStartupConcurrency();
   const connectGate = createConnectGate(concurrency);
   // Set once this pass swaps its entries into `serverInfos`. Until then a
@@ -4278,11 +4271,14 @@ const initializeClientsForPass = async (
         nextServerInfos.push(serverInfo);
       }
 
-      // Before publication this pass owns the entry. Once published, the
-      // live runtime must still own the client when discovery settles.
+      // Before publication this pass owns the entry, even if a later pass has
+      // started meanwhile: the entry is published with whatever is written here,
+      // so dropping the result would leave it on 'connecting' for good. Once
+      // published, the live runtime must still own the client when discovery
+      // settles.
       const liveServerInfo = (): ServerInfo | undefined => {
         if (stdioGrantForTransport.get(transport)?.revoked) return undefined;
-        if (!entriesPublished && generation === initGeneration) return serverInfo;
+        if (!entriesPublished) return serverInfo;
         const current = serverInfos.find((si) => si.name === name);
         return current?.client === client && current.enabled !== false ? current : undefined;
       };
@@ -4612,19 +4608,19 @@ const initializeClientsForPass = async (
   // server. Preserve the live entry (or its removal), not the old snapshot.
   const liveByName = new Map(serverInfos.map((info) => [info.name, info]));
   const originalEntries = new Set(existingServerInfos);
-  const displacedStdio: ServerInfo[] = [];
+  const displaced: ServerInfo[] = [];
   serverInfos = nextServerInfos.flatMap((info) => {
     const live = liveByName.get(info.name);
     if (preservedServerInfos.has(info)) return live ? [live] : [];
-    // This pass is rebuilding the entry, not preserving it. A recovery that
-    // published in the meantime owns a child that the caller never closed.
-    if (live && live !== info && !originalEntries.has(live) && isStdioServer(live.config)) {
-      displacedStdio.push(live);
+    // This pass is rebuilding the entry, not preserving it. A pass or recovery
+    // that published in the meantime owns a runtime the caller never closed.
+    if (live && live !== info && !originalEntries.has(live)) {
+      displaced.push(live);
     }
     return [info];
   });
   entriesPublished = true;
-  for (const info of displacedStdio) closeServerRuntime(info);
+  for (const info of displaced) closeServerRuntime(info);
   retainPublishedServerLogs();
   await revalidateAllRouteServers();
 
