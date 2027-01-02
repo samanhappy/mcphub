@@ -105,9 +105,18 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
       continue;
     }
 
+    const isStdio =
+      config.type === 'stdio' ||
+      (config.type === undefined && Boolean(config.command) && !config.route);
     if (config.proxySkills !== undefined) {
-      if (typeof config.proxySkills !== 'boolean' || config.type !== 'streamable-http') {
-        issues.push({ name, message: 'proxySkills must be a boolean on a streamable-http server.' });
+      if (
+        typeof config.proxySkills !== 'boolean' ||
+        (config.type !== 'streamable-http' && !isStdio)
+      ) {
+        issues.push({
+          name,
+          message: 'proxySkills must be a boolean on a streamable-http or stdio server.',
+        });
         continue;
       }
       normalizedConfig.proxySkills = config.proxySkills;
@@ -117,8 +126,7 @@ export const normalizeImportedServers = (parsed: ImportJsonFormat): NormalizeRes
         !['auto', 'legacy'].includes(config.protocolNegotiation) ||
         (config.protocolNegotiation === 'auto' &&
           config.type !== 'streamable-http' &&
-          config.type !== 'stdio' &&
-          !(config.type === undefined && config.command && !config.route))
+          !isStdio)
       ) {
         issues.push({
           name,

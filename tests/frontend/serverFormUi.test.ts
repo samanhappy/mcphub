@@ -123,6 +123,14 @@ describe('serverFormUi helpers', () => {
       });
     });
 
+    it.each(['stdio', 'streamable-http'] as const)(
+      'marks runtime configured when a %s server does not proxy Skills',
+      (serverType) => {
+        const formData = createBaseForm({ type: serverType, proxySkills: false });
+        expect(getServerFormConfiguredTabs({ formData, serverType }).runtime).toBe(true);
+      },
+    );
+
     it('marks runtime configured for a stdio server with a file staging adapter', () => {
       expect(
         getServerFormConfiguredTabs({

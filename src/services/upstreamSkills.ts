@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { ProtocolError } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { hasConnectionRelevantChange } from '../utils/connectionRelevantConfig.js';
+import { allowsSkillsProxy } from '../utils/mcpProtocol.js';
 import { expandServerConfig } from './serverConfigEnvironment.js';
 import { getServerDao } from '../dao/index.js';
 import type { ServerConfig, ServerInfo } from '../types/index.js';
@@ -62,11 +63,10 @@ export function skillCovers(entry: UpstreamSkill, target: string, isDirectory = 
 
 /** Whether a server of this kind can serve its Skills at all, connected or not. */
 export const canProxySkills = (config?: ServerConfig): config is ServerConfig =>
-  config?.type === 'streamable-http' &&
-  config.proxySkills !== false &&
+  allowsSkillsProxy(config) &&
   !requiresRequestCredentials(config) &&
-  !config.perSessionClient &&
-  !config.passthroughHeaders?.length;
+  !config?.perSessionClient &&
+  !config?.passthroughHeaders?.length;
 
 // Built for a single stateless request, after route and bearer filtering. Never
 // retain a manifest or a URI-to-server mapping across callers.

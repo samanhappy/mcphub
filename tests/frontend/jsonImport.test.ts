@@ -70,6 +70,29 @@ describe('protocol negotiation JSON import', () => {
   });
 });
 
+describe('Skills proxying JSON import', () => {
+  it.each([
+    { type: 'streamable-http' as const, url: 'https://example.com/mcp' },
+    { type: 'stdio' as const, command: 'node' },
+    { command: 'node' },
+  ])('retains proxySkills on %j', (config) => {
+    const result = normalizeImportedServers({
+      mcpServers: { server: { ...config, proxySkills: false } },
+    });
+    expect(result.issues).toEqual([]);
+    expect(result.servers[0].config.proxySkills).toBe(false);
+  });
+  it('reports proxySkills on other transports', () => {
+    const result = normalizeImportedServers({
+      mcpServers: {
+        remote: { type: 'sse', url: 'https://example.com/sse', proxySkills: false },
+      },
+    });
+    expect(result.servers).toEqual([]);
+    expect(result.issues[0].message).toContain('proxySkills');
+  });
+});
+
 describe('normalizeImportedServers metadata links (#1495)', () => {
   it('imports trimmed repository and documentation links', () => {
     const { servers, issues } = normalizeImportedServers({

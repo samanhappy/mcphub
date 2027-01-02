@@ -13,11 +13,14 @@ import { logger } from '../../src/utils/logger.js';
 
 describe('normalizeServerConfigForPersistence', () => {
   it.each([undefined, false, true])(
-    'preserves proxySkills=%s only for Streamable HTTP',
+    'preserves proxySkills=%s only for Streamable HTTP and STDIO',
     (proxySkills) => {
       const config = { url: 'https://example.com/mcp', proxySkills };
       expect(
         normalizeServerConfigForPersistence({ ...config, type: 'streamable-http' }).proxySkills,
+      ).toBe(proxySkills);
+      expect(
+        normalizeServerConfigForPersistence({ command: 'node', proxySkills }).proxySkills,
       ).toBe(proxySkills);
       expect(
         normalizeServerConfigForPersistence({ ...config, type: 'sse' }).proxySkills,

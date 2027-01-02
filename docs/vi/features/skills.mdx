@@ -7,7 +7,7 @@ Quản trị viên và người dùng được ủy quyền có thể xuất b�
 
 ## Đọc Skills từ máy chủ upstream
 
-Chuyển tiếp Skills được bật mặc định cho các máy chủ Streamable HTTP, kể cả máy chủ hiện có. Để tắt, hãy tắt **Vận hành & Nâng cao → Chuyển tiếp Skills từ máy chủ** hoặc đặt `proxySkills` thành `false` trong JSON của máy chủ. Hãy dùng thương lượng giao thức tự động và kết nối dùng chung, không dùng thông tin xác thực cá nhân, cô lập theo phiên hay header request được chuyển tiếp.
+Chuyển tiếp Skills được bật mặc định cho các máy chủ Streamable HTTP và STDIO, kể cả máy chủ hiện có. Để tắt, hãy tắt **Vận hành & Nâng cao → Chuyển tiếp Skills từ máy chủ** hoặc đặt `proxySkills` thành `false` trong JSON của máy chủ. Hãy dùng thương lượng giao thức tự động và kết nối dùng chung, không dùng thông tin xác thực cá nhân, cô lập theo phiên hay header request được chuyển tiếp. Không hỗ trợ máy chủ STDIO khởi động theo yêu cầu.
 
 Kết nối tới `/mcp/<server-name>` bằng client hiện đại khai báo `io.modelcontextprotocol/skills`. Upstream phải công bố Skills và Resources. Route của máy chủ chuyển tiếp `skills/list` và `skills/get` trực tiếp, không nhập bản sao. Route này chỉ cung cấp `resources/directory/read` khi upstream khai báo `directoryRead: true`. Các route toàn cục và smart giữ nguyên quy tắc xuất bản hiện có.
 
