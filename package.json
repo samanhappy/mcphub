@@ -54,7 +54,7 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "@apidevtools/swagger-parser": "^12.1.0",
+    "@apidevtools/swagger-parser": "^13.1.1",
     "@google/genai": "^3.12.0",
     "@huggingface/tokenizers": "^0.2.0",
     "@jitl/quickjs-ng-wasmfile-release-sync": "^0.32.0",
@@ -214,7 +214,8 @@
       "proxy-addr": ">=2.0.8",
       "qs": "6.16.0",
       "rollup": "4.59.0",
-      "uuid": "14.0.3"
+      "uuid": "14.0.3",
+      "@apidevtools/json-schema-ref-parser>js-yaml": "^5.6.0"
     },
     "ignoredBuiltDependencies": [
       "@swc/core",
