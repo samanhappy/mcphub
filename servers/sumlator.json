@@ -1,7 +1,7 @@
 {
   "name": "sumlator",
   "display_name": "Sumlator",
-  "description": "Connect AI agents to Sumlator's free read-only web intelligence platform covering 19.3M+ ranked sites, 7,119+ detected technologies, DNS/TLS/SPF/DMARC security headers, 6,800+ aggregate web CVEs, and a 126.1M-domain Common Crawl backlink graph across 20 MCP tools. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, and enter https://sumlator.com/mcp with no headers, API key, or signup required, or run the local MIT stdio bridge via npx -y sumlator-mcp.",
+  "description": "Connect AI agents to Sumlator's free read-only web intelligence platform covering 19.3M+ ranked sites, 50,000++ detected technologies, DNS/TLS/SPF/DMARC security headers, 6,800+ aggregate web CVEs, and a 126.1M-domain Common Crawl backlink graph across 20 MCP tools. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, and enter https://sumlator.com/mcp with no headers, API key, or signup required, or run the local MIT stdio bridge via npx -y sumlator-mcp.",
   "repository": {
     "type": "git",
     "url": "https://github.com/sumlator/sumlator-mcp"
