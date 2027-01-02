@@ -100,6 +100,12 @@ function convertToolSchemaToOpenAPI(tool: Tool): {
   if (schema.properties && typeof schema.properties === 'object') {
     const properties = schema.properties;
     const required = Array.isArray(schema.required) ? schema.required : [];
+    // The generated document is OpenAPI 3.0, so the JSON Schema property definitions are
+    // converted to their 3.0 form first
+    const converted = toOpenApiSchema(
+      { type: 'object', properties },
+      collectDefinitions(schema),
+    ).properties;
 
     // For simple tools with only primitive parameters, use query parameters
     const hasComplexTypes = Object.values(properties).some(
@@ -113,33 +119,29 @@ function convertToolSchemaToOpenAPI(tool: Tool): {
 
     if (!hasComplexTypes && Object.keys(properties).length <= 10) {
       // Use query parameters for simple tools
-      const parameters: OpenAPIV3.ParameterObject[] = Object.entries(properties).map(
-        ([name, prop]: [string, any]) => ({
-          name,
-          in: 'query',
-          required: required.includes(name),
-          description: prop.description || `Parameter ${name}`,
-          schema: {
-            type: prop.type || 'string',
-            ...(prop.enum && { enum: prop.enum }),
-            ...(prop.default !== undefined && { default: prop.default }),
-            ...(prop.format && { format: prop.format }),
-          },
-        }),
+      const parameters: OpenAPIV3.ParameterObject[] = Object.entries(converted).map(
+        ([name, prop]: [string, any]) => {
+          const { description, ...paramSchema } = prop;
+          return {
+            name,
+            in: 'query',
+            required: required.includes(name),
+            description: description || `Parameter ${name}`,
+            schema: { type: 'string', ...paramSchema },
+          };
+        },
       );
 
       return { parameters };
     } else {
-      // Use request body for complex tools. The generated document is OpenAPI 3.0, so the
-      // JSON Schema property definitions are converted to their 3.0 form first
-      const definitions = collectDefinitions(schema);
+      // Use request body for complex tools
       const requestBody: OpenAPIV3.RequestBodyObject = {
         required: required.length > 0,
         content: {
           'application/json': {
             schema: {
               type: 'object',
-              properties: toOpenApiSchema({ type: 'object', properties }, definitions).properties,
+              properties: converted,
               ...(required.length > 0 && { required }),
             },
           },

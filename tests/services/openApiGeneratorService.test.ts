@@ -186,6 +186,22 @@ describe('OpenAPI Generator Service', () => {
       ]);
     });
 
+    it('should keep the limits of query parameters', async () => {
+      const operations = await generateOperations({
+        limit: { type: 'integer', description: 'Max rows', minimum: 1, maximum: 100, default: 10 },
+        ratio: { type: 'number', exclusiveMinimum: 0 },
+        level: { type: 'integer', enum: [1, 2, 3], $comment: 'not an OpenAPI keyword' },
+        anything: {},
+      });
+
+      expect(operations.get.parameters.map((parameter: any) => parameter.schema)).toEqual([
+        { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+        { type: 'number', minimum: 0, exclusiveMinimum: true },
+        { type: 'integer', enum: [1, 2, 3] },
+        { type: 'string' },
+      ]);
+    });
+
     it('should send a nullable array through the request body as an OpenAPI 3.0 nullable', async () => {
       const operations = await generateOperations({
         ids: { type: ['array', 'null'], items: { type: 'integer' } },
