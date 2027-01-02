@@ -346,6 +346,8 @@ const compressJson = (text: string): TextCompressionResult => {
   };
 };
 
+// Lines that differ only in numbers count as repeats. Paths stay part of the message: two failures
+// in two files, or two failed endpoints, are two different failures.
 const uniqueByNormalizedMessage = (lines: string[]): string[] => {
   const seen = new Set<string>();
   const output: string[] = [];
@@ -353,8 +355,7 @@ const uniqueByNormalizedMessage = (lines: string[]): string[] => {
     const normalized = line
       .toLowerCase()
       .replace(/\b0x[0-9a-f]+\b/g, '0xHEX')
-      .replace(/\b\d+\b/g, 'N')
-      .replace(/\/[^\s:]+/g, '/PATH');
+      .replace(/\b\d+\b/g, 'N');
     if (seen.has(normalized)) continue;
     seen.add(normalized);
     output.push(line);
