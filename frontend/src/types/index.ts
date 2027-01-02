@@ -790,7 +790,13 @@ export interface AuthResponse {
   token?: string;
   user?: IUser;
   message?: string;
+  code?: string;
   isUsingDefaultPassword?: boolean;
+  requiresTwoFactor?: boolean;
+  twoFactorToken?: string;
+  methods?: ('totp' | 'recovery')[];
+  recoveryCodesRemaining?: number;
+  lockedUntil?: string;
 }
 
 // Official Registry types (from registry.modelcontextprotocol.io)

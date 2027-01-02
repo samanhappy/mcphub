@@ -12,19 +12,32 @@ const initialState: AuthState = {
   error: null,
 };
 
+interface LoginResult {
+  success: boolean;
+  isUsingDefaultPassword?: boolean;
+  requiresTwoFactor?: boolean;
+  twoFactorToken?: string;
+  message?: string;
+  code?: string;
+  lockedUntil?: string;
+}
+
 // Create auth context
 const AuthContext = createContext<{
   auth: AuthState;
-  login: (
-    username: string,
-    password: string,
-  ) => Promise<{ success: boolean; isUsingDefaultPassword?: boolean; message?: string }>;
+  login: (username: string, password: string) => Promise<LoginResult>;
+  loginWithTotp: (payload: {
+    twoFactorToken: string;
+    code?: string;
+    recoveryCode?: string;
+  }) => Promise<LoginResult>;
   loginWithPasskey: () => Promise<PasskeySignInResult>;
   register: (username: string, password: string, isAdmin?: boolean) => Promise<boolean>;
   logout: () => Promise<void>;
 }>({
   auth: initialState,
   login: async () => ({ success: false }),
+  loginWithTotp: async () => ({ success: false }),
   loginWithPasskey: async () => ({ success: false }),
   register: async () => false,
   logout: async () => {},
@@ -131,10 +144,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   // Login function
-  const login = async (
-    username: string,
-    password: string,
-  ): Promise<{ success: boolean; isUsingDefaultPassword?: boolean; message?: string }> => {
+  const login = async (username: string, password: string): Promise<LoginResult> => {
     try {
       const response = await authService.login({ username, password });
 
@@ -149,13 +159,24 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           success: true,
           isUsingDefaultPassword: response.isUsingDefaultPassword,
         };
+      } else if (response.success && response.requiresTwoFactor && response.twoFactorToken) {
+        return {
+          success: false,
+          requiresTwoFactor: true,
+          twoFactorToken: response.twoFactorToken,
+        };
       } else {
         setAuth({
           ...initialState,
           loading: false,
           error: response.message || 'Authentication failed',
         });
-        return { success: false, message: response.message };
+        return {
+          success: false,
+          message: response.message,
+          code: response.code,
+          lockedUntil: response.lockedUntil,
+        };
       }
     } catch (error) {
       setAuth({
@@ -163,6 +184,37 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         loading: false,
         error: 'Authentication failed',
       });
+      return { success: false, message: error instanceof Error ? error.message : undefined };
+    }
+  };
+
+  // Complete two-factor login
+  const loginWithTotp = async (payload: {
+    twoFactorToken: string;
+    code?: string;
+    recoveryCode?: string;
+  }): Promise<LoginResult> => {
+    try {
+      const response = await authService.loginWithTotp(payload);
+      if (response.success && response.token && response.user) {
+        setAuth({
+          isAuthenticated: true,
+          loading: false,
+          user: response.user,
+          error: null,
+        });
+        return {
+          success: true,
+          isUsingDefaultPassword: response.isUsingDefaultPassword,
+        };
+      }
+      return {
+        success: false,
+        message: response.message,
+        code: response.code,
+        lockedUntil: response.lockedUntil,
+      };
+    } catch (error) {
       return { success: false, message: error instanceof Error ? error.message : undefined };
     }
   };
@@ -226,7 +278,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ auth, login, loginWithPasskey, register, logout }}>
+    <AuthContext.Provider value={{ auth, login, loginWithTotp, loginWithPasskey, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

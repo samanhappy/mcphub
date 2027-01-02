@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Fingerprint, KeyRound, ShieldCheck, Lock } from 'lucide-react';
+import { ArrowUpRight, Fingerprint, KeyRound, ShieldCheck, Smartphone, Lock } from 'lucide-react';
 import ChangePasswordForm from '@/components/ChangePasswordForm';
 import { SettingsCard } from './SettingsPrimitives';
 
@@ -27,6 +27,12 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
       icon: <Fingerprint size={16} aria-hidden="true" />,
       title: t('passkeys.title'),
       description: t('passkeys.description'),
+    },
+    {
+      path: '/two-factor',
+      icon: <Smartphone size={16} aria-hidden="true" />,
+      title: t('twoFactor.title'),
+      description: t('twoFactor.description'),
     },
     {
       path: '/oauth-applications',
@@ -61,7 +67,7 @@ export const AccountSecuritySection: React.FC<AccountSecuritySectionProps> = ({
         icon={<ShieldCheck size={15} />}
         highlighted={highlightedSection === 'account-security'}
       >
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           {quickLinks.map((item) => (
             <button
               key={item.path}

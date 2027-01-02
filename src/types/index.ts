@@ -491,6 +491,28 @@ export interface UserPasskey {
   lastUsedAt?: string | null;
 }
 
+/**
+ * TOTP two-factor authentication state for a local dashboard user. Runtime
+ * state like passkeys: kept out of declarative settings and exports.
+ */
+export interface UserTotp {
+  username: string;
+  /** AES-256-GCM encrypted base32 TOTP secret. */
+  secret: string;
+  /** SHA-256 hex digests of single-use recovery codes. */
+  recoveryCodeHashes: string[];
+  /** Highest TOTP time-step already accepted, preventing same-step replay. */
+  lastUsedStep?: number | null;
+  /** Consecutive failed 2FA verification attempts. */
+  failedAttempts: number;
+  /** ISO timestamp until which 2FA verification is temporarily locked out. */
+  lockedUntil?: string | null;
+  /** The owner's session version at enrollment. */
+  sessionVersion: string;
+  createdAt: string;
+  lastUsedAt?: string | null;
+}
+
 // OAuth Authorization Code (for MCPHub's authorization server)
 export interface IOAuthAuthorizationCode {
   suspendedAt?: string;

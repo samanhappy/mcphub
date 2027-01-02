@@ -1,5 +1,6 @@
 import { OAuthApproval } from './OAuthApproval.js';
 import { Passkey } from './Passkey.js';
+import { UserTotp } from './UserTotp.js';
 import { ExternalIdentity } from './ExternalIdentity.js';
 import { CapabilitySnapshot } from './CapabilitySnapshot.js';
 import { OAuthState } from './OAuthState.js';
@@ -29,6 +30,7 @@ import { BrandingAsset } from './BrandingAsset.js';
 export default [
   OAuthApproval,
   Passkey,
+  UserTotp,
   ExternalIdentity,
   OAuthState,
   CapabilitySnapshot,
@@ -59,6 +61,7 @@ export default [
 export {
   OAuthApproval,
   Passkey,
+  UserTotp,
   ExternalIdentity,
   OAuthState,
   CapabilitySnapshot,

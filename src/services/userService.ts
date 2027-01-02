@@ -1,5 +1,5 @@
 import { isValidLocalUsername } from '../utils/username.js';
-import { getExternalIdentityDao, getOAuthApprovalDao, getPasskeyDao } from '../dao/index.js';
+import { getExternalIdentityDao, getOAuthApprovalDao, getPasskeyDao, getTotpDao } from '../dao/index.js';
 import { getAppDataSource } from '../db/connection.js';
 import { databaseTransaction, runAfterTransactionCommit } from '../db/transactionContext.js';
 import { UserDaoDbImpl } from '../dao/UserDaoDbImpl.js';
@@ -311,6 +311,7 @@ export const deleteUser = async (
       await revokeUserTokens(username);
       await getOAuthApprovalDao().deleteByUsername(username);
       await getPasskeyDao().deleteByUsername(username);
+      await getTotpDao().deleteByUsername(username);
       await getExternalIdentityDao().deleteByUsername(username);
       if (typeof getUserGroupDao === 'function') {
         await getUserGroupDao().deleteMembershipsByUsername(username);

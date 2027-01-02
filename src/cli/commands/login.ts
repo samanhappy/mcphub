@@ -14,9 +14,12 @@ import { promptLine, promptPassword } from '../prompts.js';
 
 interface LoginResponse {
   success: boolean;
-  token: string;
-  user: { username: string; isAdmin: boolean };
+  token?: string;
+  user?: { username: string; isAdmin: boolean };
   isUsingDefaultPassword?: boolean;
+  requiresTwoFactor?: boolean;
+  twoFactorToken?: string;
+  recoveryCodesRemaining?: number;
   message?: string;
 }
 
@@ -36,7 +39,7 @@ export async function run(
   deps: LoginDeps = {},
 ): Promise<void> {
   const { flags } = extractFlags(args, {
-    valued: ['--url', '--username', '--password', '--profile-name'],
+    valued: ['--url', '--username', '--password', '--profile-name', '--totp-code', '--recovery-code'],
   });
 
   const loadCreds = deps.loadCreds ?? loadCredentials;
@@ -71,8 +74,32 @@ export async function run(
     throw new CliUsageError('Password is required.');
   }
 
+  const totpCodeFlag = flags['--totp-code'] as string | undefined;
+  const recoveryCodeFlag = flags['--recovery-code'] as string | undefined;
+
   const client = deps.createClient ? deps.createClient(url) : new ApiClient({ baseUrl: url });
-  const response = await client.post<LoginResponse>('/api/auth/login', { username, password });
+  let response = await client.post<LoginResponse>('/api/auth/login', {
+    username,
+    password,
+    ...(totpCodeFlag ? { totpCode: totpCodeFlag } : {}),
+    ...(recoveryCodeFlag ? { recoveryCode: recoveryCodeFlag } : {}),
+  });
+
+  if (response?.requiresTwoFactor && response.twoFactorToken) {
+    const rawCode =
+      totpCodeFlag ||
+      recoveryCodeFlag ||
+      (await prompts.line('Two-factor or recovery code: '));
+    const trimmed = rawCode?.trim();
+    if (!trimmed) {
+      throw new CliUsageError('Two-factor authentication code is required.');
+    }
+    const isTotpDigits = /^\d{6}$/.test(trimmed);
+    response = await client.post<LoginResponse>('/api/auth/totp/login', {
+      twoFactorToken: response.twoFactorToken,
+      ...(isTotpDigits ? { code: trimmed } : { recoveryCode: trimmed }),
+    });
+  }
 
   if (!response || !response.token) {
     throw new CliUsageError('Login response did not include a token.');
@@ -91,6 +118,11 @@ export async function run(
 
   if (response.isUsingDefaultPassword) {
     printWarn('Warning: this account is still using the default password. Change it soon.');
+  }
+  if (typeof response.recoveryCodesRemaining === 'number') {
+    printWarn(
+      `Recovery code accepted. ${response.recoveryCodesRemaining} recovery code(s) remaining.`,
+    );
   }
 }
 

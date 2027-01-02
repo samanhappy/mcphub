@@ -33,6 +33,8 @@ import { BearerKeyRepository } from '../db/repositories/BearerKeyRepository.js';
 import { BuiltinPromptRepository } from '../db/repositories/BuiltinPromptRepository.js';
 import { BuiltinResourceRepository } from '../db/repositories/BuiltinResourceRepository.js';
 import { PasskeyDaoImpl } from '../dao/PasskeyDao.js';
+import { TotpDaoImpl } from '../dao/TotpDao.js';
+import { TotpDaoDbImpl } from '../dao/TotpDaoDbImpl.js';
 import { PasskeyDaoDbImpl } from '../dao/PasskeyDaoDbImpl.js';
 import { ExternalIdentityDaoImpl } from '../dao/ExternalIdentityDao.js';
 import { ExternalIdentityDaoDbImpl } from '../dao/ExternalIdentityDaoDbImpl.js';
@@ -591,6 +593,23 @@ export async function migrateToDatabase(seedServersAndGroups = true): Promise<bo
       } catch (error) {
         logger.warn(
           'Skipped passkey migration; affected users must register their passkeys again',
+          error,
+        );
+      }
+
+      try {
+        const sourceTotp = new TotpDaoImpl();
+        const targetTotp = new TotpDaoDbImpl();
+        for (const username of createdUsernames) {
+          const totpRecord = await sourceTotp.findByUsername(username);
+          if (totpRecord && !(await targetTotp.findByUsername(username))) {
+            await targetTotp.save(totpRecord);
+            logger.log(`  - Migrated TOTP 2FA configuration for user: ${username}`);
+          }
+        }
+      } catch (error) {
+        logger.warn(
+          'Skipped TOTP 2FA migration; affected users must re-enroll two-factor authentication',
           error,
         );
       }

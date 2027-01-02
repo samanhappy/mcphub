@@ -90,4 +90,59 @@ describe('login command', () => {
     expect(state.saved?.profiles.default.url).toBe('http://hub.test');
     expect(state.saved?.profiles.default.username).toBe('admin');
   });
+
+  it('prompts for two-factor code when login requires second factor', async () => {
+    const state: { saved?: Credentials; calls: Array<{ path: string; body: unknown }> } = {
+      calls: [],
+    };
+    const fetchImpl = (async (input: string, init?: RequestInit) => {
+      const path = new URL(input).pathname;
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      state.calls.push({ path, body });
+      if (path === '/api/auth/login') {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              success: true,
+              requiresTwoFactor: true,
+              twoFactorToken: 'challenge-123',
+            }),
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            success: true,
+            token: 'totp-jwt',
+            user: { username: 'admin', isAdmin: true },
+          }),
+      } as unknown as Response;
+    }) as unknown as typeof fetch;
+
+    await login.run(
+      ['--url', 'http://hub.test', '--username', 'admin', '--password', 'admin123'],
+      {},
+      {
+        loadCreds: () => ({ current: '', profiles: {} }),
+        saveCreds: (c) => {
+          state.saved = c;
+        },
+        createClient: (baseUrl) => new ApiClient({ baseUrl, fetchImpl }),
+        prompts: {
+          line: async () => '654321',
+          password: async () => 'unused',
+        },
+      },
+    );
+
+    expect(state.calls).toEqual([
+      { path: '/api/auth/login', body: { username: 'admin', password: 'admin123' } },
+      { path: '/api/auth/totp/login', body: { twoFactorToken: 'challenge-123', code: '654321' } },
+    ]);
+    expect(state.saved?.profiles.default.token).toBe('totp-jwt');
+  });
 });
