@@ -11,6 +11,7 @@ import {
   UsersRound,
   X,
 } from 'lucide-react';
+import { Select } from '@/components/ui/Select';
 import { Switch } from '@/components/ui/ToggleGroup';
 import { StatusDot } from '@/components/ui/StatusDot';
 import {
@@ -32,9 +33,6 @@ import type {
 } from './types';
 
 type TabId = 'mappings' | 'settings' | 'diagnostics';
-
-const MAPPING_GRID = 'minmax(180px, 1.5fr) minmax(120px, 1fr) minmax(140px, 1.1fr) 90px 100px';
-const DIAG_GRID = 'minmax(140px, 1.2fr) 95px minmax(140px, 1.2fr) 95px 95px 160px';
 
 const OidcGroupMappingPage: React.FC = () => {
   const { t } = useTranslation();
@@ -182,6 +180,10 @@ const OidcGroupMappingPage: React.FC = () => {
 
   const handleSaveRule = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!ruleLocalGroupId) {
+      setError(t('eeOidcGroups.localGroupPlaceholder'));
+      return;
+    }
     try {
       setSavingRule(true);
       const res = editingRule
@@ -529,49 +531,81 @@ const OidcGroupMappingPage: React.FC = () => {
             {t('eeOidcGroups.emptyDiagnostics')}
           </div>
         ) : (
-          <div className="hub-card overflow-x-auto">
-            <div className="min-w-[740px]">
-              <div className="hub-row head hub-mono" style={{ gridTemplateColumns: DIAG_GRID }}>
-                <div>{t('eeOidcGroups.colUser')}</div>
-                <div>{t('eeOidcGroups.colOutcome')}</div>
-                <div>{t('eeOidcGroups.colReason')}</div>
-                <div>{t('eeOidcGroups.colMatched')}</div>
-                <div>{t('eeOidcGroups.colGranted')}</div>
-                <div className="text-right">{t('eeOidcGroups.colSyncedAt')}</div>
-              </div>
-              {diagnostics.map((item) => (
-                <div
-                  key={item.userId}
-                  className="hub-row hover"
-                  style={{ gridTemplateColumns: DIAG_GRID }}
+          <div className="hub-card @container">
+            <table className="w-full table-fixed text-left text-[13px]">
+              <thead>
+                <tr
+                  className="hub-mono border-b text-[11px] uppercase tracking-wider"
+                  style={{ borderColor: 'var(--hub-line)', color: 'var(--hub-ink-3)' }}
                 >
-                  <div className="truncate font-medium hub-mono text-[13px]">
-                    {item.username || item.userId}
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[13px]">
-                    <StatusDot
-                      kind={item.lastStatus === 'success' ? 'ok' : 'err'}
-                      label={
-                        item.lastStatus === 'success'
-                          ? t('eeOidcGroups.outcomeSuccess')
-                          : t('eeOidcGroups.outcomeRejected')
-                      }
-                    />
-                  </div>
-                  <div className="truncate hub-mono text-xs" style={{ color: 'var(--hub-ink-2)' }}>
-                    {item.lastReasonCode || '—'}
-                  </div>
-                  <div className="hub-mono text-[13px]">{item.matchedMappingCount}</div>
-                  <div className="hub-mono text-[13px]">{item.grantedGroupCount}</div>
-                  <div
-                    className="text-right text-xs hub-mono"
-                    style={{ color: 'var(--hub-ink-3)' }}
-                  >
-                    {new Date(item.syncedAt).toLocaleString()}
-                  </div>
-                </div>
-              ))}
-            </div>
+                  <th className="px-4 py-2.5 font-medium">{t('eeOidcGroups.colUser')}</th>
+                  <th className="w-28 px-3 py-2.5 font-medium">{t('eeOidcGroups.colOutcome')}</th>
+                  <th className="hidden px-3 py-2.5 font-medium @[520px]:table-cell">
+                    {t('eeOidcGroups.colReason')}
+                  </th>
+                  <th className="hidden w-20 px-3 py-2.5 font-medium @[680px]:table-cell">
+                    {t('eeOidcGroups.colMatched')}
+                  </th>
+                  <th className="hidden w-20 px-3 py-2.5 font-medium @[680px]:table-cell">
+                    {t('eeOidcGroups.colGranted')}
+                  </th>
+                  <th className="hidden w-40 px-4 py-2.5 text-right font-medium @[820px]:table-cell">
+                    {t('eeOidcGroups.colSyncedAt')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {diagnostics.map((item) => {
+                  const userLabel = item.username || item.userId;
+                  const reasonLabel = item.lastReasonCode || '—';
+                  const syncedLabel = new Date(item.syncedAt).toLocaleString();
+                  return (
+                    <tr
+                      key={item.userId}
+                      className="border-b last:border-b-0"
+                      style={{ borderColor: 'var(--hub-line)' }}
+                    >
+                      <td
+                        className="truncate px-4 py-2.5 font-medium hub-mono"
+                        title={userLabel}
+                      >
+                        {userLabel}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <StatusDot
+                          kind={item.lastStatus === 'success' ? 'ok' : 'err'}
+                          label={
+                            item.lastStatus === 'success'
+                              ? t('eeOidcGroups.outcomeSuccess')
+                              : t('eeOidcGroups.outcomeRejected')
+                          }
+                        />
+                      </td>
+                      <td
+                        className="hidden truncate px-3 py-2.5 hub-mono text-xs @[520px]:table-cell"
+                        style={{ color: 'var(--hub-ink-2)' }}
+                        title={reasonLabel}
+                      >
+                        {reasonLabel}
+                      </td>
+                      <td className="hidden px-3 py-2.5 hub-mono @[680px]:table-cell">
+                        {item.matchedMappingCount}
+                      </td>
+                      <td className="hidden px-3 py-2.5 hub-mono @[680px]:table-cell">
+                        {item.grantedGroupCount}
+                      </td>
+                      <td
+                        className="hidden truncate px-4 py-2.5 text-right text-xs hub-mono @[820px]:table-cell"
+                        style={{ color: 'var(--hub-ink-3)' }}
+                        title={syncedLabel}
+                      >
+                        {syncedLabel}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )
       ) : mappings.length === 0 ? (
@@ -602,62 +636,101 @@ const OidcGroupMappingPage: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div className="hub-card overflow-x-auto">
-          <div className="min-w-[680px]">
-            <div className="hub-row head hub-mono" style={{ gridTemplateColumns: MAPPING_GRID }}>
-              <div>{t('eeOidcGroups.colExternalGroup')}</div>
-              <div>{t('eeOidcGroups.colLabel')}</div>
-              <div>{t('eeOidcGroups.colLocalGroup')}</div>
-              <div>{t('eeOidcGroups.colStatus')}</div>
-              <div className="text-right">{t('users.actions')}</div>
-            </div>
-            {mappings.map((rule) => (
-              <div
-                key={rule.id}
-                className="hub-row hover"
-                style={{ gridTemplateColumns: MAPPING_GRID }}
+        <div className="hub-card @container">
+          <table className="w-full table-fixed text-left text-[13px]">
+            <thead>
+              <tr
+                className="hub-mono border-b text-[11px] uppercase tracking-wider"
+                style={{ borderColor: 'var(--hub-line)', color: 'var(--hub-ink-3)' }}
               >
-                <div className="truncate hub-mono text-[13px]" style={{ color: 'var(--hub-ink)' }}>
-                  {rule.externalGroupId}
-                </div>
-                <div className="truncate text-[13px]" style={{ color: 'var(--hub-ink-3)' }}>
-                  {rule.externalGroupLabel || '—'}
-                </div>
-                <div className="truncate font-medium text-[13px]" style={{ color: 'var(--hub-ink)' }}>
-                  {rule.localUserGroupName || rule.localUserGroupId}
-                </div>
-                <div className="text-[13px]">
-                  <StatusDot
-                    kind={rule.enabled ? 'ok' : 'muted'}
-                    label={
-                      rule.enabled
-                        ? t('eeOidcGroups.statusEnabled')
-                        : t('eeOidcGroups.statusDisabled')
-                    }
-                  />
-                </div>
-                <div className="flex items-center justify-end gap-1.5">
-                  <button
-                    className="hub-icon-btn sm"
+                <th className="px-4 py-2.5 font-medium">{t('eeOidcGroups.colExternalGroup')}</th>
+                <th className="hidden px-3 py-2.5 font-medium @[640px]:table-cell">
+                  {t('eeOidcGroups.colLabel')}
+                </th>
+                <th className="w-[34%] px-3 py-2.5 font-medium @[640px]:w-auto">
+                  {t('eeOidcGroups.colLocalGroup')}
+                </th>
+                <th className="hidden w-24 px-3 py-2.5 font-medium @[480px]:table-cell">
+                  {t('eeOidcGroups.colStatus')}
+                </th>
+                <th className="w-20 px-4 py-2.5 text-right font-medium">{t('users.actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {mappings.map((rule) => {
+                const localGroupName = rule.localUserGroupName || rule.localUserGroupId;
+                const labelText = rule.externalGroupLabel || '—';
+                return (
+                  <tr
+                    key={rule.id}
                     onClick={() => openEditModal(rule)}
-                    aria-label={t('users.edit')}
-                    title={t('users.edit')}
+                    className="cursor-pointer border-b transition-colors last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02]"
+                    style={{ borderColor: 'var(--hub-line)' }}
                   >
-                    <Edit3 size={13} />
-                  </button>
-                  <button
-                    className="hub-icon-btn sm"
-                    onClick={() => setRuleToDelete(rule)}
-                    aria-label={t('common.delete')}
-                    title={t('common.delete')}
-                    style={{ color: 'var(--hub-err)' }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                    <td
+                      className="truncate px-4 py-2.5 hub-mono"
+                      style={{ color: 'var(--hub-ink)' }}
+                      title={rule.externalGroupId}
+                    >
+                      {rule.externalGroupId}
+                    </td>
+                    <td
+                      className="hidden truncate px-3 py-2.5 @[640px]:table-cell"
+                      style={{ color: 'var(--hub-ink-3)' }}
+                      title={rule.externalGroupLabel || undefined}
+                    >
+                      {labelText}
+                    </td>
+                    <td
+                      className="truncate px-3 py-2.5 font-medium"
+                      style={{ color: 'var(--hub-ink)' }}
+                      title={localGroupName}
+                    >
+                      {localGroupName}
+                    </td>
+                    <td className="hidden px-3 py-2.5 @[480px]:table-cell">
+                      <StatusDot
+                        kind={rule.enabled ? 'ok' : 'muted'}
+                        label={
+                          rule.enabled
+                            ? t('eeOidcGroups.statusEnabled')
+                            : t('eeOidcGroups.statusDisabled')
+                        }
+                      />
+                    </td>
+                    <td className="w-20 px-4 py-2.5 text-right">
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          className="hub-icon-btn sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openEditModal(rule);
+                          }}
+                          aria-label={t('users.edit')}
+                          title={t('users.edit')}
+                        >
+                          <Edit3 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="hub-icon-btn sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRuleToDelete(rule);
+                          }}
+                          aria-label={t('common.delete')}
+                          title={t('common.delete')}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -732,25 +805,15 @@ const OidcGroupMappingPage: React.FC = () => {
                 >
                   {t('eeOidcGroups.localGroupLabel')} *
                 </label>
-                <select
+                <Select
                   id="mapping-local-group"
+                  className="w-full"
+                  mutedWhenEmpty
                   value={ruleLocalGroupId}
-                  onChange={(e) => setRuleLocalGroupId(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-md"
-                  style={{
-                    border: '1px solid var(--hub-line)',
-                    background: 'var(--hub-bg)',
-                    color: 'var(--hub-ink)',
-                  }}
-                  required
-                >
-                  <option value="">{t('eeOidcGroups.localGroupPlaceholder')}</option>
-                  {localGroups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRuleLocalGroupId}
+                  placeholder={t('eeOidcGroups.localGroupPlaceholder')}
+                  options={localGroups.map((g) => ({ value: g.id, label: g.name }))}
+                />
               </div>
               <div className="flex items-center justify-between pt-1">
                 <label

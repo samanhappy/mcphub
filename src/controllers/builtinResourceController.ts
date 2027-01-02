@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { ApiResponse, BuiltinResource } from '../types/index.js';
 import { getBuiltinResourceDao } from '../dao/index.js';
 import { handleReadResourceRequest } from '../services/mcpService.js';
-import { requireAdmin } from '../utils/requireAdmin.js';
+import { evaluateManagementPermission } from '../middlewares/managementPermission.js';
 import {
   filterVisibleBuiltinItems,
   presentVisibleBuiltinItem,
@@ -12,6 +12,17 @@ import { broadcastResourceListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 import { getContentPolicy } from '../services/mcpContentPolicy.js';
 import { withDashboardContentContext } from './dashboardContentContext.js';
+
+const requireResourceManage = async (req: Request, res: Response): Promise<boolean> => {
+  if (!(await evaluateManagementPermission(req, 'resource.manage'))) {
+    res.status(403).json({
+      success: false,
+      message: 'Admin privileges required',
+    });
+    return false;
+  }
+  return true;
+};
 
 /**
  * List built-in resources visible to the requesting user
@@ -82,7 +93,7 @@ export const getBuiltinResource = async (req: Request, res: Response): Promise<v
  * Create a new built-in resource
  */
 export const createBuiltinResource = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireResourceManage(req, res))) return;
   try {
     if (!(await validPublicationGroups(req.body.groupIds))) {
       res.status(400).json({ success: false, message: 'Invalid publication group IDs' });
@@ -119,7 +130,7 @@ export const createBuiltinResource = async (req: Request, res: Response): Promis
  * Update an existing built-in resource
  */
 export const updateBuiltinResource = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireResourceManage(req, res))) return;
   try {
     const { id } = req.params;
     if (!(await validPublicationGroups(req.body.groupIds))) {
@@ -149,7 +160,7 @@ export const updateBuiltinResource = async (req: Request, res: Response): Promis
  * Delete a built-in resource
  */
 export const deleteBuiltinResource = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireResourceManage(req, res))) return;
   try {
     const { id } = req.params;
     const deleted = await getBuiltinResourceDao().delete(id);
@@ -223,7 +234,7 @@ export const readResource = async (req: Request, res: Response): Promise<void> =
 };
 
 export async function setBuiltinResourceGroupLink(req: Request, res: Response): Promise<void> {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requireResourceManage(req, res))) return;
   const { id, groupId } = req.params;
   try {
     if (typeof req.body?.linked !== 'boolean' || !(await validPublicationGroups([groupId]))) {

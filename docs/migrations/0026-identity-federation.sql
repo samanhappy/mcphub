@@ -44,4 +44,16 @@ CREATE TABLE IF NOT EXISTS ee_federation_targets (
 CREATE INDEX IF NOT EXISTS idx_ee_federation_targets_provider
   ON ee_federation_targets (provider_id);
 
+DO $$
+BEGIN
+  IF to_regprocedure('mcphub_bump_revision()') IS NOT NULL THEN
+    DROP TRIGGER IF EXISTS mcphub_revision_changed ON "ee_federation_providers";
+    CREATE TRIGGER mcphub_revision_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE
+      ON "ee_federation_providers" FOR EACH STATEMENT EXECUTE FUNCTION mcphub_bump_revision();
+    DROP TRIGGER IF EXISTS mcphub_revision_changed ON "ee_federation_targets";
+    CREATE TRIGGER mcphub_revision_changed AFTER INSERT OR UPDATE OR DELETE OR TRUNCATE
+      ON "ee_federation_targets" FOR EACH STATEMENT EXECUTE FUNCTION mcphub_bump_revision();
+  END IF;
+END $$;
+
 COMMIT;

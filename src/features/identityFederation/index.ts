@@ -1,6 +1,8 @@
 import { dirname, join } from 'node:path';
 import { getSettingsPath } from '../../config/index.js';
 import { getAppDataSource, isDatabaseInitialized } from '../../db/connection.js';
+import { registerReplicaWatchedTable } from '../../db/replicaSchema.js';
+import { registerReplicaRefreshListener } from '../../services/replicaService.js';
 import { logger } from '../../utils/logger.js';
 import { EeFederationOrchestrator } from './orchestrator.js';
 import { ensureEeFederationSchema, verifyEeFederationSchemaExists } from './schema.js';
@@ -11,7 +13,7 @@ import {
 } from './store.js';
 import { registerEntraOboStrategy } from './strategies/entraObo.js';
 import { registerKeycloakRfc8693Strategy } from './strategies/rfc8693.js';
-import { EE_FEDERATION_TABLE_LIST } from './types.js';
+import { EE_FEDERATION_TABLES, EE_FEDERATION_TABLE_LIST } from './types.js';
 
 export interface EeIdentityFederationRuntime {
   readonly store: EeFederationStore;
@@ -89,6 +91,14 @@ export const initializeEeIdentityFederation = async (): Promise<
 
   registerKeycloakRfc8693Strategy(orchestrator);
   registerEntraOboStrategy(orchestrator);
+
+  if (storageMode === 'postgres') {
+    orchestrator.trackUnregister(registerReplicaWatchedTable(EE_FEDERATION_TABLES.providers));
+    orchestrator.trackUnregister(registerReplicaWatchedTable(EE_FEDERATION_TABLES.targets));
+    orchestrator.trackUnregister(
+      registerReplicaRefreshListener(() => orchestrator.reload()),
+    );
+  }
 
   const runtime: EeIdentityFederationRuntime = {
     store,

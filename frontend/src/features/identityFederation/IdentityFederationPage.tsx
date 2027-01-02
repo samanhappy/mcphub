@@ -9,6 +9,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Select } from '@/components/ui/Select';
+import { Switch } from '@/components/ui/ToggleGroup';
 import {
   createFederationProvider,
   deleteFederationProvider,
@@ -407,24 +409,31 @@ const IdentityFederationPage: React.FC = () => {
                       onChange={(e) => setProviderForm({ ...providerForm, name: e.target.value })}
                       className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-700 bg-transparent"
                     />
-                    <select
+                    <Select
+                      aria-label="Identity provider protocol"
+                      className="w-full"
                       value={providerForm.protocol}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setProviderForm({
                           ...providerForm,
-                          protocol: e.target.value as FederationProtocol,
+                          protocol: val as FederationProtocol,
                         })
                       }
-                      className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-700 bg-transparent"
-                    >
-                      <option value="keycloak_rfc8693">
-                        {t('eeFederation.providers.keycloakLabel')}
-                      </option>
-                      <option value="casdoor_rfc8693">
-                        {t('eeFederation.providers.casdoorLabel')}
-                      </option>
-                      <option value="entra_obo">{t('eeFederation.providers.entraLabel')}</option>
-                    </select>
+                      options={[
+                        {
+                          value: 'keycloak_rfc8693',
+                          label: t('eeFederation.providers.keycloakLabel'),
+                        },
+                        {
+                          value: 'casdoor_rfc8693',
+                          label: t('eeFederation.providers.casdoorLabel'),
+                        },
+                        {
+                          value: 'entra_obo',
+                          label: t('eeFederation.providers.entraLabel'),
+                        },
+                      ]}
+                    />
                     <input
                       required
                       placeholder="Issuer URL (https://...)"
@@ -470,19 +479,21 @@ const IdentityFederationPage: React.FC = () => {
                       }
                       className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-700 bg-transparent"
                     />
-                    <select
+                    <Select
+                      aria-label="Client authentication method"
+                      className="w-full"
                       value={providerForm.clientAuthMethod}
-                      onChange={(e) =>
+                      onChange={(val) =>
                         setProviderForm({
                           ...providerForm,
-                          clientAuthMethod: e.target.value as ClientAuthMethod,
+                          clientAuthMethod: val as ClientAuthMethod,
                         })
                       }
-                      className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-700 bg-transparent"
-                    >
-                      <option value="client_secret_post">client_secret_post</option>
-                      <option value="client_secret_basic">client_secret_basic</option>
-                    </select>
+                      options={[
+                        { value: 'client_secret_post', label: 'client_secret_post' },
+                        { value: 'client_secret_basic', label: 'client_secret_basic' },
+                      ]}
+                    />
                     <input
                       required
                       placeholder="Secret Ref (env:MCPHUB_FED_...)"
@@ -517,16 +528,17 @@ const IdentityFederationPage: React.FC = () => {
                     />
                   </div>
                   <div className="flex items-center justify-between pt-2">
-                    <label className="inline-flex items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
+                    <div className="inline-flex items-center gap-2 text-sm">
+                      <Switch
+                        id="federation-provider-enabled"
+                        size="compact"
                         checked={providerForm.enabled}
-                        onChange={(e) =>
-                          setProviderForm({ ...providerForm, enabled: e.target.checked })
+                        onCheckedChange={(checked) =>
+                          setProviderForm({ ...providerForm, enabled: checked })
                         }
                       />
-                      Enabled
-                    </label>
+                      <label htmlFor="federation-provider-enabled">Enabled</label>
+                    </div>
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -666,18 +678,16 @@ const IdentityFederationPage: React.FC = () => {
                       onChange={(e) => setTargetServerId(e.target.value)}
                       className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-700 bg-transparent disabled:opacity-60"
                     />
-                    <select
-                      required
+                    <Select
+                      aria-label="Federation provider"
+                      className="w-full"
                       value={targetForm.providerId}
-                      onChange={(e) => setTargetForm({ ...targetForm, providerId: e.target.value })}
-                      className="px-3 py-2 text-sm rounded border border-gray-300 dark:border-gray-700 bg-transparent"
-                    >
-                      {providers.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.protocol})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setTargetForm({ ...targetForm, providerId: val })}
+                      options={providers.map((p) => ({
+                        value: p.id,
+                        label: `${p.name} (${p.protocol})`,
+                      }))}
+                    />
                     <input
                       required
                       placeholder="Pinned Streamable HTTP URL (https://...)"
@@ -705,30 +715,36 @@ const IdentityFederationPage: React.FC = () => {
                     />
                   </div>
                   <div className="flex items-center justify-between pt-2">
-                    <div className="flex items-center gap-4">
-                      <label className="inline-flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
+                    <div className="flex flex-wrap items-center gap-4">
+                      <div className="inline-flex items-center gap-2 text-sm">
+                        <Switch
+                          id="federation-target-enabled"
+                          size="compact"
                           checked={targetForm.enabled}
-                          onChange={(e) =>
-                            setTargetForm({ ...targetForm, enabled: e.target.checked })
+                          onCheckedChange={(checked) =>
+                            setTargetForm({ ...targetForm, enabled: checked })
                           }
                         />
-                        {t('eeFederation.targets.enabled')}
-                      </label>
-                      <label className="inline-flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
+                        <label htmlFor="federation-target-enabled">
+                          {t('eeFederation.targets.enabled')}
+                        </label>
+                      </div>
+                      <div className="inline-flex items-center gap-2 text-sm">
+                        <Switch
+                          id="federation-target-exact-scopes"
+                          size="compact"
                           checked={targetForm.requireExactDownstreamScopes}
-                          onChange={(e) =>
+                          onCheckedChange={(checked) =>
                             setTargetForm({
                               ...targetForm,
-                              requireExactDownstreamScopes: e.target.checked,
+                              requireExactDownstreamScopes: checked,
                             })
                           }
                         />
-                        Require exact downstream scopes
-                      </label>
+                        <label htmlFor="federation-target-exact-scopes">
+                          Require exact downstream scopes
+                        </label>
+                      </div>
                     </div>
                     <div className="flex gap-2">
                       <button

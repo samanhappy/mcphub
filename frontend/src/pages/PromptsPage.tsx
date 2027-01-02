@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BuiltinPrompt, PromptArgument } from '@/types';
 import { useBuiltinPromptData } from '@/hooks/useBuiltinPromptData';
-import { useAuth } from '@/contexts/AuthContext';
+import { useCanPerform } from '@/hooks/useCapabilities';
 import { Edit3, Trash2, Plus, MessageSquare, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
@@ -252,7 +252,6 @@ const PromptFormDialog: React.FC<PromptFormDialogProps> = ({ prompt, onSave, onC
 
 const PromptsPage: React.FC = () => {
   const { t } = useTranslation();
-  const { auth } = useAuth();
   const {
     prompts,
     loading,
@@ -268,7 +267,7 @@ const PromptsPage: React.FC = () => {
   const [promptToDelete, setPromptToDelete] = useState<BuiltinPrompt | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  const isAdmin = auth.user?.isAdmin;
+  const isAdmin = useCanPerform('prompt.manage');
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {
