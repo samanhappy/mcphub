@@ -126,6 +126,23 @@ describe('parseCallArguments', () => {
     });
   });
 
+  it('keeps such numbers as strings inside JSON literals and files too', () => {
+    const json = '{"ids":[1234567890123456789,42],"at":{"id":-9007199254740993,"rate":1.50}}';
+    const expected = {
+      ids: ['1234567890123456789', 42],
+      at: { id: '-9007199254740993', rate: 1.5 },
+    };
+    const { args } = parseCallArguments(
+      [`a=${json}`, 'b=[12345678901234567890, "12345678901234567890", 1e400]', 'c=@ids.json'],
+      { fs: { readFileSync: () => json } as any },
+    );
+    expect(args).toEqual({
+      a: expected,
+      b: ['12345678901234567890', '12345678901234567890', '1e400'],
+      c: expected,
+    });
+  });
+
   it('still coerces other spellings of the same number', () => {
     const { args } = parseCallArguments([
       'a=1.50',

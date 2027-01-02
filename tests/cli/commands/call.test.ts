@@ -131,6 +131,13 @@ describe('call command', () => {
     expect(calls[0].body.params.arguments).toEqual({ deep: { v: 1 } });
   });
 
+  it('sends the numbers in --params-json that would be rounded as strings', async () => {
+    const { client, calls } = makeClient({ jsonrpc: '2.0', id: 1, result: { content: [] } });
+    const params = '{"ids":[1234567890123456789,42]}';
+    await call.run(['echo', '--params-json', params], {}, { client });
+    expect(calls[0].body.params.arguments).toEqual({ ids: ['1234567890123456789', 42] });
+  });
+
   it.each([['--params-json', ''], ['--params-json=']])(
     'rejects an empty --params-json value before calling the tool (%j)',
     async (...args) => {

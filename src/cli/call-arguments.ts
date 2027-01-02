@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { isFaithfulNumber } from '../utils/faithfulNumber.js';
+import { isFaithfulNumber, parseJsonNumbersAsText } from '../utils/faithfulNumber.js';
 import { CliUsageError } from './errors.js';
 
 // Parse `key=value` pairs into a plain object. Type coercion:
@@ -8,6 +8,7 @@ import { CliUsageError } from './errors.js';
 //   null               → null
 //   @path              → JSON loaded from a file
 //   {...} or [...]     → parsed as JSON literal
+//                        (in both, a number that would change → string)
 //   anything else      → string
 //
 // Quoted strings keep their text verbatim: key="42" stays as "42". The shell
@@ -64,7 +65,7 @@ function coerce(raw: string, reader: Pick<typeof fs, 'readFileSync'>): unknown {
       throw new CliUsageError(`Failed to read file ${path}: ${(e as Error).message}`);
     }
     try {
-      return JSON.parse(content);
+      return parseJsonNumbersAsText(content);
     } catch (e) {
       throw new CliUsageError(`Failed to parse JSON from ${path}: ${(e as Error).message}`);
     }
@@ -75,7 +76,7 @@ function coerce(raw: string, reader: Pick<typeof fs, 'readFileSync'>): unknown {
     ((raw.startsWith('{') && raw.endsWith('}')) || (raw.startsWith('[') && raw.endsWith(']')))
   ) {
     try {
-      return JSON.parse(raw);
+      return parseJsonNumbersAsText(raw);
     } catch {
       // fall through and keep as string — a value that happens to start with
       // a brace but isn't valid JSON is more likely meant literally.

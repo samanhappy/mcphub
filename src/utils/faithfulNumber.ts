@@ -48,9 +48,20 @@ type JsonReviverContext = { source?: string };
 const rawJSON = (JSON as unknown as { rawJSON?: (text: string) => unknown }).rawJSON;
 
 export function parseJsonKeepingNumbers(text: string): unknown {
+  return rawJSON ? parseJsonReplacingUnfaithful(text, rawJSON) : JSON.parse(text);
+}
+
+// The same for JSON typed as an argument: a number that would change becomes a
+// string with the digits as typed, at any depth, as a plain `key=value` one does.
+// The hub reads the request body with JSON.parse, which would round a raw number.
+export function parseJsonNumbersAsText(text: string): unknown {
+  return parseJsonReplacingUnfaithful(text, (source) => source);
+}
+
+function parseJsonReplacingUnfaithful(text: string, replace: (source: string) => unknown): unknown {
   // A double holds any decimal of up to 15 digits, so only a longer one or an
   // exponent can change; skip the slower reviver pass for everything else.
-  if (!rawJSON || !/\d(?:\.?\d){15}|\d[eE]/.test(text)) {
+  if (!/\d(?:\.?\d){15}|\d[eE]/.test(text)) {
     return JSON.parse(text);
   }
   return JSON.parse(text, (_key: string, value: unknown, ...rest: unknown[]) => {
@@ -60,7 +71,7 @@ export function parseJsonKeepingNumbers(text: string): unknown {
       typeof context?.source === 'string' &&
       !isFaithfulNumber(context.source, value)
     ) {
-      return rawJSON(context.source);
+      return replace(context.source);
     }
     return value;
   });
