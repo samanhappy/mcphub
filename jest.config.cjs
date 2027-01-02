@@ -23,6 +23,14 @@ module.exports = {
         tsconfig: { allowJs: true, module: 'commonjs', target: 'ES2022', isolatedModules: true },
       },
     ],
+    // json-schema-ref-parser 16 (swagger-parser 13) ships ESM only.
+    '^.+[\\\\/]node_modules[\\\\/]@apidevtools[\\\\/]json-schema-ref-parser[\\\\/]dist[\\\\/].+\\.js$':
+      [
+        'ts-jest',
+        {
+          tsconfig: { allowJs: true, module: 'commonjs', target: 'ES2022', isolatedModules: true },
+        },
+      ],
   },
   moduleFileExtensions: ['ts', 'tsx', 'js', 'jsx', 'json', 'node'],
   setupFilesAfterEnv: ['<rootDir>/tests/setup.ts'],
@@ -50,7 +58,7 @@ module.exports = {
     '^uuid$': '<rootDir>/tests/shims/uuid.ts',
   },
   transformIgnorePatterns: [
-    'node_modules/(?!(\\.pnpm/[^/]+/node_modules/)?(@modelcontextprotocol|openid-client|oauth4webapi|jose)/)',
+    'node_modules/(?!(\\.pnpm/[^/]+/node_modules/)?(@modelcontextprotocol|openid-client|oauth4webapi|jose|@apidevtools/json-schema-ref-parser)/)',
   ],
   extensionsToTreatAsEsm: ['.ts'],
   testTimeout: 30000,
