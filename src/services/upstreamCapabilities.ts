@@ -7,6 +7,7 @@ import type {
 } from '../types/index.js';
 import { hasMcpAppsCapability } from '../utils/mcpApps.js';
 import { isThisMcpHubInstance } from '../utils/mcpHubIdentity.js';
+import { allowsSkillsProxy } from '../utils/mcpProtocol.js';
 import { hasPersonalAuthentication } from '../utils/credentialTemplate.js';
 import { logger } from '../utils/logger.js';
 import { summarizeErrorForLogging } from '../utils/serialization.js';
@@ -81,8 +82,7 @@ export const refreshUpstreamCapabilityCatalogs = async (info: ServerInfo): Promi
 
   const skills = extensionValue(capabilities, SKILLS_EXTENSION_ID);
   if (
-    config.type === 'streamable-http' &&
-    config.proxySkills !== false &&
+    allowsSkillsProxy(config) &&
     asRecord(capabilities)?.resources &&
     skills &&
     typeof skills === 'object'

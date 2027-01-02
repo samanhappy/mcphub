@@ -332,7 +332,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
             />
           </div>
 
-          {serverType === 'streamable-http' && (
+          {(serverType === 'stdio' || serverType === 'streamable-http') && (
             <div>
               <div className="mb-4 flex items-start justify-between gap-4">
                 <label htmlFor="proxySkills" className="min-w-0 flex-1 cursor-pointer">

@@ -131,7 +131,11 @@ import {
   isElicitationClientClosed,
   withElicitation,
 } from './elicitationService.js';
-import { LEGACY_PROTOCOL_VERSIONS, resolveUpstreamProtocolMode } from '../utils/mcpProtocol.js';
+import {
+  allowsSkillsProxy,
+  LEGACY_PROTOCOL_VERSIONS,
+  resolveUpstreamProtocolMode,
+} from '../utils/mcpProtocol.js';
 import {
   createRequestServerProjection,
   getRequestServers,
@@ -810,8 +814,7 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
     const [serverInfo] = filteredServerInfos;
     // A group with one visible server is still a group, even if its name matches.
     const proxy =
-      serverInfo.config?.type === 'streamable-http' &&
-      serverInfo.config.proxySkills !== false &&
+      allowsSkillsProxy(serverInfo.config) &&
       group === serverInfo.name &&
       canProxyUpstreamSkills() &&
       !(await findRouteGroup(group));
@@ -2329,9 +2332,7 @@ const createUpstreamMcpClient = (
       versionNegotiation: { mode },
       capabilities: {
         ...MCP_APPS_CAPABILITIES,
-        ...(serverConfig.type === 'streamable-http' &&
-        serverConfig.proxySkills !== false &&
-        mode === 'auto'
+        ...(allowsSkillsProxy(serverConfig) && mode === 'auto'
           ? { extensions: { ...MCP_APPS_CAPABILITIES.extensions, [SKILLS_EXTENSION_ID]: {} } }
           : {}),
         ...(elicitation ? { elicitation } : {}),

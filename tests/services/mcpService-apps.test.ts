@@ -620,7 +620,14 @@ describe('mcpService MCP Apps transparent proxy', () => {
     expect(Client).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        capabilities: MCP_APPS_CAPABILITIES,
+        // A STDIO server is also told that its Skills can be proxied.
+        capabilities: {
+          ...MCP_APPS_CAPABILITIES,
+          extensions: {
+            ...MCP_APPS_CAPABILITIES.extensions,
+            'io.modelcontextprotocol/skills': {},
+          },
+        },
         listChanged: expect.objectContaining({
           tools: expect.objectContaining({ onChanged: expect.any(Function) }),
           prompts: expect.objectContaining({ onChanged: expect.any(Function) }),

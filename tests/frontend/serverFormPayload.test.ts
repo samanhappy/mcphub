@@ -691,7 +691,7 @@ test('switching a shared OAuth server to personal mode removes shared tokens fro
   expect(result.config.oauth).toEqual({ identityMode: 'personal' });
 });
 
-it('preserves explicit Skills settings only for Streamable HTTP', () => {
+it('preserves explicit Skills settings only for Streamable HTTP and STDIO', () => {
   const input = {
     formData: {
       name: 'remote',
@@ -708,7 +708,8 @@ it('preserves explicit Skills settings only for Streamable HTTP', () => {
   expect(buildServerPayload({ ...input, serverType: 'streamable-http' }).config.proxySkills).toBe(
     true,
   );
-  expect(buildServerPayload({ ...input, serverType: 'stdio' }).config.proxySkills).toBeUndefined();
+  expect(buildServerPayload({ ...input, serverType: 'stdio' }).config.proxySkills).toBe(true);
+  expect(buildServerPayload({ ...input, serverType: 'sse' }).config.proxySkills).toBeUndefined();
   input.formData.proxySkills = false;
   expect(buildServerPayload({ ...input, serverType: 'streamable-http' }).config.proxySkills).toBe(
     false,

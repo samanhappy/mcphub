@@ -883,7 +883,8 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     ...(staging !== undefined ? { staging } : {}),
     type: normalizedType,
     proxySkills:
-      normalizedType === 'streamable-http' && typeof config.proxySkills === 'boolean'
+      (normalizedType === 'streamable-http' || normalizedType === 'stdio') &&
+      typeof config.proxySkills === 'boolean'
         ? config.proxySkills
         : undefined,
     protocolNegotiation: config.protocolNegotiation ?? undefined,

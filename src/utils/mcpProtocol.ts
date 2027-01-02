@@ -22,6 +22,23 @@ export const isEraNegotiationFailure = (error: unknown): boolean =>
   error !== null &&
   (error as { code?: unknown }).code === 'ERA_NEGOTIATION_FAILED';
 
+const isStdioConfig = (config: ServerConfig): boolean =>
+  config.type === 'stdio' ||
+  (!config.type && !config.url && Boolean(config.command || config.args?.length));
+
+/**
+ * Whether the transport and settings of a server allow its Skills to be proxied.
+ * Skills are read live, so an on-demand STDIO server, which is usually stopped,
+ * is excluded, as is a STDIO server pinned to the legacy protocol.
+ */
+export const allowsSkillsProxy = (config?: ServerConfig): boolean =>
+  !!config &&
+  config.proxySkills !== false &&
+  (config.type === 'streamable-http' ||
+    (isStdioConfig(config) &&
+      config.startOnDemand !== true &&
+      config.protocolNegotiation !== 'legacy'));
+
 /** STDIO and Streamable HTTP discovery is automatic except for elicitation relays without an explicit opt-in. */
 export const resolveUpstreamProtocolMode = (
   config: ServerConfig,
@@ -32,10 +49,7 @@ export const resolveUpstreamProtocolMode = (
   if (mode !== undefined && mode !== 'auto' && mode !== 'legacy') {
     throw new ServerConfigValidationError('protocolNegotiation must be auto or legacy');
   }
-  const stdio =
-    config.type === 'stdio' ||
-    (!config.type && !config.url && Boolean(config.command || config.args?.length));
-  if (!stdio && config.type !== 'streamable-http') {
+  if (!isStdioConfig(config) && config.type !== 'streamable-http') {
     if (mode !== 'auto') return 'legacy';
     throw new ServerConfigValidationError(
       'protocolNegotiation auto requires streamable-http or stdio',

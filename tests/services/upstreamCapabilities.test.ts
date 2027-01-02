@@ -202,11 +202,21 @@ describe('refreshUpstreamCapabilityCatalogs', () => {
     expect(info.upstreamEvents).toHaveLength(1);
   });
 
-  it('skips skills for non-streamable-http servers', async () => {
+  it('lists skills of a STDIO server', async () => {
     const info = makeInfo({
       capabilities: catalogCapabilities,
-      config: { type: 'stdio', command: 'node' },
+      config: { type: 'stdio', url: undefined, command: 'node' },
+      request: async () => ({ skills: [skillEntry('review')] }),
     });
+    await refreshUpstreamCapabilityCatalogs(info);
+    expect(info.upstreamSkills).toHaveLength(1);
+  });
+
+  it.each<Partial<ServerConfig>>([
+    { type: 'sse' },
+    { type: 'stdio', url: undefined, command: 'node', startOnDemand: true },
+  ])('skips skills for %j', async (config) => {
+    const info = makeInfo({ capabilities: catalogCapabilities, config });
     await refreshUpstreamCapabilityCatalogs(info);
     expect(info.upstreamSkills).toBeUndefined();
     expect(info.upstreamEvents).toHaveLength(1);
