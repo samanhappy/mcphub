@@ -1549,6 +1549,8 @@
     "azureOpenaiEmbeddingModelPlaceholder": "text-embedding-3-small",
     "progressiveDisclosure": "점진적 공개",
     "progressiveDisclosureDescription": "활성화 시 search_tools가 도구 이름과 설명만 반환해 토큰 사용량 감소. 전체 매개변수 스키마는 describe_tool로 조회",
+    "hybridSearch": "하이브리드 검색",
+    "hybridSearchDescription": "키워드 일치와 의미적 유사도를 결합하여 도구 검색 결과의 순위를 지정합니다.",
     "codeModeTitle": "코드 모드 (샌드박스 JS 실행)",
     "codeModeDescription": "$smart 및 $smart/<group> 경로의 모델이 격리된 QuickJS WebAssembly 워커에서 짧은 JavaScript 스크립트를 실행하여 권한이 부여된 허브 도구를 호출할 수 있도록 허용",
     "codeModeEnable": "코드 모드 활성화",

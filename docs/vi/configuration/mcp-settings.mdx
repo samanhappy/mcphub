@@ -768,6 +768,22 @@ Quản trị viên có thể bật tùy chọn này tại **Cài đặt → Các
 
 Sau khi cấu hình danh sách passthrough của máy chủ, hãy gửi `X-MCP-Authorization: Bearer <mcphub-key>` và `Authorization: Bearer <upstream-user-token>` kèm mỗi request MCP. Header upstream tĩnh và thông tin xác thực cá nhân vẫn là các tùy chọn xác thực riêng; chúng không thay thế token của bên gọi theo từng request.
 
+## Tìm kiếm kết hợp trong Định tuyến thông minh
+
+`systemConfig.smartRouting.hybridSearchEnabled` là một giá trị boolean, mặc định là `false`. Đặt thành `true` để bật [tìm kiếm kết hợp](/vi/features/smart-routing). Biến môi trường `SMART_ROUTING_HYBRID_SEARCH_ENABLED` được ưu tiên hơn giá trị đã lưu.
+
+```json
+{
+  "systemConfig": {
+    "smartRouting": {
+      "hybridSearchEnabled": true
+    }
+  }
+}
+```
+
+Khi bật Định tuyến thông minh, MCPHub dùng BM25 và phương pháp kết hợp thứ hạng nghịch đảo (RRF) ngay trong tiến trình để xếp hạng lại các ứng viên từ tìm kiếm vector. Thao tác này giữ nguyên cấu trúc phản hồi và không gọi thêm mô hình ngôn ngữ lớn hay mô hình embedding. Đặt giá trị có hiệu lực về `false` để chỉ tìm kiếm bằng vector. Việc chuyển chế độ không yêu cầu tạo lại embedding cho các công cụ.
+
 ## Endpoint Admin MCP
 
 `systemConfig.adminMcp` điều khiển [endpoint Admin MCP](/vi/features/admin-mcp) tại `/mcp-admin`, cho phép agent quản lý hub này qua MCP. Quản lý tại **Cài đặt → Truy cập & Xác thực → Endpoint MCP quản trị**.

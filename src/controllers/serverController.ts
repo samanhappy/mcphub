@@ -539,6 +539,7 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
     if (!systemConfig.smartRouting) {
       systemConfig.smartRouting = {
         enabled: smartRoutingEnabledFromEnv ?? false,
+        hybridSearchEnabled: false,
         dbUrl: dbUrlEnv ? '${DB_URL}' : '',
         llmProviderBaseUrl: '',
         llmProviderApiKey: '',
@@ -586,6 +587,7 @@ export const getAllSettings = async (req: Request, res: Response): Promise<void>
           ? {
               smartRouting: {
                 ...systemConfig.smartRouting,
+                hybridSearchEnabled: effectiveSmartRoutingConfig.hybridSearchEnabled,
                 ...(smartRoutingEnvOverriddenFields.some(
                   ({ field }) => field === 'embeddingProvider',
                 )
@@ -3175,11 +3177,11 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
     const { smartRouting } = migrateLegacySmartRoutingConfig(requestSmartRouting);
 
-    // Validate before merging: the effective config and the write path must
-    // interpret every field that controls Google Cloud validation identically.
+    // Validate before merging so invalid values cannot partially update the cached settings.
     if (smartRouting) {
       const fieldTypes = [
         ['enabled', 'boolean'],
+        ['hybridSearchEnabled', 'boolean'],
         ['embeddingProvider', 'string'],
         ['googleCloudProject', 'string'],
         ['googleCloudLocation', 'string'],
@@ -3260,6 +3262,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof smartRouting.azureOpenaiApiVersion === 'string' ||
         typeof smartRouting.azureOpenaiEmbeddingDeployment === 'string' ||
         typeof smartRouting.progressiveDisclosure === 'boolean' ||
+        typeof smartRouting.hybridSearchEnabled === 'boolean' ||
         typeof smartRouting.azureOpenaiEmbeddingModel === 'string' ||
         typeof smartRouting.serverDescriptionMode === 'string' ||
         typeof smartRouting.embeddingQueryPrefix === 'string' ||
@@ -3815,6 +3818,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 
       if (typeof smartRouting.progressiveDisclosure === 'boolean') {
         systemConfig.smartRouting.progressiveDisclosure = smartRouting.progressiveDisclosure;
+      }
+
+      if (typeof smartRouting.hybridSearchEnabled === 'boolean') {
+        systemConfig.smartRouting.hybridSearchEnabled = smartRouting.hybridSearchEnabled;
       }
 
       if (typeof smartRouting.serverDescriptionMode === 'string') {

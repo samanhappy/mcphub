@@ -8,6 +8,8 @@ import { logger } from '../../utils/logger.js';
 // to ensure that server names with special characters don't break the query.
 const escapeLikePattern = (value: string): string => value.replace(/([\\%_])/g, '\\$1');
 
+export type VectorSearchStatus = 'ok' | 'degraded' | 'error';
+
 export class VectorEmbeddingRepository extends BaseRepository<VectorEmbedding> {
   constructor() {
     super(VectorEmbedding);
@@ -170,7 +172,31 @@ export class VectorEmbeddingRepository extends BaseRepository<VectorEmbedding> {
     contentIds?: string[],
     model?: string,
   ): Promise<Array<{ embedding: VectorEmbedding; similarity: number }>> {
-    if (contentIds?.length === 0) return [];
+    return this.searchSimilarWithStatus(
+      embedding,
+      limit,
+      threshold,
+      contentTypes,
+      serverNames,
+      contentIds,
+      model,
+    ).then((r) => r.results);
+  }
+
+  /** Only the query path distinguishes placeholder scores from real cosine similarities. */
+  async searchSimilarWithStatus(
+    embedding: number[],
+    limit = 10,
+    threshold = 0.7,
+    contentTypes?: string[],
+    serverNames?: string[],
+    contentIds?: string[],
+    model?: string,
+  ): Promise<{
+    status: VectorSearchStatus;
+    results: Array<{ embedding: VectorEmbedding; similarity: number }>;
+  }> {
+    if (contentIds?.length === 0) return { status: 'ok', results: [] };
     const serverScope = serverNames ? this.buildServerScopeFilter(serverNames) : undefined;
     try {
       // Try using vector similarity operator first
@@ -186,6 +212,8 @@ export class VectorEmbeddingRepository extends BaseRepository<VectorEmbedding> {
           .from(VectorEmbedding, 'vector_embedding')
           .where(`${similarity} > :threshold`)
           .orderBy('similarity', 'DESC')
+          // Keep the same prefix when hybrid search expands the SQL window.
+          .addOrderBy('vector_embedding.id', 'ASC')
           .limit(limit)
           .setParameter(
             'embedding',
@@ -217,11 +245,13 @@ export class VectorEmbeddingRepository extends BaseRepository<VectorEmbedding> {
         // Execute query
         const results = await query.getRawMany();
 
-        // Return results if successful
-        return results.map((row) => ({
-          embedding: this.mapRawToEntity(row),
-          similarity: parseFloat(row.similarity),
-        }));
+        return {
+          status: 'ok',
+          results: results.map((row) => ({
+            embedding: this.mapRawToEntity(row),
+            similarity: parseFloat(row.similarity),
+          })),
+        };
       } catch (vectorError) {
         logger.warn(
           'Vector similarity search failed, falling back to basic filtering:',
@@ -243,8 +273,7 @@ export class VectorEmbeddingRepository extends BaseRepository<VectorEmbedding> {
           query = query.andWhere(serverScope.clause, serverScope.parameters);
         }
 
-        // Limit results
-        query = query.take(limit);
+        query = query.orderBy('vector_embedding.id', 'ASC').take(limit);
 
         if (contentIds)
           query = query.andWhere('vector_embedding.content_id IN (:...allowedContentIds)', {
@@ -256,15 +285,14 @@ export class VectorEmbeddingRepository extends BaseRepository<VectorEmbedding> {
         // Execute query
         const results = await query.getMany();
 
-        // Return results with a placeholder similarity
-        return results.map((entity) => ({
-          embedding: entity,
-          similarity: 0.5, // Placeholder similarity
-        }));
+        return {
+          status: 'degraded',
+          results: results.map((entity) => ({ embedding: entity, similarity: 0.5 })),
+        };
       }
     } catch (error) {
       logger.error('Error during vector search:', error);
-      return [];
+      return { status: 'error', results: [] };
     }
   }
 

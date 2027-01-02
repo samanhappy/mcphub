@@ -14,6 +14,7 @@ const createQueryBuilderMock = jest.fn(() => {
     'from',
     'where',
     'orderBy',
+    'addOrderBy',
     'limit',
     'setParameter',
   ]) {
@@ -147,12 +148,64 @@ describe('VectorEmbeddingRepository.saveEmbedding', () => {
   });
 });
 
+describe('VectorEmbeddingRepository.searchSimilarWithStatus', () => {
+  const repository = new VectorEmbeddingRepository();
+
+  it('keeps tied rows in the same order for the original and expanded windows', async () => {
+    createQueryBuilderMock.mockClear();
+    await repository.searchSimilar([0.1], 1);
+    await repository.searchSimilarWithStatus([0.1], 3);
+    expect(createQueryBuilderMock).toHaveBeenCalledTimes(2);
+    for (const { value: builder } of createQueryBuilderMock.mock.results) {
+      expect(builder.orderBy).toHaveBeenCalledWith('similarity', 'DESC');
+      expect(builder.addOrderBy).toHaveBeenCalledWith('vector_embedding.id', 'ASC');
+    }
+  });
+
+  it('keeps a real cosine of 0.5 and an empty SQL result successful', async () => {
+    getRawManyMock.mockResolvedValueOnce([{ content_id: 'chat:read', similarity: '0.5' }]);
+    expect(await repository.searchSimilarWithStatus([0.1], 1, 0.3)).toMatchObject({
+      status: 'ok',
+      results: [{ embedding: { content_id: 'chat:read' }, similarity: 0.5 }],
+    });
+    expect(await repository.searchSimilarWithStatus([0.1])).toEqual({ status: 'ok', results: [] });
+  });
+
+  it('skips SQL for an empty allow-list', async () => {
+    createQueryBuilderMock.mockClear();
+    expect(await repository.searchSimilarWithStatus([0.1], 1, 0, ['tool'], ['chat'], [])).toEqual({
+      status: 'ok',
+      results: [],
+    });
+    expect(createQueryBuilderMock).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes fallback placeholders from a failed fallback', async () => {
+    const embedding = new VectorEmbedding();
+    const getMany = jest.fn().mockResolvedValueOnce([embedding]).mockRejectedValueOnce(new Error());
+    const orderBy = jest.fn().mockReturnThis();
+    getRepositoryMock.mockReturnValue({
+      createQueryBuilder: () => ({ orderBy, take: () => ({ getMany }) }),
+    });
+    getRawManyMock.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+    expect(await repository.searchSimilarWithStatus([0.1])).toEqual({
+      status: 'degraded',
+      results: [{ embedding, similarity: 0.5 }],
+    });
+    expect(orderBy).toHaveBeenCalledWith('vector_embedding.id', 'ASC');
+    expect(await repository.searchSimilarWithStatus([0.1])).toEqual({
+      status: 'error',
+      results: [],
+    });
+  });
+});
+
 describe('VectorEmbeddingRepository.searchSimilar server scoping', () => {
   it.each([false, true])(
     'restricts tool IDs before top-k, including fallback=%s',
     async (fallback) => {
       const builder: Record<string, jest.Mock> = {};
-      for (const method of ['where', 'andWhere', 'setParameter', 'take'])
+      for (const method of ['where', 'andWhere', 'setParameter', 'orderBy', 'take'])
         builder[method] = jest.fn(() => builder);
       builder.getMany = jest.fn(async () => []);
       getRepositoryMock.mockReturnValue({ createQueryBuilder: () => builder });

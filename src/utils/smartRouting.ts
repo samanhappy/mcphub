@@ -70,6 +70,8 @@ export interface SmartRoutingConfig {
    * Default: false (returns full tool schemas in search_tools for backward compatibility)
    */
   progressiveDisclosure?: boolean;
+  /** Combine keyword matches with vector search for tool discovery. */
+  hybridSearchEnabled?: boolean;
   /**
    * Controls how available servers are listed in the search_tools meta-tool description.
    * - 'names': only include server names
@@ -376,6 +378,14 @@ export async function getSmartRoutingConfig(
       'progressiveDisclosure',
       { SMART_ROUTING_PROGRESSIVE_DISCLOSURE: process.env.SMART_ROUTING_PROGRESSIVE_DISCLOSURE },
       smartRoutingSettings.progressiveDisclosure,
+      false,
+      parseBooleanEnvVar,
+    ),
+
+    hybridSearchEnabled: cfg(
+      'hybridSearchEnabled',
+      { SMART_ROUTING_HYBRID_SEARCH_ENABLED: process.env.SMART_ROUTING_HYBRID_SEARCH_ENABLED },
+      smartRoutingSettings.hybridSearchEnabled,
       false,
       parseBooleanEnvVar,
     ),
