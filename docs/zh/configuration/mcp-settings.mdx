@@ -1018,3 +1018,5 @@ ls -la /path/to/server
 管理员可在 **用户 → 编辑 → 用户组** 中用英文逗号分隔组名，也可通过 `PUT /api/users/:username` 提交 `userGroups: ["readers"]`。组名区分大小写，相同名称代表同一用户组；清空数组会移除该用户的所有成员关系。用户组独立于聚合服务器的 Group。
 
 将服务器设为 `visibility: "group"`，并配置 `sharedWithUserGroups: ["readers"]`，即可向该组所有成员授予使用权限。服务器与 Group 的共享界面均可选择用户组；共享 Group 路由不会自动授予其底层服务器权限。成员变更在下次认证请求时生效，包括现有用户级 key 和 OAuth 会话。共享不授予配置管理权限，工具 policy 仍可进一步收紧访问。
+
+服务器设置 `allowGroupGrants: true` 后，包含该服务器的分组可在分组所有者在当前仍拥有该服务器直接访问权限（或为管理员）时，在分组路由上向受众公开分组中选择的能力，而无需授予服务器直接可见性。默认值为 `false`。直接访问、配置管理权限、密钥范围和工具策略保持不变。使用 `DB_SYNCHRONIZE=false` 的 PostgreSQL 部署需在升级前执行 `docs/migrations/0025-server-group-grants.sql`。

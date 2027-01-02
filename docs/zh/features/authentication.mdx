@@ -39,6 +39,8 @@ Dashboard JWT、[通行密钥](#通行密钥passkey) 和 MCPHub 内置 OAuth 授
 
 内置 OAuth token 可用于 MCP 传输接口及 `/oauth/userinfo`，不能访问 `/api/*` 管理接口。管理操作请使用 Dashboard JWT、Better Auth session、已配置的 forward auth 或系统级全访问 bearer key。
 
+服务器可以通过 `allowGroupGrants: true` 启用分组授权（服务器表单 → 访问 → **允许通过 MCP 分组访问**）。启用后，包含该服务器的分组会在分组路由上向成员公开所选工具、提示词、资源和上游技能，即使成员没有该服务器的直接可见性。只有在分组所有者当前拥有该服务器直接访问权限（或为管理员）时授权才生效；失去该权限、关闭设置、将服务器移出分组或撤销分组访问后，授权会在下一次请求时停止。分组授权不会授予配置访问权限、控制台可见性、直接服务器路由或向其他分组添加服务器的权限，密钥范围、工具策略和能力选择仍然适用。
+
 ## 企业托管授权（JWT bearer / ID-JAG）
 
 支持 MCP 企业托管授权的客户端可以在 `POST /oauth/token` 使用 RFC 7523 授权类型 `urn:ietf:params:oauth:grant-type:jwt-bearer`，以签名的身份断言（ID-JAG）换取访问令牌，成员无需在浏览器中登录。该功能**默认关闭**。启用后，授权服务器元数据会在 `grant_types_supported` 中列出该授权类型，并在 `authorization_grant_profiles_supported` 中列出 `urn:ietf:params:oauth:grant-profile:id-jag`。

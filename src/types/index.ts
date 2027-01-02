@@ -762,6 +762,9 @@ export interface ServerConfig {
   visibility?: ServerVisibility;
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[]; // Local MCPHub usernames allowed when visibility is 'group'.
+  // Opt-in delegation to MCP groups containing this server. A group can expose its selected
+  // capabilities only while the group's owner still has direct access to this server.
+  allowGroupGrants?: boolean;
   proxySkills?: boolean;
   protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry

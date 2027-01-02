@@ -859,6 +859,10 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
   const tools = normalizeToolsConfig(config.tools);
   const staging = normalizeServerStaging(config.staging);
 
+  if (config.allowGroupGrants !== undefined && typeof config.allowGroupGrants !== 'boolean') {
+    throw new ServerConfigValidationError('allowGroupGrants must be a boolean');
+  }
+
   // Default visibility to 'private' so file-defined and freshly-created servers behave
   // identically to the pre-#817 implicit admin-only behaviour. Operators opt servers in
   // to 'public' or restricted 'group' sharing from the dashboard.
@@ -897,6 +901,8 @@ export const normalizeServerConfigForPersistence = (config: ServerConfig): Serve
     sharedWithUsers,
     sharedWithUserGroups:
       visibility === 'group' ? normalizeSharedUsers(config.sharedWithUserGroups) : undefined,
+    // Keep an explicit boolean so turning the opt-in off overwrites a stored true.
+    allowGroupGrants: config.allowGroupGrants === true,
     options,
     perSessionClient: config.perSessionClient === true ? true : undefined,
     // The dashboard sends `startOnDemand: undefined` when the toggle is off, which

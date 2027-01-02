@@ -139,6 +139,12 @@ import {
 } from './mcpRequestScope.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { canAccessGroupRoute } from '../utils/groupAccess.js';
+import {
+  isActiveGroupRouteForGroup,
+  resolveActiveGroupGrantedServerNames,
+  resolveGroupGrantedServerNames,
+  resolveGroupGrantedServerNamesForRoute,
+} from './groupServerGrants.js';
 import { canServeToolRequests } from '../utils/serverAvailability.js';
 import { createResourceHandlers, normalizeResourceForList } from './mcpResources.js';
 import {
@@ -665,6 +671,7 @@ export const initUpstreamServers = async (): Promise<void> => {
     filterToolsByConfig,
     filterToolsByGroup,
     resolveRoutesForRequest,
+    async (group) => (await getFilteredServerInfosForGroup(group)).filteredServerInfos,
   );
 };
 
@@ -691,6 +698,21 @@ const hasResourceSubscriptionSupport = (infos: ServerInfo[]): boolean =>
           info.client.getServerCapabilities?.()?.resources?.subscribe === true
         : info.config?.startOnDemand === true && info.supportsResourceSubscribe === true),
   );
+
+// Legacy transports build their descriptor before a request context exists, so
+// capabilities must also account for servers the route may grant.
+const hasGrantedResourceSubscriptionSupport = async (
+  group: string | undefined,
+  directInfos: ServerInfo[],
+): Promise<boolean> => {
+  if (!group || RequestContextService.getInstance().getGroupContext()) return false;
+  const granted = await resolveGroupGrantedServerNamesForRoute(group);
+  if (granted.size === 0) return false;
+  const directNames = new Set(directInfos.map((info) => info.name));
+  return hasResourceSubscriptionSupport(
+    getRequestServerPool().filter((info) => granted.has(info.name) && !directNames.has(info.name)),
+  );
+};
 
 // Blank parts are dropped; nothing left means no instructions at all, not "".
 const joinInstructions = (...parts: (string | undefined)[]): string | undefined =>
@@ -798,13 +820,17 @@ const getMcpServerDescriptor = async (group?: string): Promise<McpServerDescript
       group,
       instructions: joinInstructions(smartRoutingInstructions, groupInstructions),
       skillsDelivery,
-      resourcesSubscribe: hasResourceSubscriptionSupport(routeServers.filteredServerInfos),
+      resourcesSubscribe:
+        hasResourceSubscriptionSupport(routeServers.filteredServerInfos) ||
+        (await hasGrantedResourceSubscriptionSupport(group, routeServers.filteredServerInfos)),
     };
   }
 
   const routeServers = await getFilteredServerInfosForGroup(group);
   const { filteredServerInfos } = routeServers;
-  const resourcesSubscribe = hasResourceSubscriptionSupport(filteredServerInfos);
+  const resourcesSubscribe =
+    hasResourceSubscriptionSupport(filteredServerInfos) ||
+    (await hasGrantedResourceSubscriptionSupport(group, filteredServerInfos));
   const groupSkills = await getGroupUpstreamSkills(group);
   if (filteredServerInfos.length === 1) {
     const [serverInfo] = filteredServerInfos;
@@ -866,7 +892,6 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
       const { filteredServerInfos, serverConfigsByName } = descriptor.routeServers;
       registerTaskHandlers(server, filteredServerInfos, async (info, name) =>
         withReplicaServerScope(async () => {
-          if (getVisibleServerByName(info.name)?.client !== info.client) return false;
           const tool = info.tools.find(
             (t) => normalizeToolNameForServer(info.name, t.name) === name,
           );
@@ -876,9 +901,26 @@ export const getMcpServer = async (sessionId?: string, group?: string): Promise<
             !live ||
             live.enabled === false ||
             live.id !== info.config?.id ||
-            live.owner !== info.config?.owner ||
-            !getDataService().filterData([live]).length
+            live.owner !== info.config?.owner
           ) return false;
+          const directVisible = getVisibleServerByName(info.name);
+          if (directVisible && directVisible.client !== info.client) return false;
+          if (!directVisible || getDataService().filterData([live]).length === 0) {
+            const principal = UserContextService.getInstance().getCurrentUser() as
+              | RequestPrincipal
+              | null;
+            if (
+              !(await authorizationService.canAccessServer(
+                'server.invoke',
+                live,
+                principal,
+              ))
+            ) {
+              return false;
+            }
+            const scoped = getRequestServerPool().find((item) => item.name === info.name);
+            if (!scoped || scoped.client !== info.client) return false;
+          }
           const enabled = await filterToolsByConfig(info.name, [tool], live);
           const visible = await filterToolsByGroup(
             lookup,
@@ -1371,6 +1413,7 @@ export const updateServerInfoVisibility = (
   visibility: ServerConfig['visibility'],
   sharedWithUsers?: string[],
   sharedWithUserGroups?: string[],
+  allowGroupGrants?: boolean,
 ): void => {
   const serverInfo = getServerByName(serverName);
   if (!serverInfo) {
@@ -1387,6 +1430,7 @@ export const updateServerInfoVisibility = (
       visibility,
       sharedWithUsers,
       sharedWithUserGroups,
+      ...(allowGroupGrants !== undefined ? { allowGroupGrants } : {}),
     };
   }
 };
@@ -1803,18 +1847,23 @@ const createConnectGate = (limit: number): ConnectGate => {
 // Header-dependent discovery must never publish descriptors or embeddings globally.
 const requestDiscoveryInfos = new WeakSet<ServerInfo>();
 
-const getVisibleServerInfos = (): ServerInfo[] => {
-  const visible = getDataService().filterData(getRequestServers(serverInfos));
+// Request-scoped runtimes minus server exclusions from a system bearer key. This is the
+// candidate pool for both direct visibility and group grants; it never widens key scope.
+const getRequestServerPool = (): ServerInfo[] => {
+  const scoped = getRequestServers(serverInfos);
   // A system key with accessType 'exclude' hides its excluded servers (and the
   // members of excluded groups, already expanded by the auth layer) from every
   // listing, call resolution and smart-routing surface that reads this list.
   const excludedServers = RequestContextService.getInstance().getBearerKeyExclusions();
   if (!excludedServers || excludedServers.length === 0) {
-    return visible;
+    return scoped;
   }
   const excluded = new Set(excludedServers);
-  return visible.filter((serverInfo) => !excluded.has(serverInfo.name));
+  return scoped.filter((serverInfo) => !excluded.has(serverInfo.name));
 };
+
+const getVisibleServerInfos = (): ServerInfo[] =>
+  getDataService().filterData(getRequestServerPool());
 
 const getVisibleServerByName = (name: string): ServerInfo | undefined => {
   return getVisibleServerInfos().find((serverInfo) => serverInfo.name === name);
@@ -7320,10 +7369,19 @@ const withReplicaServerScope = async <T>(action: () => Promise<T>): Promise<T> =
   if (current && (!user || user.disabled || (current.id && current.id !== user.id))) {
     throw new Error('User no longer exists');
   }
-  const definitions = getDataService().filterData(
-    await getServerDao().findAll(),
-    user ?? undefined,
-  );
+  const allDefinitions = await getServerDao().findAll();
+  const directDefinitions = getDataService().filterData(allDefinitions, user ?? undefined);
+  const grantedNames = await resolveActiveGroupGrantedServerNames(user ?? undefined);
+  const directNames = new Set(directDefinitions.map((server) => server.name));
+  const definitions =
+    grantedNames.size === 0
+      ? directDefinitions
+      : [
+          ...directDefinitions,
+          ...allDefinitions.filter(
+            (server) => grantedNames.has(server.name) && !directNames.has(server.name),
+          ),
+        ];
   const byName = new Map<string, ServerConfigWithName>(
     definitions.map((server) => [server.name, server]),
   );
@@ -7841,8 +7899,15 @@ export const subscribeResourceForClient = async (
               if (targetServerId && liveDefinition.id && liveDefinition.id !== targetServerId) {
                 return false;
               }
+              const directAllowed =
+                getDataService().filterData([liveDefinition], liveUser ?? undefined).length > 0;
               if (
-                getDataService().filterData([liveDefinition], liveUser ?? undefined).length === 0
+                !directAllowed &&
+                !(await authorizationService.canAccessServer(
+                  'server.invoke',
+                  liveDefinition,
+                  liveUser ?? undefined,
+                ))
               ) {
                 return false;
               }
@@ -8104,6 +8169,7 @@ export const getFilteredServerInfosForGroup = async (
   // Resolve raw groups so legacy routing remains compatible, then enforce explicit visibility.
   let matchedGroup = false;
   let serverConfigs: IGroupServerConfig[] = [];
+  let grantedServerNames: ReadonlySet<string> = new Set();
   if (group) {
     const foundGroup = await findRouteGroup(group);
     if (foundGroup) {
@@ -8112,6 +8178,11 @@ export const getFilteredServerInfosForGroup = async (
         return { filteredServerInfos: [], serverConfigsByName: new Map() };
       }
       serverConfigs = normalizeGroupServers(foundGroup.servers || []);
+      // A group grant is route-scoped. Dashboard previews and management APIs keep
+      // their direct-visibility view.
+      if (isActiveGroupRouteForGroup(foundGroup)) {
+        grantedServerNames = await resolveGroupGrantedServerNames(foundGroup);
+      }
     }
   }
 
@@ -8120,24 +8191,31 @@ export const getFilteredServerInfosForGroup = async (
     serverConfigs.map((serverConfig) => [serverConfig.name, serverConfig] as const),
   );
 
+  const directVisible = getVisibleServerInfos();
+  const directVisibleNames = new Set(directVisible.map((serverInfo) => serverInfo.name));
+  const candidates =
+    matchedGroup && grantedServerNames.size > 0 ? getRequestServerPool() : directVisible;
   const filteredServerInfos: ServerInfo[] = [];
-  for (const serverInfo of getVisibleServerInfos()) {
+  for (const serverInfo of candidates) {
     if (serverInfo.enabled === false) continue;
     if (options?.requireClient && !serverInfo.client) continue;
 
     if (!group) {
-      filteredServerInfos.push(serverInfo);
+      if (directVisibleNames.has(serverInfo.name)) filteredServerInfos.push(serverInfo);
       continue;
     }
 
     if (!matchedGroup) {
-      if (serverInfo.name === group) {
+      if (directVisibleNames.has(serverInfo.name) && serverInfo.name === group) {
         filteredServerInfos.push(serverInfo);
       }
       continue;
     }
 
-    if (serverNamesInGroup.has(serverInfo.name)) {
+    if (
+      serverNamesInGroup.has(serverInfo.name) &&
+      (directVisibleNames.has(serverInfo.name) || grantedServerNames.has(serverInfo.name))
+    ) {
       filteredServerInfos.push(serverInfo);
     }
   }
@@ -8154,7 +8232,7 @@ const getGroupServerConfig = async (
     return undefined;
   }
 
-  return serverConfig ?? getServerConfigInGroup(group, serverName);
+  return serverConfig ?? getServerConfigInGroup(group, serverName, { raw: true });
 };
 
 // Filter tools based on group configuration

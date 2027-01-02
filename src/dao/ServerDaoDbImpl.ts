@@ -124,6 +124,7 @@ export class ServerDaoDbImpl implements ServerDao {
       visibility: entity.visibility ?? 'private',
       sharedWithUserGroups: entity.sharedWithUserGroups,
       sharedWithUsers: entity.sharedWithUsers,
+      allowGroupGrants: entity.allowGroupGrants === true,
       enableKeepAlive: entity.enableKeepAlive,
       keepAliveInterval: entity.keepAliveInterval,
       protocolNegotiation: entity.protocolNegotiation,
@@ -197,6 +198,7 @@ export class ServerDaoDbImpl implements ServerDao {
     assign('visibility');
     assignNullable('sharedWithUsers');
     assignNullable('sharedWithUserGroups');
+    assign('allowGroupGrants');
     if (hasOwn('enableKeepAlive')) {
       updateData.enableKeepAlive = entity.enableKeepAlive ?? false;
     }
@@ -356,6 +358,7 @@ export class ServerDaoDbImpl implements ServerDao {
     visibility?: 'private' | 'group' | 'public';
     sharedWithUserGroups?: string[];
     sharedWithUsers?: string[];
+    allowGroupGrants?: boolean;
     enableKeepAlive?: boolean;
     keepAliveInterval?: number;
     tools?: ServerConfig['tools'];
@@ -415,6 +418,7 @@ export class ServerDaoDbImpl implements ServerDao {
       visibility: server.visibility ?? 'private',
       sharedWithUserGroups: server.sharedWithUserGroups,
       sharedWithUsers: server.sharedWithUsers,
+      allowGroupGrants: server.allowGroupGrants === true,
       enableKeepAlive: server.enableKeepAlive,
       keepAliveInterval: server.keepAliveInterval,
       protocolNegotiation: server.protocolNegotiation ?? undefined,

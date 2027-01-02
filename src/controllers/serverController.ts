@@ -161,6 +161,7 @@ const SERVER_AUDIT_FIELDS = new Set([
   'visibility',
   'sharedWithUsers',
   'sharedWithUserGroups',
+  'allowGroupGrants',
   'staging',
   'tools',
   'prompts',
@@ -1342,6 +1343,30 @@ const bareToolNameCheck = (serverName: string): ((key: string) => boolean) => {
   return (key) => bareNames.has(key);
 };
 
+const sameStringList = (left?: string[], right?: string[]): boolean =>
+  isDeepStrictEqual([...(left ?? [])].sort(), [...(right ?? [])].sort());
+
+/**
+ * Whether an edit can change which existing group routes are granted access
+ * to this server. Grants require the opt-in and direct visibility to the group
+ * owner, so visibility, sharing, and owner edits matter while enabled.
+ */
+const groupGrantExposureChanged = (
+  existing: ServerRecord,
+  next: ServerConfig,
+): boolean => {
+  const wasEnabled = existing.allowGroupGrants === true;
+  const isEnabled = next.allowGroupGrants === true;
+  if (wasEnabled !== isEnabled) return true;
+  if (!isEnabled) return false;
+  return (
+    (existing.visibility ?? 'private') !== (next.visibility ?? 'private') ||
+    !sameStringList(existing.sharedWithUsers, next.sharedWithUsers) ||
+    !sameStringList(existing.sharedWithUserGroups, next.sharedWithUserGroups) ||
+    (existing.owner?.trim() || 'admin') !== (next.owner?.trim() || 'admin')
+  );
+};
+
 const updateServerConfig = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name } = req.params;
@@ -1503,6 +1528,7 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
 
     // Set owner property if not provided - use current user's username, default to 'admin'
     assignServerOwner(req, normalizedConfig, existingServer);
+    const grantExposureChanged = groupGrantExposureChanged(existingServer, normalizedConfig);
 
     // Check if server name is being changed
     const isRenaming = newName && newName !== name;
@@ -1660,6 +1686,7 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           normalizedConfig.visibility ?? 'private',
           normalizedConfig.sharedWithUsers,
           normalizedConfig.sharedWithUserGroups,
+          normalizedConfig.allowGroupGrants === true,
         );
         // The DAO merges, so a key absent from the request keeps its stored value;
         // tags are always present (normalized to undefined when cleared).
@@ -1695,6 +1722,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           descriptionChanged
         ) {
           syncServerMetadataEmbedding(finalName);
+        }
+        if (grantExposureChanged) {
+          broadcastPromptListChanged();
+          broadcastResourceListChanged();
         }
         broadcastToolListChanged();
       });
@@ -1749,6 +1780,10 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
           await notifyToolChanged(finalName);
         } else {
           notifyToolChanged(finalName);
+        }
+        if (grantExposureChanged) {
+          broadcastPromptListChanged();
+          broadcastResourceListChanged();
         }
       });
       res.json({

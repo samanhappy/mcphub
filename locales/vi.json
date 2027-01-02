@@ -294,6 +294,8 @@
     "visibilityPublicShort": "Công khai",
     "visibilityPublic": "Công khai — mọi người dùng đã xác thực",
     "visibilityDescription": "Kiểm soát những người dùng (không phải quản trị viên) có thể khám phá và gọi máy chủ này. Quản trị viên luôn có quyền truy cập.",
+    "allowGroupGrants": "Cho phép truy cập qua nhóm MCP",
+    "allowGroupGrantsDescription": "Các nhóm chứa máy chủ này có thể chia sẻ các khả năng đã chọn với đối tượng của nhóm khi chủ sở hữu nhóm hiện có quyền truy cập trực tiếp vào máy chủ này. Quyền truy cập trực tiếp và quyền cấu hình không thay đổi.",
     "shareWithUsers": "Chia sẻ với người dùng",
     "shareWithUsersDescription": "Người dùng được chọn có thể khám phá và gọi máy chủ này, nhưng không thể quản lý cấu hình của nó.",
     "shareCandidatesLoading": "Đang tải người dùng...",

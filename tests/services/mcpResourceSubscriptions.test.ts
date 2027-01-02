@@ -229,6 +229,7 @@ import {
   type AuthorizationRequest,
 } from '../../src/services/authorization/index.js';
 import { UserContextService } from '../../src/services/userContextService.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
 import { PrincipalRuntimeService } from '../../src/services/principalRuntimeService.js';
 
 const flushAsync = async () => {
@@ -319,6 +320,106 @@ describe('MCP resource subscriptions', () => {
         listChanged: true,
         subscribe: true,
       });
+    });
+
+    it('advertises and authorizes subscriptions through a live group grant', async () => {
+      const alpha = addUpstream('alpha', { subscribe: true, resources: ['doc://grant'] });
+      const group = {
+        id: 'grants-group',
+        name: 'grants',
+        owner: 'carol',
+        visibility: 'public' as const,
+        servers: ['alpha'],
+      };
+      const grantDefinition = (allowGroupGrants = true) =>
+        makeServerConfig('alpha', {
+          owner: 'admin',
+          visibility: 'group',
+          sharedWithUsers: ['carol'],
+          allowGroupGrants,
+        });
+      let allowGroupGrants = true;
+      mockGroupFindByName.mockImplementation(async (name: string) =>
+        name === 'grants' ? group : null,
+      );
+      mockFilterData.mockImplementation((data: any[], user?: any) => {
+        const current = user ?? UserContextService.getInstance().getCurrentUser();
+        if (!current || current.isAdmin) return data;
+        return data.filter((item) => {
+          if (item.name === 'grants') return true;
+          if (item.name === 'alpha' || item.id === 'alpha-id') {
+            return item.allowGroupGrants === true && current.username === 'carol';
+          }
+          return true;
+        });
+      });
+      mockFindById.mockImplementation(async (name: string) =>
+        name === 'alpha' ? grantDefinition(allowGroupGrants) : null,
+      );
+      mockUserFindByUsername.mockImplementation(async (username: string) =>
+        username === 'carol' ? { username: 'carol', password: '', userGroups: [] } : null,
+      );
+      await start('alpha');
+      mockFindAll.mockImplementation(async () => [grantDefinition(allowGroupGrants)]);
+
+      const alice = { username: 'alice', password: '', userGroups: ['readers'] };
+
+      // Legacy transports create the session server before the MCP route context
+      // exists; global middleware may still have created a bare request context.
+      const legacy = await RequestContextService.getInstance().runWithCustomRequestContext(
+        { headers: {} },
+        () => getMcpServer('grant-legacy-session', 'grants'),
+      );
+      expect(legacy.getCapabilities().resources).toEqual({ listChanged: true, subscribe: true });
+
+      const server = await getMcpServer('grant-sub-session', 'grants');
+      const delivered: ResourceUpdateDelivery[] = [];
+      await UserContextService.getInstance().runWithContext(async () => {
+        await RequestContextService.getInstance().runWithCustomRequestContext(
+          { headers: {}, group: 'grants', username: 'alice' },
+          async () => {
+            const handle = await subscribeResourceForClient({
+              uri: 'doc://grant',
+              extra: {},
+              sessionId: 'grant-modern',
+              protocol: 'modern',
+              downstreamSubscriptionId: 'listen-grant',
+              deliver: (event) => {
+                delivered.push(event);
+              },
+            });
+            const duplicate = await subscribeResourceForClient({
+              uri: 'doc://grant',
+              extra: {},
+              sessionId: 'grant-modern',
+              protocol: 'modern',
+              downstreamSubscriptionId: 'listen-grant',
+              deliver: (event) => {
+                delivered.push(event);
+              },
+            });
+            expect(duplicate.id).toBe(handle.id);
+
+            alpha.emitUpdate('doc://grant');
+            await flushAsync();
+            expect(delivered).toEqual([
+              {
+                downstreamUri: 'doc://grant',
+                upstreamUri: 'doc://grant',
+                serverName: 'alpha',
+                meta: { [SUBSCRIPTION_ID_META_KEY]: 'listen-grant' },
+              },
+            ]);
+
+            allowGroupGrants = false;
+            alpha.emitUpdate('doc://grant');
+            await flushAsync();
+            expect(delivered).toHaveLength(1);
+            expect(alpha.unsubscribeResource).toHaveBeenCalledWith({ uri: 'doc://grant' });
+            expect(resourceSubscriptions.getActiveCount()).toBe(0);
+          },
+        );
+      }, alice);
     });
 
     it('preserves subscribe capability across idle shutdown and wakes on demand', async () => {

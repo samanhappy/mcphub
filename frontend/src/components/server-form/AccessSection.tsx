@@ -4,6 +4,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { ServerFormData } from '@/types';
 import UserGroupSelection from '../UserGroupSelection';
 import { Select } from '@/components/ui/Select';
+import { Switch } from '@/components/ui/ToggleGroup';
 import type { ServerType } from '../../utils/serverFormUi';
 import {
   FORM_CONTROL_CLASS,
@@ -227,6 +228,32 @@ export const AccessSection: React.FC<AccessSectionProps> = ({
             )}
           </div>
         )}
+
+        <div className="pt-3 border-t border-[var(--hub-line-2)]">
+          <div className="flex items-start justify-between gap-4">
+            <label htmlFor="allowGroupGrants" className="min-w-0 flex-1 cursor-pointer">
+              <span className="text-[13px] font-medium text-[var(--hub-ink)] block">
+                {t('server.allowGroupGrants', 'Allow access through MCP groups')}
+              </span>
+              <span className="text-xs text-[var(--hub-ink-3)] block mt-0.5">
+                {t(
+                  'server.allowGroupGrantsDescription',
+                  'Groups containing this server can expose their selected capabilities to their audience while the group owner currently has direct access to this server. Direct access and configuration permissions are unchanged.',
+                )}
+              </span>
+            </label>
+            <Switch
+              id="allowGroupGrants"
+              size="compact"
+              className="mt-0.5 shrink-0"
+              checked={formData.allowGroupGrants === true}
+              onCheckedChange={(checked) => {
+                onFieldMutated();
+                setFormData((prev) => ({ ...prev, allowGroupGrants: checked }));
+              }}
+            />
+          </div>
+        </div>
       </SectionCard>
 
       <SectionCard

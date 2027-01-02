@@ -308,7 +308,10 @@ export class PersonalOAuthContext {
       definition.enabled === false ||
       !hasPersonalOAuth(definition) ||
       fingerprint(await expandServerConfig(definition)) !== this.declaration ||
-      !authorizationService.can('server.invoke', definition, { ...user, username: this.username })
+      !(await authorizationService.canAccessServer('server.invoke', definition, {
+        ...user,
+        username: this.username,
+      }))
     )
       throw new CredentialBindingError(
         'Personal authorization or server access changed; reconnect',

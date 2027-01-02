@@ -294,6 +294,8 @@
     "visibilityPublicShort": "公开",
     "visibilityPublic": "公开 — 所有已登录用户可见",
     "visibilityDescription": "控制哪些非管理员用户可以发现并调用此服务器。管理员始终拥有访问权限。",
+    "allowGroupGrants": "允许通过 MCP 分组访问",
+    "allowGroupGrantsDescription": "包含此服务器的分组可以向其受众公开所选能力，前提是分组所有者当前对此服务器拥有直接访问权限。直接访问和配置权限保持不变。",
     "shareWithUsers": "共享给用户",
     "shareWithUsersDescription": "选中的用户可以发现并调用此服务器，但不能管理其配置。",
     "shareCandidatesLoading": "正在加载用户...",

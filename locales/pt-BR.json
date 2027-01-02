@@ -278,6 +278,8 @@
     "visibilityPublicShort": "Público",
     "visibilityPublic": "Público — qualquer usuário autenticado",
     "visibilityDescription": "Define quais usuários sem privilégios administrativos podem encontrar e usar este servidor. Administradores sempre têm acesso.",
+    "allowGroupGrants": "Permitir acesso por grupos MCP",
+    "allowGroupGrantsDescription": "Grupos que contêm este servidor podem expor as capacidades selecionadas ao seu público enquanto o proprietário do grupo tiver acesso direto a este servidor. O acesso direto e as permissões de configuração não mudam.",
     "shareWithUsers": "Compartilhar com usuários",
     "shareWithUsersDescription": "Os usuários selecionados podem encontrar e usar este servidor, mas não podem gerenciar a configuração.",
     "shareCandidatesLoading": "Carregando usuários...",

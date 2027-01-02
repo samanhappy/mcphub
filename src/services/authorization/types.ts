@@ -180,9 +180,20 @@ export type AuthorizationRouteKind =
   | 'mcp_admin'
   | 'internal';
 
+export interface ServerGroupGrantContext {
+  groupId: string;
+  serverName: string;
+}
+
 export interface AuthorizationContext {
   routeKind: AuthorizationRouteKind;
   routeGroupId?: string;
+  /**
+   * Set only by the server-side group grant resolver. The legacy evaluator accepts it
+   * for server.discover/server.invoke of this exact server; other evaluators remain
+   * authoritative and may ignore or deny it.
+   */
+  groupGrant?: ServerGroupGrantContext;
   /** Preflight check before a specific tool/resource name is locked (matches toolPolicy potential=true). */
   potential?: boolean;
   correlationId?: string;
