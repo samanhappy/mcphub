@@ -2429,5 +2429,21 @@
     "deleteError": "Failed to delete user group",
     "membersFetchError": "Failed to fetch user group members",
     "membersSaveError": "Failed to save user group members"
+  },
+  "oauthCredentials": {
+    "title": "Connect your accounts",
+    "subtitle": "This application needs your personal credentials for the servers it will access.",
+    "stepLabel": "Credentials",
+    "signedInAs": "Signed in as {{username}}",
+    "prefixHint": "Do not include \"{{prefix}}\"; it is added automatically.",
+    "allowedHint": "Allowed values: {{values}}",
+    "hide": "Hide",
+    "show": "Show",
+    "configuredHint": "Saving replaces your existing binding for this server.",
+    "privacyNote": "These values are stored encrypted for your MCPHub account and are never sent to {{clientName}}.",
+    "groupNote": "Complete the servers you want to use; leave a server empty to skip it for now. You can set it up later under Credentials.",
+    "saveAndContinue": "Save and continue",
+    "skip": "Skip for now",
+    "cancel": "Cancel"
   }
 }

@@ -15,7 +15,8 @@ export class OAuthState {
     | 'registration'
     | 'passkey_challenge'
     | 'id_jag_jti'
-    | 'compromised_family';
+    | 'compromised_family'
+    | 'oauth_credential_continuation';
 
   @Column({ name: 'client_id', type: 'varchar' })
   clientId: string;

@@ -13,6 +13,7 @@ export interface ResourceTarget {
   path: string;
   kind: 'all' | 'smart' | 'target' | 'server' | 'group' | 'admin' | 'unknown';
   name?: string;
+  smartGroup?: string;
 }
 
 // RFC 7591 client metadata injected by the backend.
@@ -44,10 +45,36 @@ export interface OAuthConsentContext {
   client?: ConsentClientInfo;
 }
 
+export interface OAuthCredentialSlotContext {
+  id: string;
+  label: string;
+  target: string;
+  name: string;
+  prefix?: string;
+  allowed?: string[];
+}
+
+export interface OAuthCredentialServerContext {
+  name: string;
+  slots: OAuthCredentialSlotContext[];
+  partiallyConfigured: boolean;
+}
+
+export interface OAuthCredentialContext {
+  continuation: string;
+  csrfToken: string;
+  clientName: string;
+  username: string;
+  resource?: ResourceTarget;
+  servers: OAuthCredentialServerContext[];
+  error?: string;
+}
+
 // Extend Window interface to include runtime config
 declare global {
   interface Window {
     __MCPHUB_CONFIG__?: RuntimeConfig;
+    __OAUTH_CREDENTIAL_CONTEXT__?: OAuthCredentialContext;
     __OAUTH_CONSENT_CONTEXT__?: OAuthConsentContext;
   }
 }

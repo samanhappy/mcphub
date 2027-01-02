@@ -184,13 +184,10 @@ export const getCredentialBindingStatus = async (
   };
 };
 
-export const saveCredentialBinding = async (
-  serverName: string,
-  username: string,
+export const validateCredentialBindingValues = (
   config: ServerConfig,
   values: unknown,
-  guard?: { expected: string | undefined },
-): Promise<void> => {
+): Record<string, string> => {
   const slots = validateCredentialTemplate(config) || [];
   if (!slots.length)
     throw new CredentialBindingError('This server has no per-user credential slots');
@@ -214,14 +211,21 @@ export const saveCredentialBinding = async (
     );
   if (slots.some((slot) => !isCredentialValueAllowed(slot, record[credentialSlotId(slot)])))
     throw new CredentialBindingError('Invalid URL credential binding');
+  return record as Record<string, string>;
+};
+
+export const saveCredentialBinding = async (
+  serverName: string,
+  username: string,
+  config: ServerConfig,
+  values: unknown,
+  guard?: { expected: string | undefined },
+): Promise<void> => {
+  const record = validateCredentialBindingValues(config, values);
   const binding: StoredCredentialBinding = {
     serverName,
     username,
-    encryptedValues: await encryptCredentialValues(
-      serverName,
-      username,
-      record as Record<string, string>,
-    ),
+    encryptedValues: await encryptCredentialValues(serverName, username, record),
     updatedAt: new Date().toISOString(),
   };
   const dao = getCredentialBindingDao();

@@ -732,6 +732,36 @@ export interface PendingPersonalOAuthContinuation {
   expiresAt: number;
 }
 
+export interface PendingOAuthCredentialContinuation {
+  jti: string;
+  clientId: string;
+  redirectUri: string;
+  responseType: string;
+  scope?: string;
+  state?: string;
+  resource: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: string;
+  username: string;
+  sessionVersion: string;
+  suspendedAt?: string;
+  approvalId?: string;
+  approvalContext?: {
+    redirectUri: string;
+    resource: string;
+  };
+  cookieId: string;
+  csrfToken: string;
+  browserNonceHash: string;
+  targetKind: 'server' | 'group';
+  targetName: string;
+  servers: Array<{
+    name: string;
+    templateFingerprint: string;
+  }>;
+  expiresAt: number;
+}
+
 export type ServerValueKeys = Partial<Record<'env' | 'headers', string[]>>;
 
 export interface ServerConfig {

@@ -2429,5 +2429,21 @@
     "deleteError": "사용자 그룹 삭제 실패",
     "membersFetchError": "사용자 그룹 구성원 불러오기 실패",
     "membersSaveError": "사용자 그룹 구성원 저장 실패"
+  },
+  "oauthCredentials": {
+    "title": "계정 연결",
+    "subtitle": "이 애플리케이션이 액세스할 서버에 필요한 개인 자격 증명을 입력하세요.",
+    "stepLabel": "자격 증명",
+    "signedInAs": "{{username}}(으)로 로그인됨",
+    "prefixHint": "\"{{prefix}}\"는 입력하지 마세요. 자동으로 추가됩니다.",
+    "allowedHint": "허용된 값: {{values}}",
+    "hide": "숨기기",
+    "show": "표시",
+    "configuredHint": "저장하면 이 서버에 대한 기존 바인딩이 대체됩니다.",
+    "privacyNote": "이 값은 MCPHub 계정용으로 암호화되어 저장되며 {{clientName}}에 전송되지 않습니다.",
+    "groupNote": "사용할 서버를 입력하세요. 서버를 비워 두면 지금은 건너뛰고 나중에 자격 증명에서 설정할 수 있습니다.",
+    "saveAndContinue": "저장하고 계속",
+    "skip": "지금은 건너뛰기",
+    "cancel": "취소"
   }
 }

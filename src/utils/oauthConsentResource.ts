@@ -26,6 +26,8 @@ export interface ResourceTarget {
   kind: ResourceTargetKind;
   /** Target name for `/mcp/{name}` resources (e.g. a server or group name). */
   name?: string;
+  /** Group name for explicit `$smart/{group}` resources. */
+  smartGroup?: string;
   /** Optional user prefix for `/{user}/mcp/{name}` resources. */
   user?: string;
 }
@@ -78,17 +80,34 @@ export function parseResourceTarget(
     return { raw, path: clean, kind: 'admin' };
   }
 
-  const transportMatch =
-    routePath.match(/^\/mcp\/(.+)$/i) ?? routePath.match(/^\/[^/]+\/mcp\/(.+)$/i);
-  let group = transportMatch?.[1];
+  const directTransportMatch = routePath.match(/^\/(?:mcp|sse)\/(.+)$/i);
+  const scopedTransportMatch = directTransportMatch
+    ? null
+    : routePath.match(/^\/([^/]+)\/(?:mcp|sse)\/(.+)$/i);
+  let group = directTransportMatch?.[1] ?? scopedTransportMatch?.[2];
+  let user = scopedTransportMatch?.[1];
   try {
     if (group) group = decodeURIComponent(group);
   } catch {
     // Keep malformed encodings unchanged for best-effort display.
   }
+  try {
+    if (user) user = decodeURIComponent(user);
+  } catch {
+    // Keep malformed encodings unchanged for best-effort display.
+  }
   const normalizedGroup = normalizeSmartRoutingGroup(group);
   if (normalizedGroup === '$smart' || normalizedGroup?.startsWith('$smart/')) {
-    return { raw, path: clean, kind: 'smart' };
+    const smartGroup = normalizedGroup.startsWith('$smart/')
+      ? normalizedGroup.slice('$smart/'.length)
+      : undefined;
+    return {
+      raw,
+      path: clean,
+      kind: 'smart',
+      ...(smartGroup ? { smartGroup } : {}),
+      ...(user ? { user } : {}),
+    };
   }
 
   const mcpMatch = routePath.match(/^\/(?:mcp|sse)\/([^/]+)$/i);

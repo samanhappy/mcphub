@@ -2432,5 +2432,21 @@
     "deleteError": "Échec de la suppression du groupe d'utilisateurs",
     "membersFetchError": "Échec du chargement des membres du groupe",
     "membersSaveError": "Échec de l'enregistrement des membres du groupe"
+  },
+  "oauthCredentials": {
+    "title": "Connectez vos comptes",
+    "subtitle": "Cette application a besoin de vos identifiants personnels pour les serveurs auxquels elle accédera.",
+    "stepLabel": "Identifiants",
+    "signedInAs": "Connecté en tant que {{username}}",
+    "prefixHint": "N'incluez pas « {{prefix}} » ; il est ajouté automatiquement.",
+    "allowedHint": "Valeurs autorisées : {{values}}",
+    "hide": "Masquer",
+    "show": "Afficher",
+    "configuredHint": "L'enregistrement remplacera votre liaison existante pour ce serveur.",
+    "privacyNote": "Ces valeurs sont stockées de manière chiffrée pour votre compte MCPHub et ne sont jamais envoyées à {{clientName}}.",
+    "groupNote": "Complétez les serveurs que vous souhaitez utiliser ; laissez un serveur vide pour l'ignorer pour l'instant. Vous pourrez le configurer plus tard dans Identifiants.",
+    "saveAndContinue": "Enregistrer et continuer",
+    "skip": "Ignorer pour l'instant",
+    "cancel": "Annuler"
   }
 }

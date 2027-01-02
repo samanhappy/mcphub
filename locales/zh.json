@@ -2428,5 +2428,21 @@
     "deleteError": "删除用户组失败",
     "membersFetchError": "获取用户组成员失败",
     "membersSaveError": "保存用户组成员失败"
+  },
+  "oauthCredentials": {
+    "title": "连接您的账户",
+    "subtitle": "此应用需要您的个人凭据才能访问以下服务器。",
+    "stepLabel": "凭据",
+    "signedInAs": "已登录为 {{username}}",
+    "prefixHint": "不要包含“{{prefix}}”；它会自动添加。",
+    "allowedHint": "允许的值：{{values}}",
+    "hide": "隐藏",
+    "show": "显示",
+    "configuredHint": "保存后将替换此服务器现有的绑定。",
+    "privacyNote": "这些值会为您的 MCPHub 账户加密存储，绝不会发送给 {{clientName}}。",
+    "groupNote": "请填写您要使用的服务器；将服务器留空即可暂时跳过，之后可在“凭据”中设置。",
+    "saveAndContinue": "保存并继续",
+    "skip": "暂时跳过",
+    "cancel": "取消"
   }
 }

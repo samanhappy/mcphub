@@ -2426,5 +2426,21 @@
     "deleteError": "Không thể xóa nhóm người dùng",
     "membersFetchError": "Không thể tải danh sách thành viên nhóm",
     "membersSaveError": "Không thể lưu danh sách thành viên nhóm"
+  },
+  "oauthCredentials": {
+    "title": "Kết nối tài khoản của bạn",
+    "subtitle": "Ứng dụng này cần thông tin đăng nhập cá nhân của bạn cho các máy chủ mà nó sẽ truy cập.",
+    "stepLabel": "Thông tin đăng nhập",
+    "signedInAs": "Đã đăng nhập với tư cách {{username}}",
+    "prefixHint": "Không nhập \"{{prefix}}\"; tiền tố này được thêm tự động.",
+    "allowedHint": "Giá trị cho phép: {{values}}",
+    "hide": "Ẩn",
+    "show": "Hiện",
+    "configuredHint": "Lưu sẽ thay thế liên kết hiện có của bạn cho máy chủ này.",
+    "privacyNote": "Các giá trị này được lưu mã hóa cho tài khoản MCPHub của bạn và không bao giờ được gửi cho {{clientName}}.",
+    "groupNote": "Hoàn tất các máy chủ bạn muốn dùng; để trống một máy chủ để bỏ qua lúc này. Bạn có thể thiết lập sau trong mục Thông tin đăng nhập.",
+    "saveAndContinue": "Lưu và tiếp tục",
+    "skip": "Bỏ qua lúc này",
+    "cancel": "Hủy"
   }
 }

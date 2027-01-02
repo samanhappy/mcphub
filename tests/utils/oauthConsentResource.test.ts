@@ -44,6 +44,34 @@ describe('parseResourceTarget', () => {
     });
   });
 
+  it('records the group of an explicit $smart/{group} resource', () => {
+    expect(parseResourceTarget('https://mcphub.example.com/mcp/$smart/team')).toMatchObject({
+      kind: 'smart',
+      path: '/mcp/$smart/team',
+      smartGroup: 'team',
+    });
+    expect(parseResourceTarget('https://mcphub.example.com/mcp/$smart/team')?.smartGroup).toBe(
+      'team',
+    );
+    expect(parseResourceTarget('https://mcphub.example.com/sse/$smart/team')).toMatchObject({
+      kind: 'smart',
+      path: '/sse/$smart/team',
+      smartGroup: 'team',
+    });
+    expect(parseResourceTarget('https://mcphub.example.com/alice/sse/$smart/team')).toMatchObject({
+      kind: 'smart',
+      path: '/alice/sse/$smart/team',
+      smartGroup: 'team',
+      user: 'alice',
+    });
+    expect(parseResourceTarget('https://mcphub.example.com/alice/mcp/$smart/team')).toMatchObject({
+      kind: 'smart',
+      path: '/alice/mcp/$smart/team',
+      smartGroup: 'team',
+      user: 'alice',
+    });
+  });
+
   it('maps /mcp-admin to "admin", not to a target named "-admin"', () => {
     expect(parseResourceTarget('https://mcphub.example.com/mcp-admin')).toEqual({
       raw: 'https://mcphub.example.com/mcp-admin',
@@ -103,6 +131,11 @@ describe('parseResourceTarget', () => {
         name: 'ms365',
       });
       expect(parseResourceTarget('https://mcphub.example.com/hub/alice/mcp/ms365')).toMatchObject({
+        kind: 'target',
+        name: 'ms365',
+        user: 'alice',
+      });
+      expect(parseResourceTarget('https://mcphub.example.com/hub/alice/sse/ms365')).toMatchObject({
         kind: 'target',
         name: 'ms365',
         user: 'alice',
@@ -189,7 +222,9 @@ it.each(['my_smart', 'mcp'])(
       for (const path of [
         `/hub/mcp/${alias}`,
         `/hub/mcp/${alias}/team`,
+        `/hub/sse/${alias}/team`,
         `/hub/alice/mcp/${alias}/team`,
+        `/hub/alice/sse/${alias}/team`,
         '/hub/mcp/%24smart/team',
       ]) {
         expect(parseResourceTarget(`https://example.com${path}`)).toMatchObject({
@@ -197,6 +232,10 @@ it.each(['my_smart', 'mcp'])(
           path,
         });
       }
+      expect(parseResourceTarget(`https://example.com/hub/alice/mcp/${alias}/team`)).toMatchObject({
+        user: 'alice',
+        smartGroup: 'team',
+      });
       expect(parseResourceTarget(`/hub/mcp/${alias}-other`).kind).not.toBe('smart');
     } finally {
       if (oldPath === undefined) delete process.env.SMART_ROUTING_PATH;

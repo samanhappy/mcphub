@@ -6,6 +6,7 @@ import ThemeSwitch from '@/components/ui/ThemeSwitch';
 import LanguageSwitch from '@/components/ui/LanguageSwitch';
 import BrandLogo from '@/components/ui/BrandLogo';
 import type { OAuthConsentContext, ResourceTarget } from '../types/runtime';
+import OAuthCredentialStep from './OAuthCredentialStep';
 
 /**
  * OAuth consent screen, booted inside the dashboard SPA by the shell the
@@ -17,10 +18,15 @@ import type { OAuthConsentContext, ResourceTarget } from '../types/runtime';
 const OAuthConsentPage: React.FC = () => {
   const { t } = useTranslation();
 
+  const credentialContext = useMemo(() => window.__OAUTH_CREDENTIAL_CONTEXT__ ?? null, []);
   const context = useMemo<OAuthConsentContext | null>(
     () => window.__OAUTH_CONSENT_CONTEXT__ ?? null,
     [],
   );
+
+  if (credentialContext) {
+    return <OAuthCredentialStep context={credentialContext} />;
+  }
 
   const postUrl = `${getBasePath()}/oauth/authorize`;
 
