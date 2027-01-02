@@ -18,10 +18,73 @@ import {
   uvxPackageNameFromSpec,
 } from './cacheUtils.js';
 
+const restoreEnv = (name: string, value: string | undefined): void => {
+  if (value === undefined) {
+    delete process.env[name];
+  } else {
+    process.env[name] = value;
+  }
+};
+
+describe('getNpxCacheDir', () => {
+  const originalPlatform = process.platform;
+  const saved = {
+    APPDATA: process.env.APPDATA,
+    LOCALAPPDATA: process.env.LOCALAPPDATA,
+    npm_config_cache: process.env.npm_config_cache,
+  };
+  const setPlatform = (platform: NodeJS.Platform): void => {
+    Object.defineProperty(process, 'platform', { value: platform, configurable: true });
+  };
+
+  beforeEach(() => {
+    delete process.env.npm_config_cache;
+    process.env.APPDATA = path.join('C:', 'Users', 'ada', 'AppData', 'Roaming');
+    process.env.LOCALAPPDATA = path.join('C:', 'Users', 'ada', 'AppData', 'Local');
+    jest.spyOn(os, 'homedir').mockReturnValue(path.join('C:', 'Users', 'ada'));
+  });
+
+  afterEach(() => {
+    setPlatform(originalPlatform);
+    jest.restoreAllMocks();
+    for (const [name, value] of Object.entries(saved)) restoreEnv(name, value);
+  });
+
+  it("uses npm's Windows default, %LOCALAPPDATA%/npm-cache, not the roaming profile", () => {
+    setPlatform('win32');
+    expect(getNpxCacheDir()).toBe(
+      path.join('C:', 'Users', 'ada', 'AppData', 'Local', 'npm-cache', '_npx'),
+    );
+  });
+
+  it('falls back to AppData/Local under the home directory when LOCALAPPDATA is unset', () => {
+    setPlatform('win32');
+    delete process.env.LOCALAPPDATA;
+    expect(getNpxCacheDir()).toBe(
+      path.join('C:', 'Users', 'ada', 'AppData', 'Local', 'npm-cache', '_npx'),
+    );
+  });
+
+  it('uses ~/.npm on macOS and Linux', () => {
+    setPlatform('linux');
+    expect(getNpxCacheDir()).toBe(path.join('C:', 'Users', 'ada', '.npm', '_npx'));
+  });
+
+  it.each(['win32', 'linux'] as const)(
+    'honors npm_config_cache, as npx does, on %s',
+    (platform) => {
+      setPlatform(platform);
+      process.env.npm_config_cache = path.join('D:', 'caches', 'npm');
+      expect(getNpxCacheDir()).toBe(path.join('D:', 'caches', 'npm', '_npx'));
+    },
+  );
+});
+
 describe('clearRunnerCache for npx', () => {
   let tmpRoot: string;
   let cacheDir: string;
-  const originalAppData = process.env.APPDATA;
+  const originalLocalAppData = process.env.LOCALAPPDATA;
+  const originalNpmCache = process.env.npm_config_cache;
 
   /** Write the metadata npm itself leaves in each _npx entry. */
   const makeEntry = (hash: string, packages: string[]): string => {
@@ -49,20 +112,18 @@ describe('clearRunnerCache for npx', () => {
 
   beforeEach(() => {
     tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-npx-cache-'));
-    // getNpxCacheDir() reads homedir on posix and APPDATA on win32; redirect both.
+    // getNpxCacheDir() reads homedir on posix and LOCALAPPDATA on win32; redirect both.
     jest.spyOn(os, 'homedir').mockReturnValue(tmpRoot);
-    process.env.APPDATA = tmpRoot;
+    process.env.LOCALAPPDATA = tmpRoot;
+    delete process.env.npm_config_cache;
     cacheDir = getNpxCacheDir();
     fs.mkdirSync(cacheDir, { recursive: true });
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
-    if (originalAppData === undefined) {
-      delete process.env.APPDATA;
-    } else {
-      process.env.APPDATA = originalAppData;
-    }
+    restoreEnv('LOCALAPPDATA', originalLocalAppData);
+    restoreEnv('npm_config_cache', originalNpmCache);
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   });
 

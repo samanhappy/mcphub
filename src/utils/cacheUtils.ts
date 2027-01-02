@@ -13,13 +13,17 @@ export interface CacheClearResult {
 }
 
 /**
- * Get the npx package cache directory path.
- * Platform-aware: macOS/Linux use ~/.npm/_npx, Windows uses %APPDATA%/npm-cache/_npx.
+ * Get the npx package cache directory path: `_npx` inside npm's cache.
+ * Honors npm_config_cache, which npx itself reads, then npm's defaults:
+ * ~/.npm on macOS/Linux and %LOCALAPPDATA%/npm-cache on Windows.
  */
 export const getNpxCacheDir = (): string => {
+  if (process.env.npm_config_cache) {
+    return path.join(process.env.npm_config_cache, '_npx');
+  }
   if (process.platform === 'win32') {
     return path.join(
-      process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
+      process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'),
       'npm-cache',
       '_npx',
     );
