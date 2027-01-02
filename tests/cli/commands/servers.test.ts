@@ -50,6 +50,15 @@ describe('servers command', () => {
     });
   });
 
+  it('add --from-file reads a file saved with a UTF-8 BOM', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    const fakeFs = {
+      readFileSync: () => '\uFEFF' + JSON.stringify({ type: 'stdio', command: 'npx' }),
+    } as any;
+    await servers.run(['add', 'foo', '--from-file', '/tmp/foo.json'], {}, { client, fs: fakeFs });
+    expect(calls[0].body).toEqual({ name: 'foo', config: { type: 'stdio', command: 'npx' } });
+  });
+
   it('add --from-file --disabled creates the server disabled', async () => {
     const { client, calls } = makeClient(() => ({ success: true, data: {} }));
     const fakeFs = {

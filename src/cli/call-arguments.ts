@@ -64,7 +64,8 @@ function coerce(raw: string, reader: Pick<typeof fs, 'readFileSync'>): unknown {
       throw new CliUsageError(`Failed to read file ${path}: ${(e as Error).message}`);
     }
     try {
-      return JSON.parse(content);
+      // Windows PowerShell 5.1 and Notepad save UTF-8 with a BOM.
+      return JSON.parse(content.replace(/^\uFEFF/, ''));
     } catch (e) {
       throw new CliUsageError(`Failed to parse JSON from ${path}: ${(e as Error).message}`);
     }

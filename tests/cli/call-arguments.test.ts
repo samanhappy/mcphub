@@ -44,6 +44,15 @@ describe('parseCallArguments', () => {
     expect(args).toEqual({ payload: { deep: { v: 1 } } });
   });
 
+  it('@path loads JSON from a file saved with a UTF-8 BOM', () => {
+    // Windows PowerShell 5.1: Set-Content -Encoding UTF8 writes a BOM.
+    const fakeFs = {
+      readFileSync: () => '\uFEFF' + JSON.stringify({ deep: { v: 1 } }),
+    } as any;
+    const { args } = parseCallArguments(['payload=@/tmp/p.json'], { fs: fakeFs });
+    expect(args).toEqual({ payload: { deep: { v: 1 } } });
+  });
+
   it('--no-coerce disables type coercion', () => {
     const { args } = parseCallArguments(['n=42', 'b=true'], { noCoerce: true });
     expect(args).toEqual({ n: '42', b: 'true' });

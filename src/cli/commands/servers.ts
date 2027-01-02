@@ -125,7 +125,7 @@ async function add(
   let config: ServerConfig;
   if (flags['--from-file']) {
     const path = flags['--from-file'] as string;
-    const raw = (deps.fs ?? fs).readFileSync(path, 'utf8');
+    const raw = (deps.fs ?? fs).readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
     config = JSON.parse(raw) as ServerConfig;
     // --disabled used to be ignored here, so a file with enabled:true was added enabled.
     if (enabled !== undefined) {
