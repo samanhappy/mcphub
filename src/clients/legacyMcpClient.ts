@@ -89,6 +89,20 @@ const stripElicitationCapability = <T>(message: T): T => {
   return meta ? ({ ...message, params: { ...params, _meta: meta } } as T) : message;
 };
 
+/**
+ * Advertises form elicitation on a legacy `initialize`. A 2025-era connection fixes its capabilities
+ * for its lifetime, so this is how an upstream learns it can ask during a tool call.
+ */
+const withFormElicitation = <T>(message: T): T => {
+  if (!isPlainObject(message) || !isPlainObject(message.params)) return message;
+  const { params } = message;
+  if (!isPlainObject(params.capabilities)) return message;
+  return {
+    ...message,
+    params: { ...params, capabilities: { ...params.capabilities, elicitation: { form: {} } } },
+  } as T;
+};
+
 const getRequestMethod = (message: unknown): string | undefined => {
   if (!isPlainObject(message)) return undefined;
   const { method } = message;
@@ -122,6 +136,12 @@ export class LegacyMcpClient extends Client {
    * sent while this returns true.
    */
   canElicit?: () => boolean;
+
+  /**
+   * Set with `canElicit` when a legacy connection may forward too. Its `initialize` then advertises
+   * form elicitation: the capability is fixed there, unlike a modern call that carries its own.
+   */
+  legacyElicitation?: boolean;
 
   constructor(...[info, options]: ConstructorParameters<typeof Client>) {
     super(info, {
@@ -261,14 +281,19 @@ export class LegacyMcpClient extends Client {
   private filterElicitationCapability(transport: TransportLike): TransportLike {
     if (!this.canElicit) return transport;
     const send = transport.send;
-    transport.send = (message, options) =>
-      send.call(
+    const advertise = this.legacyElicitation === true;
+    transport.send = (message, options) => {
+      if ('method' in message && message.method === 'initialize' && advertise) {
+        return send.call(transport, withFormElicitation(message), options);
+      }
+      return send.call(
         transport,
         'method' in message && message.method === 'tools/call' && this.canElicit?.()
           ? message
           : stripElicitationCapability(message),
         options,
       );
+    };
     return transport;
   }
 

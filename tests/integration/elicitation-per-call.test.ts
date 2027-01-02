@@ -736,9 +736,9 @@ describe('a modern stateless question from a route member', () => {
       routeKey = 'mine';
       return accept();
     });
-    await expect(
-      client.callTool({ name: 'ask', arguments: { message: 'x' } }),
-    ).rejects.toThrow('Invalid or expired elicitation response');
+    await expect(client.callTool({ name: 'ask', arguments: { message: 'x' } })).rejects.toThrow(
+      'Invalid or expired elicitation response',
+    );
   });
 
   test('is not answered once the tool is disabled on the route', async () => {
@@ -748,9 +748,9 @@ describe('a modern stateless question from a route member', () => {
       return accept();
     });
     try {
-      await expect(
-        client.callTool({ name: 'ask', arguments: { message: 'x' } }),
-      ).rejects.toThrow('Invalid or expired elicitation response');
+      await expect(client.callTool({ name: 'ask', arguments: { message: 'x' } })).rejects.toThrow(
+        'Invalid or expired elicitation response',
+      );
     } finally {
       await getServerDao().update('routed', { tools: {} });
     }
@@ -760,9 +760,15 @@ describe('a modern stateless question from a route member', () => {
 test('shows a route over a personal primary as healthy to users who connected it', async () => {
   const statusFor = async (username: string) =>
     (
-      await getServersInfo(undefined, undefined, { username, isAdmin: username === 'admin' }, undefined, {
-        preferIdleCatalog: true,
-      })
+      await getServersInfo(
+        undefined,
+        undefined,
+        { username, isAdmin: username === 'admin' },
+        undefined,
+        {
+          preferIdleCatalog: true,
+        },
+      )
     ).find((info) => info.name === 'routedPersonal')?.routeStatus;
   expect(await statusFor('alice')).toMatchObject({ status: 'ok', members: [{ status: 'ok' }] });
   // The admin has not connected an account, and does not see alice's connection.
@@ -807,17 +813,19 @@ test('advertises elicitation on tool calls only', async () => {
   expect(legacyInitializes.map(({ server }) => server).sort()).toEqual(['flaky', 'legacy']);
   for (const { params } of legacyInitializes) {
     expect(params.protocolVersion).toBe('2025-11-25');
-    expect(params.capabilities).not.toHaveProperty('elicitation');
+    // A legacy Streamable HTTP connection asks per call, so form is advertised at the handshake.
+    expect(params.capabilities.elicitation).toEqual({ form: {} });
   }
 });
 
-test('refuses a question from a legacy upstream on a shared connection', async () => {
+test('forwards a question from a legacy upstream on a shared connection', async () => {
   const client = await connect({ form: {} });
-  const handler = jest.fn();
-  client.setRequestHandler(ElicitRequestSchema, handler);
-  // The same JSON-RPC answer as a client without an elicitation handler.
-  expect(read(await ask(client, 'legacy', 'question'))).toEqual({ code: -32601 });
-  expect(handler).not.toHaveBeenCalled();
+  const user = hold(client);
+  const call = ask(client, 'legacy', 'question');
+  await user.until('legacy question');
+  user.answer('legacy question', 'yes');
+  expect(read(await call)).toEqual({ action: 'accept', content: { choice: 'yes' } });
+  expect(user.asked).toEqual(['legacy question']);
 });
 
 test('forwards on a request-scoped connection when the request has a live session', async () => {

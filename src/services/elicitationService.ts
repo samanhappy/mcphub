@@ -13,7 +13,13 @@ import type {
 export type ElicitationTarget = Server | StatelessForm;
 type ElicitationCapabilities = NonNullable<ClientCapabilities['elicitation']>;
 type CallContext = Pick<ServerContext['mcpReq'], 'send' | 'signal'> | StatelessForm;
-type ActiveCall = { context: CallContext; options: RequestOptions };
+type ActiveCall = {
+  context: CallContext;
+  options: RequestOptions;
+  // What this call may forward. A legacy connection fixes its capability at `initialize`, so this
+  // records the calling session's own declaration for the handler to answer with.
+  form: boolean;
+};
 
 const forward = (
   active: ActiveCall,
@@ -101,7 +107,7 @@ class ElicitationRelay {
       if (!context) throw new Error('Elicitation requires a downstream request');
       const signal = AbortSignal.any([context.signal, this.lifetime.signal]);
       signal.throwIfAborted();
-      this.active = { context, options };
+      this.active = { context, options, form: true };
       callStarted = true;
       return await call({ ...options, signal });
     } catch (error) {
@@ -138,19 +144,30 @@ const toolCalls = new AsyncLocalStorage<ActiveCall>();
 
 /**
  * Forward form elicitation per tool call on a connection that may serve several sessions. Call it
- * before connecting, on the client itself rather than on a proxy around it. Only connections that
- * negotiate 2026-07-28 forward; a legacy connection keeps declaring and answering as if the client
- * had no elicitation support.
+ * before connecting, on the client itself rather than on a proxy around it.
+ *
+ * `legacyHttp` enables the same forwarding on a connection that negotiates a 2025-era revision over
+ * Streamable HTTP. Such a connection fixes its capabilities at `initialize`, so form support is
+ * advertised to the upstream once per connection and every call is correlated instead: the question
+ * arrives on the originating POST's stream, inside the caller's async context. Shared stdio and SSE
+ * connections keep no forwarding at all, because their questions arrive outside any call.
  */
-export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
+export const enableToolCallElicitation = (
+  client: LegacyMcpClient,
+  options?: { legacyHttp?: boolean },
+): void => {
   // Form only: the SDK rejects a URL question with InvalidParams before the handler below runs.
   client.registerCapabilities({ elicitation: { form: {} } });
+  client.legacyElicitation = options?.legacyHttp === true;
   client.canElicit = () => toolCalls.getStore() !== undefined;
   client.setRequestHandler('elicitation/create', async (request, extra) => {
     const active = toolCalls.getStore();
-    if (!active || client.getProtocolEra() !== 'modern') {
+    if (!active || !forwardsFromCalls(client)) {
       throw new ProtocolError(ProtocolErrorCode.MethodNotFound, 'Method not found');
     }
+    // A legacy connection advertised form to every session on it. One that cannot answer must
+    // still reply, or the upstream call fails instead of continuing without the answer.
+    if (!active.form) return { action: 'decline' };
     try {
       return await forward(active, request.params, extra.mcpReq.signal);
     } catch (error) {
@@ -162,6 +179,14 @@ export const enableToolCallElicitation = (client: LegacyMcpClient): void => {
       );
     }
   });
+};
+
+/** Whether this connection can hand a question raised inside a tool call to that call's session. */
+const forwardsFromCalls = (client: Client): boolean => {
+  const era = client.getProtocolEra();
+  return (
+    era === 'modern' || (era === 'legacy' && (client as LegacyMcpClient).legacyElicitation === true)
+  );
 };
 
 /**
@@ -180,12 +205,16 @@ export const withElicitation = <T>(
   }
   const relay = relays.get(client);
   if (relay) return relay.run(context, options, call);
-  if (!context || !getElicitationCapabilities(downstream)?.form) return call(options);
+  if (!context) return call(options);
   // Read through the client so that a credential or lock proxy around it still answers.
   const { canElicit } = client as Partial<LegacyMcpClient>;
-  if (!canElicit || client.getProtocolEra() !== 'modern') return call(options);
+  if (!canElicit || !forwardsFromCalls(client)) return call(options);
+  const form = Boolean(getElicitationCapabilities(downstream)?.form);
+  // A modern upstream asks per call, so an unsupported session needs no context at all. A legacy
+  // one was told at `initialize` that form is available and must be answered either way.
+  if (!form && client.getProtocolEra() !== 'legacy') return call(options);
   const signal = options.signal
     ? AbortSignal.any([context.signal, options.signal])
     : context.signal;
-  return toolCalls.run({ context, options }, () => call({ ...options, signal }));
+  return toolCalls.run({ context, options, form }, () => call({ ...options, signal }));
 };

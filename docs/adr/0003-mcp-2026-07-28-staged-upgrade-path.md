@@ -14,7 +14,13 @@ Each connection negotiates its downstream session's modes and serializes tool
 calls to avoid ambiguous parent-call attribution. Since #1749, shared and personal
 connections that negotiate 2026-07-28 also forward form elicitation: the question
 arrives in the tool call's own result, so it is attributed per call without
-isolation. Legacy shared and personal connections continue without elicitation. For #1926, authenticated stateless clients can answer forms through
+isolation. Shared and personal connections that negotiate a 2025-era revision over
+Streamable HTTP forward form elicitation too (#2097): the capability is fixed at
+`initialize`, and the question arrives on the originating POST's stream, inside the
+caller's async context, so it is still attributed per call. Sessions that cannot
+answer are declined rather than skipped, and a question raised outside a call stays
+`Method not found`. Shared stdio and standalone SSE streams continue without
+elicitation, as their questions arrive outside any call. For #1926, authenticated stateless clients can answer forms through
 `input_required`. A process-local, one-use handle resumes the original invocation
 and its leases, including a suspended legacy call. All rounds must reach the same process. See the
 [HTTP endpoint guide](../api-reference/mcp-http.mdx#elicitation-forwarding).
