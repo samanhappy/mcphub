@@ -221,6 +221,35 @@ describe('OpenAPIClient - binary response handling (#1877)', () => {
     await expect(client.callTool('op', {})).resolves.toBe('');
   });
 
+  test.each([
+    ['application/openapi+yaml; charset=utf-8', 'openapi: 3.1.0\ninfo:\n  title: Café\n'],
+    ['application/jsonl', '{"id":1}\n{"id":2}\n'],
+    ['application/x-jsonlines', '{"id":1}\n{"id":2}\n'],
+    ['application/json-seq', '\u001e{"id":1}\n\u001e{"id":2}\n'],
+    ['application/toml', 'title = "Café"\n'],
+    ['application/sql', "SELECT 'Café';\n"],
+  ])('returns a %s body as text', async (contentType, body) => {
+    const client = createClient(
+      [
+        {
+          name: 'export',
+          description: 'Text export',
+          inputSchema: { type: 'object', properties: {}, required: [] },
+          operationId: 'export',
+          method: 'get',
+          path: '/export',
+        },
+      ],
+      jest.fn().mockResolvedValue({
+        status: 200,
+        headers: { 'content-type': contentType },
+        data: Buffer.from(body),
+      }),
+    );
+
+    await expect(client.callTool('export', {})).resolves.toBe(body);
+  });
+
   test('does not confuse a plain JSON object with a branded binary response', async () => {
     const fakePayload = {
       mimeType: 'application/pdf',
