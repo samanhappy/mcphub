@@ -55,7 +55,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@apidevtools/swagger-parser": "^12.1.0",
-    "@google/genai": "^1.44.0",
+    "@google/genai": "^3.12.0",
     "@huggingface/tokenizers": "^0.2.0",
     "@jitl/quickjs-ng-wasmfile-release-sync": "^0.32.0",
     "@modelcontextprotocol/client": "2.1.0",
