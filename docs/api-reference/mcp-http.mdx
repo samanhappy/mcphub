@@ -115,13 +115,15 @@ MCPHub forwards elicitation during direct tool calls and Smart Routing's `call_t
 
 | Upstream connection                                                   | Forwarded modes | Concurrent calls          |
 | --------------------------------------------------------------------- | --------------- | ------------------------- |
-| Shared or personal-credential/OAuth, negotiated MCP 2026-07-28        | Form            | Run concurrently          |
+| Shared or personal-credential/OAuth, negotiated MCP 2026-07-28        | Form and URL    | Run concurrently          |
 | Isolated (`perSessionClient: true`)                                   | Form and URL    | Sequential within session |
 | Shared or personal-credential/OAuth, legacy (including stdio and SSE) | None            | Run concurrently          |
 
 ### Shared and personal connections
 
-No setting is needed. A 2026-07-28 upstream asks inside the result of the tool call itself, so MCPHub sends each question to the session that made that call, even when several sessions share one upstream connection. Form elicitation is advertised per tool call and only when the calling session supports it. Discovery, lists, prompts, resources and legacy handshakes never advertise it, and a session without form support gets the same upstream error as before. Cancelling a call cancels only its own pending question.
+No setting is needed. A 2026-07-28 upstream asks inside the result of the tool call itself, so MCPHub sends each question to the session that made that call, even when several sessions share one upstream connection. Elicitation is advertised per tool call, in the modes that calling session declared: URL mode is mirrored only when the session declares `elicitation.url`, and every other request advertises no elicitation at all. Discovery, lists, prompts, resources and legacy handshakes never advertise it. A question in a mode the session did not declare is answered with `decline`, and a session without elicitation support keeps the same upstream error as before. Cancelling a call cancels only its own pending question.
+
+The 2026-07-28 revision has no `notifications/elicitation/complete`: an upstream learns the outcome of a URL interaction by retrying the tool call, so MCPHub relays no completion notification on these connections. Only the legacy relay of an isolated connection forwards the 2025-era notification, to its single owning session.
 
 ### Isolated connections
 

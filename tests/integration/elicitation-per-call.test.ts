@@ -173,15 +173,26 @@ const startModernUpstream = () => {
       const args = body?.method === 'tools/call' ? body.params.arguments : undefined;
       if (args?.ignoreCapabilities) {
         // Written by hand: the SDK server refuses to ask for what the client did not declare.
+        const answer = body.params?.inputResponses?.approval;
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(
           JSON.stringify({
             jsonrpc: '2.0',
             id: body.id,
-            result: {
-              resultType: 'input_required',
-              requestState: '1',
-              inputRequests: { approval: approval(args.mode, args.message) },
-            },
+            result: answer
+              ? {
+                  resultType: 'complete',
+                  content: [
+                    {
+                      type: 'text',
+                      text: JSON.stringify({ asked: args.message, ...answer }),
+                    },
+                  ],
+                }
+              : {
+                  resultType: 'input_required',
+                  requestState: '1',
+                  inputRequests: { approval: approval(args.mode, args.message) },
+                },
           }),
         );
         return;
@@ -618,11 +629,8 @@ test('rejects questions raised while Code Mode runs a script', async () => {
   }
 }, 20_000);
 
-test.each([
-  ['no elicitation', undefined],
-  ['URL mode only', { url: {} }],
-] as const)('advertises nothing for a session with %s', async (_label, elicitation) => {
-  const client = await connect(elicitation);
+test('advertises nothing for a session without elicitation', async () => {
+  const client = await connect(undefined);
   const result = await ask(client, 'shared', 'question');
   expect(result.isError).toBe(true);
   expect(text(result)).toContain('do not declare the required capability');
@@ -630,15 +638,38 @@ test.each([
   expect(callCapabilities()[0].elicitation).toBeUndefined();
 });
 
+test('advertises only URL mode for a session that declares it alone', async () => {
+  const client = await connect({ url: {} });
+  const handler = jest.fn(async () => ({ action: 'decline' as const }));
+  client.setRequestHandler(ElicitRequestSchema, handler);
+  expect(read(await ask(client, 'shared', 'url only', { mode: 'url' }))).toEqual({
+    asked: 'url only',
+    action: 'decline',
+  });
+  expect(handler).toHaveBeenCalledTimes(1);
+  expect(callCapabilities()[0].elicitation).toEqual({ url: {} });
+});
+
 test.each([{ form: {} }, { form: {}, url: {} }])(
-  'refuses a URL question from an upstream that ignores capabilities when the session declares %j',
+  'answers a URL question from an upstream that ignores capabilities when the session declares %j',
   async (elicitation) => {
     const client = await connect(elicitation);
     const user = hold(client);
-    const result = await ask(client, 'shared', 'open', { mode: 'url', ignoreCapabilities: true });
-    expect(result.isError).toBe(true);
-    expect(text(result)).toContain('does not support URL-mode elicitation');
-    expect(user.asked).toEqual([]);
+    const call = ask(client, 'shared', 'open', { mode: 'url', ignoreCapabilities: true });
+    if (!elicitation.url) {
+      // URL mode was never advertised, so the session is not asked and the question is declined.
+      expect(read(await call)).toEqual({ asked: 'open', action: 'decline' });
+      expect(user.asked).toEqual([]);
+      return;
+    }
+    await user.until('open');
+    user.answer('open', 'yes');
+    expect(read(await call)).toEqual({
+      asked: 'open',
+      action: 'accept',
+      content: { choice: 'yes' },
+    });
+    expect(user.asked).toEqual(['open']);
   },
 );
 
@@ -659,13 +690,19 @@ test('forwards a form question from that same upstream', async () => {
   await ended;
 });
 
-test('never asks for a mode other than form', async () => {
+test('forwards a URL question only when the session declared URL mode', async () => {
   const client = await connect({ form: {}, url: {} });
-  const handler = jest.fn();
+  const handler = jest.fn(async () => ({ action: 'accept' as const }));
   client.setRequestHandler(ElicitRequestSchema, handler);
-  expect((await ask(client, 'shared', 'open a link', { mode: 'url' })).isError).toBe(true);
-  expect(callCapabilities()[0].elicitation).toEqual({ form: {} });
-  expect(handler).not.toHaveBeenCalled();
+  expect(read(await ask(client, 'shared', 'open a link', { mode: 'url' }))).toEqual({
+    asked: 'open a link',
+    action: 'accept',
+  });
+  expect(handler.mock.calls[0][0].params).toMatchObject({
+    mode: 'url',
+    url: 'https://example.com',
+  });
+  expect(callCapabilities()[0].elicitation).toEqual({ form: {}, url: {} });
 });
 
 test('bridges multiple form rounds for modern stateless sessions', async () => {
@@ -736,9 +773,9 @@ describe('a modern stateless question from a route member', () => {
       routeKey = 'mine';
       return accept();
     });
-    await expect(
-      client.callTool({ name: 'ask', arguments: { message: 'x' } }),
-    ).rejects.toThrow('Invalid or expired elicitation response');
+    await expect(client.callTool({ name: 'ask', arguments: { message: 'x' } })).rejects.toThrow(
+      'Invalid or expired elicitation response',
+    );
   });
 
   test('is not answered once the tool is disabled on the route', async () => {
@@ -748,9 +785,9 @@ describe('a modern stateless question from a route member', () => {
       return accept();
     });
     try {
-      await expect(
-        client.callTool({ name: 'ask', arguments: { message: 'x' } }),
-      ).rejects.toThrow('Invalid or expired elicitation response');
+      await expect(client.callTool({ name: 'ask', arguments: { message: 'x' } })).rejects.toThrow(
+        'Invalid or expired elicitation response',
+      );
     } finally {
       await getServerDao().update('routed', { tools: {} });
     }
@@ -760,9 +797,15 @@ describe('a modern stateless question from a route member', () => {
 test('shows a route over a personal primary as healthy to users who connected it', async () => {
   const statusFor = async (username: string) =>
     (
-      await getServersInfo(undefined, undefined, { username, isAdmin: username === 'admin' }, undefined, {
-        preferIdleCatalog: true,
-      })
+      await getServersInfo(
+        undefined,
+        undefined,
+        { username, isAdmin: username === 'admin' },
+        undefined,
+        {
+          preferIdleCatalog: true,
+        },
+      )
     ).find((info) => info.name === 'routedPersonal')?.routeStatus;
   expect(await statusFor('alice')).toMatchObject({ status: 'ok', members: [{ status: 'ok' }] });
   // The admin has not connected an account, and does not see alice's connection.
