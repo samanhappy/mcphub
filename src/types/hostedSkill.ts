@@ -113,3 +113,18 @@ export interface GroupSkillPreview {
   /** Member servers that are offline or did not return their Skills. */
   unavailableServers: string[];
 }
+
+/** An upstream Skill on the standalone Skills page. `server` is the one that serves it. */
+export interface AccessibleSkillSource extends GroupSkillSource {
+  /**
+   * The files the serving manifest publishes, relative to the Skill root. Absent when the
+   * manifest is dynamic and cannot name them before the server lists a directory.
+   */
+  files?: Array<{ path: string; size: number }>;
+}
+
+export interface AccessibleSkillPreview {
+  skills: AccessibleSkillSource[];
+  /** Servers that are offline or did not return their Skills. */
+  unavailableServers: string[];
+}

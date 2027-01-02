@@ -17,6 +17,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import SkillFileBrowser from '@/components/SkillFileBrowser';
+import UpstreamSkillPreview from '@/components/UpstreamSkillPreview';
 import SkillPublicationForm from '@/components/SkillPublicationForm';
 import SkillRevisionHistory from '@/components/SkillRevisionHistory';
 import { Select } from '@/components/ui/Select';
@@ -40,6 +41,8 @@ import {
   revisionActorLabel,
 } from '@/utils/skillRevision';
 import type {
+  AccessibleSkillPreview,
+  AccessibleSkillSource,
   HostedSkill,
   SkillPublicationUpdate,
   SkillRevision,
@@ -408,6 +411,10 @@ function SkillManager() {
     skills.flatMap(({ source }) => (source.type === 'skills-sh' ? [source.url] : [])),
   );
   const [loading, setLoading] = useState(true);
+  // Upstream Skills load on their own, so a slow or offline server never holds up hosted ones.
+  const [upstream, setUpstream] = useState<AccessibleSkillPreview>();
+  const [upstreamError, setUpstreamError] = useState('');
+  const [upstreamViewing, setUpstreamViewing] = useState<AccessibleSkillSource>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [publicationError, setPublicationError] = useState('');
@@ -436,6 +443,9 @@ function SkillManager() {
   const visibleSkills = skills.filter(({ name, description }) =>
     `${name} ${description}`.toLowerCase().includes(installedTerm),
   );
+  const visibleUpstream = (upstream?.skills ?? []).filter(({ name, description }) =>
+    `${name} ${description}`.toLowerCase().includes(installedTerm),
+  );
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState('');
@@ -450,6 +460,19 @@ function SkillManager() {
       if (response.success && response.data) setSkills(response.data);
       else setError(response.message || t('skills.requestFailed'));
       setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [revision, t]);
+
+  useEffect(() => {
+    let active = true;
+    setUpstreamError('');
+    void apiGet<ApiResponse<AccessibleSkillPreview>>('/skills/upstream').then((response) => {
+      if (!active) return;
+      if (response.success && response.data) setUpstream(response.data);
+      else setUpstreamError(response.message || t('skills.requestFailed'));
     });
     return () => {
       active = false;
@@ -755,7 +778,7 @@ function SkillManager() {
             {t('app.loading')}
           </p>
         )}
-        {!loading && skills.length > 0 && (
+        {!loading && (skills.length > 0 || visibleUpstream.length > 0) && (
           <label className="skill-search mb-4 flex max-w-sm">
             <span className="sr-only">{t('skills.searchInstalled')}</span>
             <Search size={16} aria-hidden="true" />
@@ -768,12 +791,16 @@ function SkillManager() {
             />
           </label>
         )}
-        {!loading && !visibleSkills.length && !error && (
+        {!loading && !visibleSkills.length && !visibleUpstream.length && !error && (
           <div className="hub-card skill-empty">
             <span className="skill-emblem size-10">
               <BookOpen size={19} aria-hidden="true" />
             </span>
-            <p role="status">{t(skills.length ? 'skills.noResults' : 'skills.empty')}</p>
+            <p role="status">
+              {t(
+                skills.length || upstream?.skills.length ? 'skills.noResults' : 'skills.empty',
+              )}
+            </p>
             {!skills.length && canImport && (
               <button
                 type="button"
@@ -835,6 +862,76 @@ function SkillManager() {
             );
           })}
         </ul>
+        {upstreamError && (
+          <p className="mt-4 text-[13px] text-[var(--hub-err)]" role="alert">
+            {upstreamError}
+          </p>
+        )}
+        {!!visibleUpstream.length && (
+          <section className="mt-8" aria-labelledby="upstream-skills-heading">
+            <div className="mb-3">
+              <h2 id="upstream-skills-heading" className="text-base font-semibold">
+                {t('skills.upstream')}
+              </h2>
+              <p className="hub-sub max-w-[74ch]">{t('skills.upstreamHelp')}</p>
+            </div>
+            <ul className="skill-grid">
+              {visibleUpstream.map((skill) => (
+                <li key={`${skill.server}/${skill.uri}`}>
+                  <button
+                    type="button"
+                    className="hub-card skill-tile text-left"
+                    onClick={() => setUpstreamViewing(skill)}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="skill-emblem size-9">
+                        <FileText size={17} aria-hidden="true" />
+                      </span>
+                      <span className="hub-tag">{skill.server}</span>
+                    </div>
+                    <div>
+                      <h3 className="text-base font-semibold [overflow-wrap:anywhere]">
+                        {skill.name}
+                      </h3>
+                      <p className="skill-description line-clamp-3">{skill.description}</p>
+                    </div>
+                    <div className="hub-border-t mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-[var(--hub-ink-2)]">
+                      <span className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span>{t('skills.files', { count: skill.files?.length ?? 1 })}</span>
+                        {skill.alsoProvidedBy?.length ? (
+                          <span className="truncate text-[var(--hub-ink-3)]">
+                            {t('skills.upstreamAlsoBy', {
+                              servers: skill.alsoProvidedBy.join(', '),
+                            })}
+                          </span>
+                        ) : null}
+                      </span>
+                      <ArrowRight size={16} className="shrink-0" aria-hidden="true" />
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {!!upstream?.unavailableServers.length && (
+              <p className="hub-sub mt-3">
+                {t('skills.upstreamUnavailable', {
+                  servers: upstream.unavailableServers.join(', '),
+                })}
+              </p>
+            )}
+          </section>
+        )}
+        {!visibleUpstream.length && !!upstream?.unavailableServers.length && (
+          <p className="hub-sub mt-4">
+            {t('skills.upstreamUnavailable', { servers: upstream.unavailableServers.join(', ') })}
+          </p>
+        )}
+        {upstreamViewing && (
+          <UpstreamSkillPreview
+            skill={upstreamViewing}
+            onClose={() => setUpstreamViewing(undefined)}
+          />
+        )}
       </div>
     </>
   );

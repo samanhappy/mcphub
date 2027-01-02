@@ -12,12 +12,15 @@ export default function SkillFileBrowser({
   skill,
   revision,
   fileEndpoint = `/skills/${skill.id}/file`,
+  fileQuery,
   changes,
 }: {
   skill: Pick<HostedSkill, 'id' | 'files' | 'version'>;
   revision: number;
   /** Where file previews are read from; a retained revision uses its own endpoint. */
   fileEndpoint?: string;
+  /** Extra query parameters that identify the Skill a file belongs to. */
+  fileQuery?: Record<string, string>;
   /** Marks files that differ from another version of the Skill. */
   changes?: ReadonlyMap<string, SkillFileChange>;
 }) {
@@ -26,7 +29,7 @@ export default function SkillFileBrowser({
   const file =
     skill.files.find(({ path }) => path === selectedPath) ??
     skill.files.find(({ path }) => path === 'SKILL.md')!;
-  const endpoint = `${fileEndpoint}?${new URLSearchParams({ path: file.path })}`;
+  const endpoint = `${fileEndpoint}?${new URLSearchParams({ ...fileQuery, path: file.path })}`;
   const requestKey = JSON.stringify([endpoint, skill.version, revision]);
   const [result, setResult] = useState<{ key: string; response: ApiResponse<SkillPreview> }>();
   const response = result?.key === requestKey ? result.response : undefined;

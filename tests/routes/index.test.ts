@@ -244,6 +244,11 @@ jest.mock('../../src/controllers/hostedSkillController.js', () => ({
   previewHostedSkillRevisionFile: routeHandler,
 }));
 
+jest.mock('../../src/controllers/upstreamSkillController.js', () => ({
+  listAccessibleUpstreamSkills: routeHandler,
+  previewAccessibleUpstreamSkillFile: routeHandler,
+}));
+
 jest.mock('../../src/controllers/templateController.js', () => ({
   exportConfigTemplate: routeHandler,
   exportGroupAsTemplate: routeHandler,
