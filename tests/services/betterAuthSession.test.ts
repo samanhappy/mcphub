@@ -32,7 +32,12 @@ jest.mock('better-auth/node', () => ({
   fromNodeHeaders: jest.fn((h: any) => h),
 }));
 
-import { resolveBetterAuthUser } from '../../src/services/betterAuthSession.js';
+import {
+  ensureBetterAuthMappedUser,
+  resolveBetterAuthBinding,
+  resolveBetterAuthUser,
+} from '../../src/services/betterAuthSession.js';
+import { RequestContextService } from '../../src/services/requestContextService.js';
 
 const makeReq = () => ({ headers: { authorization: 'Bearer test' } }) as unknown as Request;
 
@@ -653,6 +658,116 @@ describe('resolveBetterAuthUser', () => {
 
       expect(result).toBeNull();
       expect(mockFindBySsoUserId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('read-only preview identity mapping', () => {
+    const context = RequestContextService.getInstance();
+    const admin = { username: 'admin', email: undefined, ssoUserId: 'ba-admin', isAdmin: true };
+    const id = { id: 'ba-admin', email: 'admin@example.com', emailVerified: true, name: 'admin' };
+    const preview = <T>(fn: () => T) => context.runAsReadOnlyPreview(fn);
+    const domainCfg = {
+      enabled: true,
+      disableAutoCreate: false,
+      allowedEmailDomains: ['corp.example'],
+    };
+    const noWrites = () => {
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockCreateWithHashedPassword).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => {
+      mockFindBySsoUserId.mockReset();
+      mockFindByUsername.mockReset();
+      mockFindByEmail.mockReset();
+      mockUpdate.mockReset();
+      mockCreateWithHashedPassword.mockReset();
+    });
+
+    it('resolves a bound admin missing an email without persisting backfill', async () => {
+      mockFindBySsoUserId.mockResolvedValue(admin);
+      expect(await preview(() => ensureBetterAuthMappedUser(id))).toEqual(admin);
+      noWrites();
+    });
+
+    it('reserves the identity only when normal SSO would provision a new non-admin', async () => {
+      mockSessionGet.mockResolvedValue({ user: id });
+      expect(await preview(() => resolveBetterAuthBinding(makeReq()))).toEqual({ user: null });
+      expect(await preview(() => ensureBetterAuthMappedUser(id))).toBeNull();
+      noWrites();
+    });
+
+    it.each([
+      [
+        'disabled auto-creation',
+        () =>
+          mockGetBetterAuthRuntimeConfig.mockResolvedValue({
+            enabled: true,
+            disableAutoCreate: true,
+          }),
+      ],
+      [
+        'suspended binding',
+        () =>
+          mockFindBySsoUserId.mockResolvedValue({ ...admin, suspendedAt: '2025-01-02T00:00:00Z' }),
+      ],
+      [
+        'local admin collision',
+        () => {
+          const local = { ...admin, email: id.email, ssoUserId: undefined };
+          mockFindByUsername.mockResolvedValue(local);
+          mockFindByEmail.mockResolvedValue(local);
+        },
+      ],
+      [
+        'disabled bound admin',
+        () => mockFindBySsoUserId.mockResolvedValue({ ...admin, disabled: true }),
+      ],
+      [
+        'disallowed email domain',
+        () => {
+          mockGetBetterAuthRuntimeConfig.mockResolvedValue(domainCfg);
+          mockFindBySsoUserId.mockResolvedValue(admin);
+        },
+      ],
+    ])('leaves other credentials available for %s without writes', async (_label, setup) => {
+      setup();
+      mockSessionGet.mockResolvedValue({
+        user: id,
+        session: { createdAt: '2025-01-01T00:00:00Z' },
+      });
+      expect(await preview(() => resolveBetterAuthBinding(makeReq()))).toBeNull();
+      noWrites();
+    });
+
+    it('keeps backfill and auto-creation working for concurrent normal resolutions', async () => {
+      const alice = { username: 'alice', email: undefined, ssoUserId: 'ba-alice', isAdmin: false };
+      const created = { username: 'n@t', email: 'n@t', ssoUserId: 'ba-n', isAdmin: false };
+      const users = new Map([
+        ['ba-admin', admin],
+        ['ba-alice', alice],
+      ]);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let arrived = 0;
+      mockFindBySsoUserId.mockImplementation(async (ssoId: string) => {
+        if (++arrived === 4) release();
+        await gate;
+        return users.get(ssoId);
+      });
+      mockCreateWithHashedPassword.mockResolvedValue(created);
+      const normal = <T>(fn: () => T) => context.runWithCustomRequestContext({ headers: {} }, fn);
+      const results = await Promise.all([
+        preview(() => ensureBetterAuthMappedUser(id)),
+        normal(() => ensureBetterAuthMappedUser({ id: 'ba-alice', email: 'alice@example.com' })),
+        preview(() => ensureBetterAuthMappedUser({ id: 'ba-p', email: 'p@t' })),
+        normal(() => ensureBetterAuthMappedUser({ id: 'ba-n', email: 'n@t' })),
+      ]);
+      expect(results).toEqual([admin, alice, null, created]);
+      expect(mockUpdate.mock.calls).toEqual([['alice', { email: 'alice@example.com' }]]);
+      expect(mockCreateWithHashedPassword.mock.calls).toEqual([
+        ['n@t', expect.any(String), false, 'n@t', 'ba-n'],
+      ]);
     });
   });
 });

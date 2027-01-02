@@ -12,6 +12,8 @@ import type { AuthMethod, AuthorizationRouteKind, VerifiedActor } from './author
  */
 export interface RequestContext {
   headers: Record<string, string | string[] | undefined>;
+  /** Repository preview must not persist configuration or authentication changes. */
+  readOnlyPreview?: boolean;
   sessionId?: string;
   /** Set only after HTTP authentication and modern-protocol classification. */
   clientStateScope?: string;
@@ -160,6 +162,12 @@ export class RequestContextService {
    */
   public getRequestContext(): RequestContext | null {
     return this.asyncLocalStorage.getStore() ?? null;
+  }
+
+  public runAsReadOnlyPreview<T>(callback: () => T): T {
+    const context = this.getRequestContext();
+    if (context?.readOnlyPreview) return callback();
+    return this.asyncLocalStorage.run({ headers: {}, ...context, readOnlyPreview: true }, callback);
   }
 
   /**
@@ -390,3 +398,6 @@ export class RequestContextService {
     );
   }
 }
+
+export const isReadOnlyPreview = (): boolean =>
+  RequestContextService.getInstance().getRequestContext()?.readOnlyPreview === true;

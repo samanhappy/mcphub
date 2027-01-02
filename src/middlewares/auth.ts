@@ -3,6 +3,7 @@ import { Request, Response, NextFunction } from 'express';
 import defaultConfig from '../config/index.js';
 import { getBearerKeyDao, getSystemConfigDao } from '../dao/index.js';
 import { BearerKey, SystemConfig } from '../types/index.js';
+import { isReadOnlyPreview } from '../services/requestContextService.js';
 import { getBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
 import { authenticateForwardAuthToken } from '../services/forwardAuthService.js';
 import { bearerKeyMatches } from '../utils/bearerKeyToken.js';
@@ -16,13 +17,17 @@ const isTestEnv =
   process.env.JEST_WORKER_ID !== undefined ||
   process.env.VITEST_WORKER_ID !== undefined;
 
-const resolveBetterAuthUserSafe = async (req: Request) => {
+const resolveBetterAuthBindingSafe = async (req: Request) => {
   if (isTestEnv) {
     return null;
   }
 
   const module = await import('../services/betterAuthSession.js');
-  return module.resolveBetterAuthUser(req);
+  return module.resolveBetterAuthBinding(req);
+};
+
+const denyUnboundPreview = (res: Response) => {
+  res.status(403).json({ success: false, message: 'Admin privileges required' });
 };
 
 const validateBearerAuth = async (
@@ -65,7 +70,7 @@ const validateBearerAuth = async (
     return null;
   }
 
-  scheduleBearerKeyUsage(matchingKey.id);
+  if (!isReadOnlyPreview()) scheduleBearerKeyUsage(matchingKey.id);
 
   logger.log(
     `Bearer auth succeeded with key id=${matchingKey.id}, name=${matchingKey.name}, accessType=${matchingKey.accessType}`,
@@ -130,6 +135,7 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
     systemConfig,
   );
   if (forwardAuthResult.status === 'rejected') {
+    if (forwardAuthResult.forbidden) return denyUnboundPreview(res);
     res.status(401).json({ success: false, message: 'Token is not valid' });
     return;
   }
@@ -173,7 +179,10 @@ export const auth = async (req: Request, res: Response, next: NextFunction): Pro
 
   const betterAuthConfig = await getBetterAuthRuntimeConfig(systemConfig);
   if (betterAuthConfig.enabled) {
-    const betterAuthUser = await resolveBetterAuthUserSafe(req);
+    const binding = await resolveBetterAuthBindingSafe(req);
+    const betterAuthUser = binding?.user;
+    // Skipping first-login provisioning must not give another credential priority.
+    if (binding && !betterAuthUser && isReadOnlyPreview()) return denyUnboundPreview(res);
     if (betterAuthUser) {
       (req as any).user = {
         ...(betterAuthUser.id ? { id: betterAuthUser.id } : {}),

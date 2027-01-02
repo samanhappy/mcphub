@@ -17,6 +17,7 @@ import {
   resolveStringSetting,
 } from '../utils/settingResolvers.js';
 import { resolveForwardAuthTokenHeaderName } from '../utils/bearerAuth.js';
+import { isReadOnlyPreview } from './requestContextService.js';
 import { logger } from '../utils/logger.js';
 
 /**
@@ -74,7 +75,7 @@ export interface ForwardAuthRuntimeConfig {
 
 export type ForwardAuthResult =
   | { status: 'skipped' }
-  | { status: 'rejected'; reason: string }
+  | { status: 'rejected'; reason: string; forbidden?: boolean }
   | { status: 'authenticated'; user: IUser; actor?: VerifiedActor };
 
 const reportedConfigErrors = new Set<string>();
@@ -329,6 +330,11 @@ const resolveForwardAuthUser = async (
   }
   if (email && (await findUserByEmail(email))) {
     return { status: 'rejected', reason: 'email already belongs to another account' };
+  }
+
+  // A new binding would be a non-admin. Preserve the denial without creating the account.
+  if (isReadOnlyPreview()) {
+    return { status: 'rejected', reason: 'preview requires an existing binding', forbidden: true };
   }
 
   const createdUser = await createUser({

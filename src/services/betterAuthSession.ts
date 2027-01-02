@@ -12,6 +12,7 @@ import { getUserDao } from '../dao/index.js';
 import { isForwardAuthUser } from './forwardAuthService.js';
 import { logger } from '../utils/logger.js';
 import { isSsoEmailAllowed } from './ssoEmailDomain.js';
+import { isReadOnlyPreview } from './requestContextService.js';
 
 export const getBetterAuthSession = async (req: Request): Promise<any | null> => {
   if (!(await getBetterAuthRuntimeConfig()).enabled) {
@@ -57,10 +58,10 @@ export interface BetterAuthIdentityInput {
  * strict ssoUserId matching, forward-auth rejection, and collision fail-closed
  * semantics stay identical across both paths.
  */
-export const ensureBetterAuthMappedUser = async (
+const resolveIdentityBinding = async (
   identity: BetterAuthIdentityInput | null | undefined,
   options?: { sessionCreatedAt?: number },
-): Promise<IUser | null> => {
+): Promise<{ user: IUser | null } | null> => {
   const sessionCreatedAt = options?.sessionCreatedAt ?? Date.now();
   const isAvailable = (user: IUser) =>
     !user.disabled && (!user.suspendedAt || sessionCreatedAt > Date.parse(user.suspendedAt));
@@ -92,7 +93,7 @@ export const ensureBetterAuthMappedUser = async (
   if (ssoMatch) {
     if (!isAvailable(ssoMatch)) return null;
     // Backfill email if missing
-    if (email && !ssoMatch.email) {
+    if (email && !ssoMatch.email && !isReadOnlyPreview()) {
       try {
         const userDao = getUserDao();
         await userDao.update(ssoMatch.username, { email });
@@ -100,7 +101,7 @@ export const ensureBetterAuthMappedUser = async (
         logger.warn('Email backfill failed (non-critical):', backfillError);
       }
     }
-    return ssoMatch;
+    return { user: ssoMatch };
   }
 
   // Priority 2: auto-create new non-admin user (unless disabled)
@@ -124,7 +125,7 @@ export const ensureBetterAuthMappedUser = async (
       return null;
     }
     if (concurrentUser) {
-      return concurrentUser;
+      return { user: concurrentUser };
     }
     logger.warn(
       `Better Auth login refused: username "${username}" already belongs to another account`,
@@ -137,13 +138,16 @@ export const ensureBetterAuthMappedUser = async (
       return null;
     }
     if (concurrentUser) {
-      return concurrentUser;
+      return { user: concurrentUser };
     }
     logger.warn(
       `Better Auth login refused: email "${email}" already belongs to another account`,
     );
     return null;
   }
+
+  // Only a mapping that would create a non-admin must preempt other credentials in preview.
+  if (isReadOnlyPreview()) return { user: null };
 
   const generatedPassword = crypto.randomUUID();
   const createdUser = await createUser({
@@ -154,14 +158,19 @@ export const ensureBetterAuthMappedUser = async (
     ssoUserId,
   });
   if (createdUser) {
-    return createdUser;
+    return { user: createdUser };
   }
 
   // Handle race condition: another concurrent request for the same SSO identity
   // may have created the user between our check and createUser.
   const refreshedUser = rejectForwardAuthUser(await findUserBySsoUserId(ssoUserId));
-  return refreshedUser && isAvailable(refreshedUser) ? refreshedUser : null;
+  return refreshedUser && isAvailable(refreshedUser) ? { user: refreshedUser } : null;
 };
+
+export const ensureBetterAuthMappedUser = async (
+  identity: BetterAuthIdentityInput | null | undefined,
+  options?: { sessionCreatedAt?: number },
+): Promise<IUser | null> => (await resolveIdentityBinding(identity, options))?.user ?? null;
 
 /**
  * Loads the provider-reported email of a Better Auth user (the `ssoUserId` of
@@ -199,12 +208,16 @@ export const findBetterAuthAccountProviderIds = async (
   }
 };
 
-export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null> => {
+/** A missing or rejected binding leaves other authentication methods available. */
+export const resolveBetterAuthBinding = async (req: Request) => {
   const session = await getBetterAuthSession(req);
   if (!session) {
     return null;
   }
 
   const sessionCreatedAt = new Date(session.session?.createdAt).getTime();
-  return ensureBetterAuthMappedUser(session.user, { sessionCreatedAt });
+  return resolveIdentityBinding(session.user, { sessionCreatedAt });
 };
+
+export const resolveBetterAuthUser = async (req: Request): Promise<IUser | null> =>
+  (await resolveBetterAuthBinding(req))?.user ?? null;

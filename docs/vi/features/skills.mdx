@@ -62,6 +62,91 @@ Việc nhập `.zip` tạo cùng snapshot như một thư mục cục bộ. Khi 
 
 Với TypeScript SDK, hãy tạo client với `versionNegotiation: { mode: "auto" }` để nó phát hiện endpoint 2026-07-28.
 
+## Xem trước các Skill trong kho GitHub công khai
+
+Với quyền quản trị viên, mở **Kỹ năng → Nhập từ GitHub**, dán URL của kho lưu trữ hoặc thư mục rồi chọn **Xem trước**. Quá trình quét dùng cấu hình proxy khi nhập Skill và hiển thị mã SHA đầy đủ của commit đã đọc. **Bản xem trước chỉ cho phép đọc** và không thay đổi danh mục Skill. Khi bạn đóng hộp thoại, các lựa chọn sẽ bị xóa. Hiện chưa thể nhập hàng loạt.
+
+Bạn có thể lọc theo tên hoặc đường dẫn. **Chọn tất cả mục có thể nhập** chỉ áp dụng cho các mục đang hiển thị và có thể chọn. Các mục bị ẩn do bộ lọc vẫn giữ nguyên trạng thái.
+
+- Các Skill có thể chọn được đánh dấu sẵn, trừ công cụ bảo trì (`tooling: true`). Bạn có thể chọn các công cụ này theo cách thủ công.
+- Skill trùng tên với một Skill đã cài đặt (`conflict: true`) vẫn xuất hiện trong `skills` nhưng không thể chọn. Các mục trong `skipped` cũng không thể chọn.
+
+Khi quét toàn bộ kho lưu trữ, nếu tìm thấy `skills/*/SKILL.md` hoặc thư mục `.claude-plugin/`, MCPHub đánh dấu các Skill trong `.claude/skills/`, `.agents/skills/`, `.gemini/skills/` hoặc `.opencode/skills/` ở gốc kho lưu trữ là công cụ bảo trì. Khi chỉ quét một thư mục con, MCPHub có thể không thấy các dấu hiệu này bên ngoài thư mục đó nên gán `tooling: true` cho các Skill thuộc bốn đường dẫn trên và mặc định không chọn chúng.
+
+### API xem trước
+
+Chỉ quản trị viên có quyền `skill.create` mới được gọi `POST /api/skills/import/repository/preview`, kể cả khi người dùng được phép nhập Skill. Gửi nội dung JSON với trường bắt buộc `url` (tối đa 4.096 ký tự) và trường tùy chọn `ref` (nhánh, thẻ hoặc mã SHA của commit).
+
+```json
+{ "url": "https://github.com/acme/guides", "ref": "main" }
+```
+
+Dùng `github.com/OWNER/REPO` hoặc nối thêm `/tree/REF`, `/tree/REF/DIR` hay `/blob/REF/DIR/SKILL.md`. Liên kết tới tệp sẽ quét thư mục chứa tệp đó. URL có thể dùng `https://`, `http://` hoặc bỏ phần giao thức. Có thể thêm tiền tố `www.`, hậu tố `.git` sau tên kho và dấu gạch chéo ở cuối. Không kèm thông tin đăng nhập, tham số truy vấn hay phần định danh sau dấu `#`. Mã hóa dấu gạch chéo trong tên nhánh hoặc thẻ thành `%2F`, ví dụ `/tree/feat%2Fdocs/skills`. Tên thư mục không được chứa dấu gạch chéo đã mã hóa hoặc là `..`. Nếu cả URL và nội dung yêu cầu đều chỉ định `ref` thì hai giá trị phải khớp nhau. Giá trị mặc định là `HEAD`.
+
+Khi thành công, API trả về `200`. Toàn bộ lần quét dùng cùng một commit có mã SHA dài 40 ký tự. Trong ví dụ này, MCPHub cho phép chọn `skills/review` và bỏ qua một bản khác trùng tên nhưng khác nội dung.
+
+```json
+{
+  "success": true,
+  "data": {
+    "repo": "acme/guides",
+    "ref": "main",
+    "path": "",
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "skills": [
+      {
+        "path": "skills/review",
+        "name": "review",
+        "description": "Review a pull request",
+        "fileCount": 2,
+        "size": 1280,
+        "conflict": false,
+        "tooling": false
+      }
+    ],
+    "skipped": [
+      {
+        "path": "ports/review",
+        "code": "duplicate_name",
+        "message": "Another copy of review was selected",
+        "keptPath": "skills/review",
+        "identical": false
+      }
+    ]
+  }
+}
+```
+
+Mọi đường dẫn đều tính từ gốc kho lưu trữ, kể cả khi chỉ quét thư mục con. Chuỗi rỗng (`""`) ở `data.path` nghĩa là quét toàn bộ kho. Ở `path` hoặc `keptPath` của một mục, chuỗi rỗng chỉ thư mục gốc của kho. Cả hai danh sách đều được sắp xếp theo đường dẫn. `size` là tổng kích thước các tệp tính bằng byte. Nếu không tìm thấy mục nào, API vẫn trả về `200` với hai mảng rỗng.
+
+### Lý do bỏ qua Skill
+
+Thư mục ngoài cùng chứa `SKILL.md` cùng với các tệp manifest lồng bên trong được tính là một Skill. Nếu cả kho chỉ có một manifest ở thư mục gốc, MCPHub dùng tên khai báo trong đó. Mỗi mục bị bỏ qua có một `code` ổn định để giao diện hiển thị lý do theo ngôn ngữ đã chọn và một `message` bằng tiếng Anh để chẩn đoán lỗi.
+
+| Mã | Ý nghĩa |
+| --- | --- |
+| `frontmatter_missing` | Phần đầu YAML bị thiếu, rỗng, chưa đóng hoặc lớn hơn 64 KiB. |
+| `frontmatter_invalid` | Tệp `SKILL.md` có mã hóa UTF-8 hoặc phần đầu YAML không hợp lệ. |
+| `name_invalid` | `name` dài tối đa 64 ký tự, chỉ dùng chữ cái thường từ a đến z, chữ số và một dấu gạch nối giữa các từ. |
+| `name_mismatch` | `name` đã khai báo không khớp với tên thư mục. |
+| `description_invalid` | `description` phải là chuỗi dài tối đa 1.024 ký tự, không được rỗng hoặc chỉ chứa khoảng trắng. |
+| `nested_invalid` | Một tệp `SKILL.md` lồng bên trong không hợp lệ nên toàn bộ Skill cha bị bỏ qua. Xem đường dẫn trong `message`. |
+| `unsafe_entry` | Skill chứa đường dẫn hoặc loại tệp không được phép. |
+| `too_large` | Một Skill có hơn 512 tệp hoặc tổng dung lượng vượt quá 16 MiB. |
+| `symlink` | Trình quét không đi theo liên kết tượng trưng. |
+| `submodule` | Trình quét không đi vào mô-đun con của Git. |
+| `manifest_misnamed` | Tên tệp phải là `SKILL.md`, phân biệt chữ hoa và chữ thường. |
+| `root_covers_repository` | Manifest ở gốc sẽ bao gồm cả các Skill khác trong kho nên bị bỏ qua. Trình quét kiểm tra riêng các Skill đó. |
+| `duplicate_name` | Với mỗi tên, chỉ một bản hợp lệ được giữ lại tại `keptPath`. Nếu đường dẫn tương đối và nội dung của mọi tệp đều khớp, `identical` là `true`, nếu khác thì là `false`. |
+
+### Giới hạn và lỗi khi quét
+
+Thời gian chờ cho mỗi lần quét là 45 giây. Mỗi lần quét có thể kiểm tra tối đa 500 Skill và 1.000 tệp manifest với tổng dung lượng manifest không quá 16 MiB. MCPHub chỉ tải các tệp `SKILL.md`, tối đa 8 tệp cùng lúc. Nếu một tệp không tải được hoặc không khớp với cây Git của commit đã chọn, toàn bộ lần quét sẽ thất bại.
+
+- `400` — Kiểm tra URL, kho lưu trữ, `ref` và thư mục. Nếu GitHub trả về cây thư mục không đầy đủ hoặc lần quét vượt giới hạn, hãy quét một thư mục nhỏ hơn. Nếu GitHub giới hạn số yêu cầu và thông báo thời điểm đặt lại hạn mức, hãy thử lại sau thời điểm đó.
+- `403` — Người gọi không phải là quản trị viên hoặc thiếu quyền cần thiết.
+- `503` — Danh mục Skill chỉ khả dụng khi chạy một phiên bản MCPHub duy nhất.
+
 ## Lưu trữ và khả năng tương thích
 
 Mỗi Skill được lưu trong `data/skills/<skill-name>/` tương đối so với thư mục làm việc của MCPHub. Thư mục chứa `SKILL.md` gốc và các tệp đính kèm theo đúng đường dẫn tương đối ban đầu, cùng tệp metadata danh mục dành riêng `.mcphub.json`. Hãy đưa `data/skills/` vào bản sao lưu. Trong Docker, mount `/app/data` để lưu giữ các thư mục này. Danh mục hỗ trợ cả hai backend cài đặt trong các bản triển khai tự lưu trữ một instance.

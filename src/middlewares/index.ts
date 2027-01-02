@@ -2,6 +2,8 @@ import express, { Request, Response, NextFunction } from 'express';
 import { auth } from './auth.js';
 import { userContextMiddleware } from './userContext.js';
 import { i18nMiddleware } from './i18n.js';
+import { RequestContextService } from '../services/requestContextService.js';
+import { REPOSITORY_PREVIEW_PATH } from '../types/hostedSkill.js';
 import config from '../config/index.js';
 import { getSystemConfigDao } from '../dao/index.js';
 import {
@@ -38,10 +40,22 @@ export const initMiddlewares = (app: express.Application): void => {
   // Apply i18n middleware first to detect language for all requests
   app.use(i18nMiddleware);
 
+  // Express can consume one extra slash at the API mount before matching the route.
+  const apiMount = `${config.basePath}/api`.toLowerCase();
+  const previewPaths = [
+    apiMount + REPOSITORY_PREVIEW_PATH,
+    apiMount + '/' + REPOSITORY_PREVIEW_PATH,
+  ];
+
   // Serve static files from the dynamically determined frontend path
   // Note: Static files will be handled by the server directly, not here
 
   app.use(async (req, res, next) => {
+    // Both the body parser and authentication read configuration before the route runs.
+    if (req.method === 'POST' && previewPaths.includes(req.path.toLowerCase().replace(/\/$/, ''))) {
+      const context = RequestContextService.getInstance().getRequestContext();
+      if (context) context.readOnlyPreview = true;
+    }
     // Probes must reach their handlers even when configuration storage is unavailable.
     if (['/health', '/livez', '/readyz'].includes(req.path)) return next();
     // Relay callbacks need the original bytes for Standard Webhooks signature verification.

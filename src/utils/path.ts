@@ -173,7 +173,11 @@ function isExplicitDirectoryPath(p: string): boolean {
   return /[/\\]$/.test(p);
 }
 
-function resolveSettingsPathFromEnv(envPath: string, filename: string): string {
+function resolveSettingsPathFromEnv(
+  envPath: string,
+  filename: string,
+  createDirectory: boolean,
+): string {
   const resolvedEnvPath = path.resolve(envPath);
   let settingsPath: string;
 
@@ -188,7 +192,7 @@ function resolveSettingsPathFromEnv(envPath: string, filename: string): string {
   }
 
   const dir = path.dirname(settingsPath);
-  if (!fs.existsSync(dir)) {
+  if (createDirectory && !fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
     logger.log(`Created directory for settings at ${dir}`);
   }
@@ -200,13 +204,18 @@ function resolveSettingsPathFromEnv(envPath: string, filename: string): string {
  * Find the path to a configuration file by checking multiple potential locations.
  * @param filename The name of the file to locate (e.g., 'servers.json', 'mcp_settings.json')
  * @param description Brief description of the file for logging purposes
+ * @param options Set createDirectory to false for read-only settings lookups.
  * @returns The path to the file
  */
-export const getConfigFilePath = (filename: string, description = 'Configuration'): string => {
+export const getConfigFilePath = (
+  filename: string,
+  description = 'Configuration',
+  options?: { createDirectory?: boolean },
+): string => {
   if (filename === 'mcp_settings.json') {
     const envPath = process.env.MCPHUB_SETTING_PATH;
     if (envPath) {
-      return resolveSettingsPathFromEnv(envPath, filename);
+      return resolveSettingsPathFromEnv(envPath, filename, options?.createDirectory ?? true);
     }
   }
 

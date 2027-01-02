@@ -2,6 +2,7 @@ import { validateToolPolicies } from '../utils/toolPolicy.js';
 import { migrateLegacySmartRoutingConfig, SystemConfigDao } from './SystemConfigDao.js';
 import { SystemConfig } from '../types/index.js';
 import { SystemConfigRepository } from '../db/repositories/SystemConfigRepository.js';
+import { isReadOnlyPreview } from '../services/requestContextService.js';
 
 /**
  * Database-backed implementation of SystemConfigDao
@@ -19,7 +20,9 @@ export class SystemConfigDaoDbImpl implements SystemConfigDao {
       config.smartRouting as SystemConfig['smartRouting'],
     );
     if (migrated) {
-      config = await this.repository.update({ smartRouting: smartRouting as Record<string, any> });
+      config = isReadOnlyPreview()
+        ? { ...config, smartRouting }
+        : await this.repository.update({ smartRouting: smartRouting as Record<string, any> });
     }
 
     return {

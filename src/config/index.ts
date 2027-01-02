@@ -58,8 +58,8 @@ let lastModified = 0;
 let settingsGeneration = 0;
 export const getSettingsGeneration = (): number => settingsGeneration;
 
-export const getSettingsPath = (): string => {
-  return getConfigFilePath('mcp_settings.json', 'Settings');
+export const getSettingsPath = (options?: { createDirectory?: boolean }): string => {
+  return getConfigFilePath('mcp_settings.json', 'Settings', options);
 };
 
 export const loadOriginalSettings = (persistDefaults = true): McpSettings => {

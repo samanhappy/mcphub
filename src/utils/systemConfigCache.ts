@@ -13,11 +13,14 @@ let lastSeenSettingsFileMtime: number | null = null;
 export const isDatabaseModeEnabled = (): boolean =>
   process.env.USE_DB !== undefined ? process.env.USE_DB === 'true' : Boolean(process.env.DB_URL);
 
+const settingsPathForRead = () =>
+  getConfigFilePath('mcp_settings.json', 'Settings', { createDirectory: false });
+
 export const getCachedSystemConfig = (): SystemConfig | null => {
   // In database mode the file is not authoritative; the cache is populated
   // from the database and must not be refreshed from the settings file.
   if (!isDatabaseModeEnabled()) {
-    const settingsPath = getConfigFilePath('mcp_settings.json', 'Settings');
+    const settingsPath = settingsPathForRead();
     try {
       const mtime = fs.statSync(settingsPath).mtime.getTime();
       if (lastSeenSettingsFileMtime === null || mtime > lastSeenSettingsFileMtime) {
@@ -41,7 +44,7 @@ export const setCachedSystemConfig = (systemConfig: SystemConfig | null | undefi
     // already been persisted to the file) is authoritative until the file is
     // externally edited, so record the current file mtime as the baseline.
     try {
-      const settingsPath = getConfigFilePath('mcp_settings.json', 'Settings');
+      const settingsPath = settingsPathForRead();
       lastSeenSettingsFileMtime = fs.statSync(settingsPath).mtime.getTime();
     } catch {
       lastSeenSettingsFileMtime = null;

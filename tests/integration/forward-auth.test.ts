@@ -23,10 +23,14 @@ import { handleMcpPostRequest, transports } from '../../src/services/sseService.
 import { cleanupAllServers, initializeClientsFromSettings } from '../../src/services/mcpService.js';
 import {
   authenticateForwardAuthToken,
+  buildForwardAuthSsoUserId,
   resetForwardAuthStateForTests,
 } from '../../src/services/forwardAuthService.js';
 import { UserContextService } from '../../src/services/userContextService.js';
 import { RequestContextService } from '../../src/services/requestContextService.js';
+import { initMiddlewares } from '../../src/middlewares/index.js';
+import { initRoutes } from '../../src/routes/index.js';
+import { flushPendingBearerKeyUsage } from '../../src/utils/bearerKeyUsage.js';
 import { clearSettingsCache } from '../../src/config/index.js';
 import { logger } from '../../src/utils/logger.js';
 import { createUserToken } from '../utils/testHelpers.js';
@@ -58,7 +62,8 @@ jest.mock('../../src/utils/oauthBearer.js', () => {
   };
 });
 jest.mock('../../src/services/betterAuthConfig.js', () => ({
-  getBetterAuthRuntimeConfig: jest.fn(async () => ({ enabled: false })),
+  ...jest.requireActual('../../src/services/betterAuthConfig.js'),
+  getBetterAuthRuntimeConfig: jest.fn(async () => ({ enabled: false, basePath: '/better-auth' })),
 }));
 
 const ISSUER = 'https://idp.example.test/';
@@ -459,6 +464,153 @@ describe('forward auth (JWKS) on MCP transport routes', () => {
   it('forbids user-scoped routes for a different user', async () => {
     const res = await initialize('/local.user/mcp', await signToken());
     expect(res.status).toBe(403);
+  });
+});
+
+describe('forward auth repository preview', () => {
+  const previewPath = '/api/skills/import/repository/preview';
+  const illegalUrl = 'https://gitlab.com/test/repo';
+  let previewApp: express.Express;
+  let originalSettings: Buffer;
+  const originalDataDir = process.env.MCPHUB_DATA_DIR;
+
+  const settingsPath = () => process.env.MCPHUB_SETTING_PATH as string;
+  const settingsBytes = () => fs.readFileSync(settingsPath());
+  const fetchHref = (input: unknown) =>
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.href
+        : String((input as { url?: string }).url ?? input);
+
+  const allowLocalJwks = () => {
+    const realFetch = global.fetch.bind(global);
+    const jwksUri = JSON.parse(settingsBytes().toString('utf8')).systemConfig.auth.forwardAuth.jwks
+      .uri as string;
+    return jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      const href = fetchHref(input);
+      if (href === jwksUri) return realFetch(input as RequestInfo, init);
+      throw new Error(`Unexpected network request: ${href}`);
+    });
+  };
+
+  const preview = (token: string) =>
+    request(previewApp)
+      .post(previewPath)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ url: illegalUrl });
+
+  beforeAll(async () => {
+    originalSettings = settingsBytes();
+    process.env.MCPHUB_DATA_DIR = directory;
+    const settings = JSON.parse(originalSettings.toString('utf8'));
+    settings.systemConfig.auth.forwardAuth.autoCreate = true;
+    const admin = settings.users.find((user: { username: string }) => user.username === 'admin');
+    admin.ssoUserId = buildForwardAuthSsoUserId(ISSUER, 'admin-sub');
+    settings.users.push({
+      username: 'disabled.preview',
+      password: 'unused',
+      isAdmin: true,
+      disabled: true,
+      ssoUserId: buildForwardAuthSsoUserId(ISSUER, 'disabled-sub'),
+    });
+    fs.writeFileSync(settingsPath(), JSON.stringify(settings));
+    clearSettingsCache();
+    JsonFileDaoFactory.getInstance().resetInstances();
+    previewApp = express();
+    initMiddlewares(previewApp);
+    await initRoutes(previewApp);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  afterAll(() => {
+    fs.writeFileSync(settingsPath(), originalSettings);
+    if (originalDataDir === undefined) delete process.env.MCPHUB_DATA_DIR;
+    else process.env.MCPHUB_DATA_DIR = originalDataDir;
+    clearSettingsCache();
+    JsonFileDaoFactory.getInstance().resetInstances();
+  });
+
+  it('keeps a valid unbound preview at 403 without creating a user or writing settings', async () => {
+    const fetchSpy = allowLocalJwks();
+    const before = settingsBytes();
+    const res = await preview(
+      await signToken({
+        sub: 'preview-unbound-sub',
+        claims: { username: 'preview.unbound', email: 'preview.unbound@example.test' },
+      }),
+    );
+    await flushPendingBearerKeyUsage();
+
+    expect(res.status).toBe(403);
+    expect(await getUserDao().findByUsername('preview.unbound')).toBeNull();
+    expect(settingsBytes().equals(before)).toBe(true);
+    expect(
+      fetchSpy.mock.calls
+        .map(([target]) => fetchHref(target))
+        .some((href) => href.includes('github')),
+    ).toBe(false);
+  });
+
+  it('lets a bound admin reach preview validation', async () => {
+    const fetchSpy = allowLocalJwks();
+    const before = settingsBytes();
+    const res = await preview(await signToken({ sub: 'admin-sub', claims: { username: 'admin' } }));
+    await flushPendingBearerKeyUsage();
+
+    expect(res.status).toBe(400);
+    expect(settingsBytes().equals(before)).toBe(true);
+    expect(
+      fetchSpy.mock.calls
+        .map(([target]) => fetchHref(target))
+        .some((href) => href.includes('github')),
+    ).toBe(false);
+  });
+
+  it.each([
+    ['a bad signature', () => signToken({ key: attackerKey, sub: 'preview-unbound-sub' })],
+    [
+      'a disabled bound user',
+      () => signToken({ sub: 'disabled-sub', claims: { username: 'disabled.preview' } }),
+    ],
+    [
+      'a username conflict',
+      () => signToken({ sub: 'preview-conflict-sub', claims: { username: 'local.user' } }),
+    ],
+  ])('rejects %s on preview without writing', async (_label, makeToken) => {
+    const fetchSpy = allowLocalJwks();
+    const before = settingsBytes();
+    const res = await preview(await makeToken());
+    await flushPendingBearerKeyUsage();
+
+    expect(res.status).toBe(401);
+    expect(settingsBytes().equals(before)).toBe(true);
+    expect(
+      fetchSpy.mock.calls
+        .map(([target]) => fetchHref(target))
+        .some((href) => href.includes('github')),
+    ).toBe(false);
+  });
+
+  it('still auto-creates an unbound user on an ordinary GET', async () => {
+    allowLocalJwks();
+    const res = await request(previewApp)
+      .get('/api/skills')
+      .set(
+        'Authorization',
+        `Bearer ${await signToken({
+          sub: 'preview-get-sub',
+          claims: { username: 'preview.get', email: 'preview.get@example.test' },
+        })}`,
+      );
+
+    expect(res.status).toBe(200);
+    expect(await getUserDao().findByUsername('preview.get')).toEqual(
+      expect.objectContaining({ username: 'preview.get', isAdmin: false }),
+    );
   });
 });
 

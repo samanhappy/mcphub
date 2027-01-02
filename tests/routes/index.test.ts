@@ -228,6 +228,7 @@ jest.mock('../../src/controllers/hostedInternalController.js', () => ({
 
 jest.mock('../../src/controllers/hostedSkillController.js', () => ({
   listHostedSkills: routeHandler,
+  previewSkillRepository: routeHandler,
   discoverHostedSkills: routeHandler,
   previewHostedSkillFile: routeHandler,
   getHostedSkillShareCandidates: routeHandler,
