@@ -1,0 +1,19 @@
+tests/controllers/builtinConfigAuth.test.ts
+  s_48ba37aeb6989a::t_3987ca8b634201 148-207,241-294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "232f82e792210f9efe516da6ecb40d9e48cbea63",
+  "prompts": {},
+  "sessions": {
+    "s_48ba37aeb6989a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2d097-e7de-76a2-bf94-dfd1202f1e43",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
