@@ -1,15 +1,46 @@
 import { isFaithfulNumber } from './faithfulNumber.js';
 import { logger } from './logger.js';
+import { resolveLocalRef } from './openApiSchema.js';
+
 /**
  * Utility functions for converting parameter types based on JSON schema definitions
  */
+
+const MAX_UNION_DEPTH = 10;
+
+/**
+ * Replace a local `$ref` (how Pydantic models and enums are written) with the schema it
+ * points to. A reference that can't be resolved, or that leads back to itself, is left alone.
+ */
+function followRefs(
+  propDef: Record<string, any>,
+  rootSchema: Record<string, any>,
+): Record<string, any> {
+  const seen = new Set<string>();
+  let current = propDef;
+  while (typeof current.$ref === 'string' && !seen.has(current.$ref)) {
+    const { $ref, ...siblings } = current;
+    seen.add($ref);
+    const target = resolveLocalRef(rootSchema, $ref);
+    if (!target || typeof target !== 'object' || Array.isArray(target)) return propDef;
+    current = { ...target, ...siblings };
+  }
+  return current;
+}
 
 /**
  * Resolve the schema that decides how a value is converted. A `type` list or an
  * `anyOf`/`oneOf` union that has exactly one non-null member (the usual encoding of a
  * nullable parameter) is treated as that member; anything more ambiguous is left alone.
  */
-function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, any> {
+function resolveEffectiveSchema(
+  schema: Record<string, any>,
+  rootSchema: Record<string, any>,
+  depth = 0,
+): Record<string, any> {
+  const propDef = followRefs(schema, rootSchema);
+  // A union can refer back to itself through a $ref
+  if (depth > MAX_UNION_DEPTH) return propDef;
   if (Array.isArray(propDef.type)) {
     const types = propDef.type.filter((type: unknown) => type !== 'null');
     return types.length === 1 ? { ...propDef, type: types[0] } : propDef;
@@ -19,13 +50,14 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
       if (!Array.isArray(propDef[key])) continue;
       // A true schema accepts every value, so coercion could change an already valid input.
       if (propDef[key].includes(true)) return propDef;
-      const members = propDef[key].filter(
-        (member: any) => member && typeof member === 'object' && member.type !== 'null',
-      );
+      const members = propDef[key]
+        .filter((member: any) => member && typeof member === 'object')
+        .map((member: any) => followRefs(member, rootSchema))
+        .filter((member: any) => member.type !== 'null');
       if (members.length === 1) {
         const rest = { ...propDef };
         delete rest[key];
-        return resolveEffectiveSchema({ ...rest, ...members[0] });
+        return resolveEffectiveSchema({ ...rest, ...members[0] }, rootSchema, depth + 1);
       }
     }
   }
@@ -33,7 +65,8 @@ function resolveEffectiveSchema(propDef: Record<string, any>): Record<string, an
 }
 
 /** True when the original schema explicitly accepts JSON null. */
-function schemaAllowsNull(propDef: Record<string, any>): boolean {
+function schemaAllowsNull(schema: Record<string, any>, rootSchema: Record<string, any>): boolean {
+  const propDef = followRefs(schema, rootSchema);
   if (propDef.nullable === true) {
     return true;
   }
@@ -112,11 +145,13 @@ const NON_STRING_COERCIBLE_TYPES = ['integer', 'number', 'boolean', 'array', 'ob
  *
  * @param params - The parameters to convert (typically from form submission)
  * @param inputSchema - The JSON schema definition for the tool's input
+ * @param rootSchema - The schema that local `$ref`s point into
  * @returns The converted parameters with proper types
  */
 export function convertParametersToTypes(
   params: Record<string, any>,
   inputSchema: Record<string, any>,
+  rootSchema: Record<string, any> = inputSchema,
 ): Record<string, any> {
   if (!inputSchema || typeof inputSchema !== 'object' || !inputSchema.properties) {
     return params;
@@ -133,7 +168,7 @@ export function convertParametersToTypes(
       continue;
     }
 
-    const effectiveDef = resolveEffectiveSchema(propDef);
+    const effectiveDef = resolveEffectiveSchema(propDef, rootSchema);
     const propType = effectiveDef.type;
 
     try {
@@ -141,7 +176,7 @@ export function convertParametersToTypes(
         typeof value === 'string' &&
         value.trim() === 'null' &&
         NON_STRING_COERCIBLE_TYPES.includes(propType) &&
-        schemaAllowsNull(propDef)
+        schemaAllowsNull(propDef, rootSchema)
       ) {
         convertedParams[key] = null;
         continue;
@@ -199,7 +234,9 @@ export function convertParametersToTypes(
             !Array.isArray(effectiveDef.items)
               ? effectiveDef.items
               : undefined;
-          const itemsDef = rawItemsDef ? resolveEffectiveSchema(rawItemsDef) : undefined;
+          const itemsDef = rawItemsDef
+            ? resolveEffectiveSchema(rawItemsDef, rootSchema)
+            : undefined;
           const jsonItems =
             typeof value === 'string' ? parseJsonArray(value) : ({ status: 'invalid' } as const);
           if (jsonItems.status === 'unfaithful') {
@@ -229,7 +266,11 @@ export function convertParametersToTypes(
             convertedParams[key] = items.map((item, index) =>
               index < prefixCount
                 ? item
-                : convertParametersToTypes({ item }, { properties: { item: rawItemsDef } }).item,
+                : convertParametersToTypes(
+                    { item },
+                    { properties: { item: rawItemsDef } },
+                    rootSchema,
+                  ).item,
             );
           } else {
             convertedParams[key] = items;

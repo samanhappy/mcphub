@@ -76,6 +76,12 @@ function resolvePointer(rootSchema: Schema, pointer: string): unknown {
     );
 }
 
+/** Look up a local `$ref` such as `#/$defs/Filter`. Returns undefined if it can't be resolved. */
+export function resolveLocalRef(rootSchema: Schema, ref: string): unknown {
+  const pointer = localPointer(ref);
+  return pointer === undefined ? undefined : resolvePointer(rootSchema, pointer);
+}
+
 /**
  * Collect the local definitions of a tool input schema, keyed by JSON Pointer.
  */
