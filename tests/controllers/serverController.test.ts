@@ -1830,6 +1830,10 @@ describe('serverController - updateSystemConfig', () => {
       [{ embeddingMaxTokens: 0 }, 'embeddingMaxTokens'],
       [{ embeddingMaxTokens: -1 }, 'embeddingMaxTokens'],
       [{ embeddingMaxTokens: 1.5 }, 'embeddingMaxTokens'],
+      [{ embeddingMaxTokens: 'high' }, 'embeddingMaxTokens'],
+      [{ embeddingMaxTokens: '1.5' }, 'embeddingMaxTokens'],
+      [{ embeddingMaxTokens: true }, 'embeddingMaxTokens'],
+      [{ embeddingMaxTokens: [100] }, 'embeddingMaxTokens'],
     ])('rejects an invalid value %j with 400 and saves nothing', async (smartRouting, field) => {
       mockRequest.body = { smartRouting };
 
@@ -1840,6 +1844,35 @@ describe('serverController - updateSystemConfig', () => {
         expect.objectContaining({ message: expect.stringContaining(field) }),
       );
       expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects an invalid embeddingMaxTokens sent along with another section', async () => {
+      mockRequest.body = {
+        routing: { enableGlobalRoute: true },
+        smartRouting: { embeddingMaxTokens: 'high' },
+      };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockResponse.status).toHaveBeenCalledWith(400);
+      expect(mockResponse.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'smartRouting.embeddingMaxTokens must be a positive integer',
+        }),
+      );
+      expect(mockSystemConfigDao.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts a numeric string for embeddingMaxTokens on its own', async () => {
+      mockRequest.body = { smartRouting: { embeddingMaxTokens: '2048' } };
+
+      await updateSystemConfig(mockRequest as Request, mockResponse as Response);
+
+      expect(mockSystemConfigDao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          smartRouting: expect.objectContaining({ embeddingMaxTokens: 2048 }),
+        }),
+      );
     });
   });
 

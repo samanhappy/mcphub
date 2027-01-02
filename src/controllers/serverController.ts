@@ -3047,8 +3047,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof smartRouting.serverDescriptionMode === 'string' ||
         typeof smartRouting.embeddingQueryPrefix === 'string' ||
         typeof smartRouting.embeddingDocumentPrefix === 'string' ||
-        typeof smartRouting.embeddingMaxTokens === 'number' ||
-        smartRouting.embeddingMaxTokens === null ||
+        smartRouting.embeddingMaxTokens !== undefined ||
         smartRouting.similarityThreshold !== undefined ||
         smartRouting.fullSchemaTopN !== undefined ||
         smartRouting.toolDefinitionFields !== undefined ||
