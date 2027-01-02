@@ -3,6 +3,7 @@ import { CliUsageError } from '../errors.js';
 import { GlobalFlags, buildClient, resolveTarget } from '../context.js';
 import { extractFlags } from '../parse-args.js';
 import { parseCallArguments } from '../call-arguments.js';
+import { parseJsonNumbersAsText } from '../../utils/faithfulNumber.js';
 import { printJson, printLine } from '../output.js';
 
 interface JsonRpcResponse<T = unknown> {
@@ -42,7 +43,7 @@ export async function run(
   let params: unknown;
   if (flags['--params-json'] !== undefined) {
     try {
-      params = JSON.parse(flags['--params-json'] as string);
+      params = parseJsonNumbersAsText(flags['--params-json'] as string);
     } catch (e) {
       throw new CliUsageError(`--params-json is not valid JSON: ${(e as Error).message}`);
     }
