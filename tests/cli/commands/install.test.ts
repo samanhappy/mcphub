@@ -160,6 +160,26 @@ describe('install command', () => {
     expect(merged.mcpServers['amap-maps']).toBeDefined();
   });
 
+  it('--to file merges into an existing config saved with a UTF-8 BOM', async () => {
+    const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-install-'));
+    try {
+      const outPath = path.join(dir, 'claude_desktop_config.json');
+      const existing = { mcpServers: { other: { command: 'foo' } } };
+      fs.writeFileSync(outPath, '\uFEFF' + JSON.stringify(existing));
+      await install.run(
+        ['amap-maps', '--to', 'file', '--out', outPath, '--env', 'AMAP_MAPS_API_KEY=k'],
+        {},
+        { sourceClient: source },
+      );
+      const written = JSON.parse(fs.readFileSync(outPath, 'utf8'));
+      expect(written.mcpServers.other).toEqual({ command: 'foo' });
+      expect(written.mcpServers['amap-maps']).toBeDefined();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   const itPosix = process.platform === 'win32' ? it.skip : it;
 
   itPosix.each([0o600, 0o640])(

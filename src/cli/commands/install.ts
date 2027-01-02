@@ -281,7 +281,7 @@ function writeToFile(
   const fileExists = reader.existsSync(outPath);
   if (fileExists) {
     try {
-      existing = JSON.parse(reader.readFileSync(outPath, 'utf8'));
+      existing = JSON.parse(reader.readFileSync(outPath, 'utf8').replace(/^\uFEFF/, ''));
     } catch (e) {
       throw new CliUsageError(`Failed to parse existing ${outPath}: ${(e as Error).message}`);
     }
