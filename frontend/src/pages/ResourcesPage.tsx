@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BuiltinResource } from '@/types';
 import { useBuiltinResourceData } from '@/hooks/useBuiltinResourceData';
-import { useAuth } from '@/contexts/AuthContext';
+import { useCanPerform } from '@/hooks/useCapabilities';
 import { Edit3, Trash2, Plus, FileText, X, ChevronDown } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import { StatusDot } from '@/components/ui/StatusDot';
@@ -193,7 +193,6 @@ const ResourceFormDialog: React.FC<ResourceFormDialogProps> = ({ resource, onSav
 
 const ResourcesPage: React.FC = () => {
   const { t } = useTranslation();
-  const { auth } = useAuth();
   const {
     resources,
     loading,
@@ -209,7 +208,7 @@ const ResourcesPage: React.FC = () => {
   const [resourceToDelete, setResourceToDelete] = useState<BuiltinResource | null>(null);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
-  const isAdmin = auth.user?.isAdmin;
+  const isAdmin = useCanPerform('resource.manage');
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => {

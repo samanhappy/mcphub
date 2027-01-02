@@ -17,6 +17,18 @@ let accepting = false;
 let configurationDirty = false;
 let appliedOAuthConfiguration: string | undefined;
 
+export type ReplicaRefreshListener = () => void | Promise<void>;
+const refreshListeners = new Set<ReplicaRefreshListener>();
+
+export const registerReplicaRefreshListener = (
+  listener: ReplicaRefreshListener,
+): (() => void) => {
+  refreshListeners.add(listener);
+  return () => {
+    refreshListeners.delete(listener);
+  };
+};
+
 export const markReplicaConfigurationDirty = (): void => {
   configurationDirty = true;
 };
@@ -66,6 +78,9 @@ export const refreshReplicaConfiguration = (): Promise<void> => {
           if (oauthConfiguration !== appliedOAuthConfiguration) {
             await initOAuthServer(snapshot.systemConfig);
             appliedOAuthConfiguration = oauthConfiguration;
+          }
+          for (const listener of refreshListeners) {
+            await listener();
           }
         } catch (error) {
           setCachedSystemConfig(previous);

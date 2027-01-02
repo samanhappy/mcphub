@@ -145,6 +145,66 @@ describe('built-in prompt/resource write authorization (GHSA-6cvf)', () => {
       expect(resDelete.json).toHaveBeenCalled();
     });
 
+    it('allows create/update/delete for a non-admin granted delegated prompt.manage', async () => {
+      const unregister = registerAuthorizationEvaluator({
+        id: 'test-delegated-prompt-manage',
+        applies: ({ action }) => action === 'prompt.manage',
+        evaluate: async (req: AuthorizationRequest) => ({
+          allowed:
+            req.subject.principal?.username === 'delegate' &&
+            (req.action === 'prompt.manage' ||
+              req.action === 'prompt.list' ||
+              req.action === 'prompt.discover' ||
+              req.action === 'prompt.get'),
+          effect:
+            req.subject.principal?.username === 'delegate' &&
+            (req.action === 'prompt.manage' ||
+              req.action === 'prompt.list' ||
+              req.action === 'prompt.discover' ||
+              req.action === 'prompt.get')
+              ? 'allow'
+              : 'deny',
+          reason: 'delegated-role',
+          mode: 'managed',
+        }),
+      });
+      try {
+        mockPromptDao.create.mockResolvedValue({ id: 'p-1', enabled: true });
+        mockPromptDao.update.mockResolvedValue({ id: 'p-1', enabled: true });
+        mockPromptDao.delete.mockResolvedValue(true);
+
+        const delegateUser = { username: 'delegate', isAdmin: false };
+        const resCreate = makeRes();
+        await createBuiltinPrompt(
+          makeReq({ user: delegateUser, body: { name: 'published', template: 't' } }),
+          resCreate,
+        );
+        expect(resCreate.status).toHaveBeenCalledWith(201);
+
+        const resUpdate = makeRes();
+        await updateBuiltinPrompt(
+          makeReq({ user: delegateUser, params: { id: 'p-1' }, body: { title: 'Updated' } }),
+          resUpdate,
+        );
+        expect(resUpdate.json).toHaveBeenCalledWith({
+          success: true,
+          data: { id: 'p-1', enabled: true },
+        });
+
+        const resDelete = makeRes();
+        await deleteBuiltinPrompt(
+          makeReq({ user: delegateUser, params: { id: 'p-1' } }),
+          resDelete,
+        );
+        expect(resDelete.json).toHaveBeenCalledWith({
+          success: true,
+          message: 'Built-in prompt deleted',
+        });
+      } finally {
+        unregister();
+      }
+    });
+
     it('keeps reads open to non-admins', async () => {
       mockPromptDao.findAll.mockResolvedValue([]);
       const res = makeRes();
@@ -176,6 +236,60 @@ describe('built-in prompt/resource write authorization (GHSA-6cvf)', () => {
       await deleteBuiltinResource(makeReq({ params: { id: '1' } }), res);
       expect(res.status).toHaveBeenCalledWith(403);
       expect(mockResourceDao.delete).not.toHaveBeenCalled();
+    });
+
+    it('allows create/update/delete for a non-admin granted delegated resource.manage', async () => {
+      const unregister = registerAuthorizationEvaluator({
+        id: 'test-delegated-resource-manage',
+        applies: ({ action }) => action === 'resource.manage',
+        evaluate: async (req: AuthorizationRequest) => ({
+          allowed:
+            req.subject.principal?.username === 'delegate' &&
+            (req.action === 'resource.manage' ||
+              req.action === 'resource.list' ||
+              req.action === 'resource.discover' ||
+              req.action === 'resource.read'),
+          effect:
+            req.subject.principal?.username === 'delegate' &&
+            (req.action === 'resource.manage' ||
+              req.action === 'resource.list' ||
+              req.action === 'resource.discover' ||
+              req.action === 'resource.read')
+              ? 'allow'
+              : 'deny',
+          reason: 'delegated-role',
+          mode: 'managed',
+        }),
+      });
+      try {
+        mockResourceDao.create.mockResolvedValue({ id: 'r-1', enabled: false });
+        mockResourceDao.update.mockResolvedValue({ id: 'r-1', enabled: false });
+        mockResourceDao.delete.mockResolvedValue(true);
+
+        const delegateUser = { username: 'delegate', isAdmin: false };
+        const resCreate = makeRes();
+        await createBuiltinResource(
+          makeReq({ user: delegateUser, body: { uri: 'file:///draft', content: 'c', enabled: false } }),
+          resCreate,
+        );
+        expect(resCreate.status).toHaveBeenCalledWith(201);
+
+        const resUpdate = makeRes();
+        await updateBuiltinResource(
+          makeReq({ user: delegateUser, params: { id: 'r-1' }, body: { content: 'c2' } }),
+          resUpdate,
+        );
+        expect(resUpdate.json).toHaveBeenCalled();
+
+        const resDelete = makeRes();
+        await deleteBuiltinResource(
+          makeReq({ user: delegateUser, params: { id: 'r-1' } }),
+          resDelete,
+        );
+        expect(resDelete.json).toHaveBeenCalled();
+      } finally {
+        unregister();
+      }
     });
 
     it('allows create for an admin', async () => {

@@ -1,7 +1,7 @@
 import { Request, Response } from 'express';
 import { ApiResponse, BuiltinPrompt } from '../types/index.js';
 import { getBuiltinPromptDao } from '../dao/index.js';
-import { requireAdmin } from '../utils/requireAdmin.js';
+import { evaluateManagementPermission } from '../middlewares/managementPermission.js';
 import {
   filterVisibleBuiltinItems,
   presentVisibleBuiltinItem,
@@ -11,6 +11,17 @@ import { broadcastPromptListChanged } from '../services/mcpService.js';
 import { logger } from '../utils/logger.js';
 import { getContentPolicy } from '../services/mcpContentPolicy.js';
 import { withDashboardContentContext } from './dashboardContentContext.js';
+
+const requirePromptManage = async (req: Request, res: Response): Promise<boolean> => {
+  if (!(await evaluateManagementPermission(req, 'prompt.manage'))) {
+    res.status(403).json({
+      success: false,
+      message: 'Admin privileges required',
+    });
+    return false;
+  }
+  return true;
+};
 
 /**
  * List built-in prompts visible to the requesting user
@@ -81,7 +92,7 @@ export const getBuiltinPrompt = async (req: Request, res: Response): Promise<voi
  * Create a new built-in prompt
  */
 export const createBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requirePromptManage(req, res))) return;
   try {
     if (!(await validPublicationGroups(req.body.groupIds))) {
       res.status(400).json({ success: false, message: 'Invalid publication group IDs' });
@@ -118,7 +129,7 @@ export const createBuiltinPrompt = async (req: Request, res: Response): Promise<
  * Update an existing built-in prompt
  */
 export const updateBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requirePromptManage(req, res))) return;
   try {
     const { id } = req.params;
     if (!(await validPublicationGroups(req.body.groupIds))) {
@@ -148,7 +159,7 @@ export const updateBuiltinPrompt = async (req: Request, res: Response): Promise<
  * Delete a built-in prompt
  */
 export const deleteBuiltinPrompt = async (req: Request, res: Response): Promise<void> => {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requirePromptManage(req, res))) return;
   try {
     const { id } = req.params;
     const deleted = await getBuiltinPromptDao().delete(id);
@@ -167,7 +178,7 @@ export const deleteBuiltinPrompt = async (req: Request, res: Response): Promise<
 };
 
 export async function setBuiltinPromptGroupLink(req: Request, res: Response): Promise<void> {
-  if (!(await requireAdmin(req, res))) return;
+  if (!(await requirePromptManage(req, res))) return;
   const { id, groupId } = req.params;
   try {
     if (typeof req.body?.linked !== 'boolean' || !(await validPublicationGroups([groupId]))) {
