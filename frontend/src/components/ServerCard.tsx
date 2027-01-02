@@ -20,7 +20,9 @@ import {
   Edit3,
   Trash2,
   DownloadCloud,
+  LogIn,
   LogOut,
+  ScrollText,
   Package,
   Radio,
   type LucideIcon,
@@ -31,6 +33,8 @@ import { formatTokens } from '@/utils/contextCost';
 import { ServerStatusDot } from '@/components/ui/StatusDot';
 import ToolCard from '@/components/ui/ToolCard';
 import PromptCard from '@/components/ui/PromptCard';
+import ResourceTemplates from './ResourceTemplates';
+import { useCanPerform } from '@/hooks/useCapabilities';
 import ResourceCard from '@/components/ui/ResourceCard';
 import DeleteDialog from '@/components/ui/DeleteDialog';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -69,15 +73,18 @@ interface ServerCardProps {
   onOAuthDisconnect?: (server: Server) => Promise<boolean>;
 }
 
-type CapabilityTabKey = 'tools' | 'prompts' | 'resources';
+type CapabilityTabKey = 'tools' | 'prompts' | 'resources' | 'templates';
 
 type CapabilitySummary = {
   key: CapabilityTabKey;
   icon: LucideIcon;
   label: string;
-  total: number;
-  enabled: number;
+  total: number | undefined;
+  enabled: number | undefined;
 };
+
+const capabilityCount = ({ total, enabled }: CapabilitySummary) =>
+  total === undefined ? '—' : `${enabled}/${total}`;
 
 interface LoadingControlProps {
   isLoading: boolean;
@@ -175,6 +182,10 @@ const ServerCard = ({
   const { installConfig, nameSeparator, initialLoading } = useRuntimeSettings();
   const { exportMCPSettings } = useSettingsActions();
   const { auth } = useAuth();
+  const canBrowseTemplates = useCanPerform('resource.list');
+  // The same check the sidebar and the logs API make.
+  const canViewLogs = useCanPerform('diagnostics.read');
+  const logsPath = `/logs?server=${encodeURIComponent(server.name)}`;
   // Wait for the real name separator and user, or the baseline can store wrong names.
   const { newTools, acknowledge: acknowledgeNewTools } = useNewTools(
     server,
@@ -187,8 +198,16 @@ const ServerCard = ({
 
   const [expanded, setExpanded] = useState(false);
   const [expandedTab, setExpandedTab] = useState<
-    'route' | 'tools' | 'prompts' | 'resources' | 'skills' | 'events' | 'cost' | null
+    'route' | CapabilityTabKey | 'skills' | 'events' | 'cost' | null
   >(server.routeStatus ? 'route' : null);
+  const browsingTemplates = expanded && expandedTab === 'templates' && canBrowseTemplates;
+  // undefined uses the server snapshot. A failed or changing selection has no known count.
+  const [listedCount, setListedCount] = useState<number | null>();
+  const templateCount =
+    !browsingTemplates || listedCount === undefined ? server.resourceTemplateCount : listedCount ?? undefined;
+  useEffect(() => {
+    if (!browsingTemplates) setListedCount(undefined);
+  }, [browsingTemplates]);
   const [isRecheckingRoute, setIsRecheckingRoute] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showReinstallDialog, setShowReinstallDialog] = useState(false);
@@ -234,6 +253,13 @@ const ServerCard = ({
     server.config?.command === 'npx' || server.config?.command === 'uvx';
   const packageVersion = supportsReinstall ? server.packageVersion : undefined;
   const displayedVersion = packageVersion || server.version;
+  const showOptionalAuthorize =
+    enabled &&
+    server.status === 'connected' &&
+    server.config?.oauth?.identityMode !== 'personal' &&
+    server.config?.oauth?.enabled !== false &&
+    server.oauth?.authorizationState === 'unknown' &&
+    !server.oauth.connected;
   const supportsOAuthDisconnect = Boolean(server.config?.oauth?.identityMode !== 'personal' && server.oauth?.connected && onOAuthDisconnect);
 
   const handleToggle = async (nextEnabled: boolean) => {
@@ -612,6 +638,15 @@ const ServerCard = ({
       label: t('nav.resources'),
     },
   ];
+  if (canBrowseTemplates) {
+    capabilitySummaries.push({
+      key: 'templates',
+      icon: Code2,
+      total: templateCount,
+      enabled: templateCount,
+      label: t('resourceTemplates.title'),
+    });
+  }
 
   return (
     <>
@@ -622,6 +657,7 @@ const ServerCard = ({
         {/* Main row */}
         <div
           className="hub-server-card-row cursor-pointer px-4 py-3 transition-colors hover:bg-[var(--hub-surface-hover)]"
+          style={{ '--capability-count': capabilitySummaries.length } as CSSProperties}
           onClick={() => setExpanded(!expanded)}
         >
           {/* Name + description */}
@@ -669,6 +705,7 @@ const ServerCard = ({
                   apps={isMcpApp}
                   skills={server.capabilitySummary?.skills}
                   events={server.capabilitySummary?.events}
+                  tasks={server.capabilitySummary?.tasks}
                 />
                 {server.error && (
                   <div className="relative" ref={errorPopoverRef}>
@@ -717,6 +754,15 @@ const ServerCard = ({
                                 <Copy size={12} />
                               )}
                             </button>
+                            {canViewLogs && (
+                              <Link
+                                to={logsPath}
+                                className="inline-flex items-center gap-1 text-[12px] hover:underline"
+                                style={{ color: 'var(--hub-ink-2)' }}
+                              >
+                                <ScrollText size={12} aria-hidden="true" /> {t('server.viewLogs')}
+                              </Link>
+                            )}
                           </div>
                           <button
                             onClick={() => setShowErrorPopover(false)}
@@ -814,7 +860,7 @@ const ServerCard = ({
           </div>
 
           {/* Status */}
-          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery ? ' hub-server-card-recovering' : ''}`}>
+          <div className={`hub-server-card-status-cell min-w-0${enabled && server.recovery && server.status !== 'connected' ? ' hub-server-card-recovering' : ''}`}>
             {!server.requestScoped &&
             server.config?.oauth?.enabled !== false &&
             server.config?.oauth?.identityMode === 'personal' ? (
@@ -826,10 +872,11 @@ const ServerCard = ({
                 startOnDemand={server.config?.startOnDemand === true}
                 requestScoped={server.requestScoped}
                 onAuthClick={handleOAuth}
+                authorizationState={server.oauth?.authorizationState}
                 className="hub-server-card-status"
               />
             )}
-            {enabled && server.recovery && (
+            {enabled && server.recovery && server.status !== 'connected' && (
               <div className="text-xs mt-1" style={{ color: 'var(--hub-ink-3)', maxWidth: 160 }}>
                 <div>
                   {server.recovery.nextAttemptAt
@@ -905,8 +952,9 @@ const ServerCard = ({
             )}
           </div>
 
-          {/* Tools / Prompts / Resources counts */}
-          {capabilitySummaries.map(({ key, icon: Icon, total, enabled: enabledCount, label }) => {
+          {/* Capability counts */}
+          {capabilitySummaries.map((tab) => {
+            const { key, icon: Icon, total, label } = tab;
             const isEmpty = total === 0;
             const hasNew = key === 'tools' && newTools.length > 0;
             return (
@@ -915,15 +963,15 @@ const ServerCard = ({
                 className={`hub-server-capability-stat hub-mono hub-num ${isEmpty ? 'is-empty' : ''} ${hasNew ? 'has-new' : ''}`}
                 title={
                   hasNew
-                    ? `${label}: ${enabledCount}/${total} · ${t('server.newToolsCount', { count: newTools.length })}`
-                    : `${label}: ${enabledCount}/${total}`
+                    ? `${label}: ${capabilityCount(tab)} · ${t('server.newToolsCount', { count: newTools.length })}`
+                    : `${label}: ${capabilityCount(tab)}`
                 }
               >
                 <span className="text-[var(--hub-ink-3)]">
                   <CapabilityIcon icon={Icon} />
                 </span>
                 <span className="hub-server-capability-value">
-                  {isEmpty ? '0' : `${enabledCount}/${total}`}
+                  {isEmpty ? '0' : capabilityCount(tab)}
                 </span>
               </span>
             );
@@ -969,7 +1017,7 @@ const ServerCard = ({
 
           {/* Menu */}
           <div className="relative" ref={menuRef}>
-            {canManage && (
+            {(canManage || canViewLogs) && (
               <button
                 className="hub-icon-btn"
                 onClick={(e) => {
@@ -986,103 +1034,130 @@ const ServerCard = ({
                 )}
               </button>
             )}
-            {canManage && showMenu && (
+            {(canManage || canViewLogs) && showMenu && (
               <div
                 className="absolute right-0 top-full mt-1 z-20 hub-card"
                 style={{ minWidth: 160, padding: 4 }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowMenu(false);
-                    onEdit(server);
-                  }}
-                  className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
-                  style={{ color: 'var(--hub-ink)' }}
-                >
-                  <Edit3 size={13} /> {t('server.edit')}
-                </button>
-                {onDuplicate && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowMenu(false);
-                      if (isDuplicating) return;
-                      onDuplicate(server);
-                    }}
-                    disabled={isDuplicating}
-                    aria-busy={isDuplicating}
-                    className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                {canViewLogs && (
+                  <Link
+                    to={logsPath}
+                    className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
                     style={{ color: 'var(--hub-ink)' }}
                   >
-                    {isDuplicating ? (
-                      <RefreshCw size={13} className="animate-spin" />
-                    ) : (
-                      <CopyPlus size={13} />
-                    )}{' '}
-                    {t('server.duplicate')}
-                  </button>
+                    <ScrollText size={13} /> {t('server.viewLogs')}
+                  </Link>
                 )}
-                <button
-                  onClick={handleCopyConfig}
-                  className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
-                  style={{ color: 'var(--hub-ink)' }}
-                >
-                  <Copy size={13} /> {t('server.copy')}
-                </button>
-                {onReload && (
-                  <button
-                    onClick={handleReload}
-                    disabled={isReloading || isToggling || !enabled}
-                    className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{ color: 'var(--hub-ink)' }}
-                  >
-                    <RefreshCw size={13} /> {t('server.reload')}
-                  </button>
+                {canManage && (
+                  <>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowMenu(false);
+                        onEdit(server);
+                      }}
+                      className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
+                      style={{ color: 'var(--hub-ink)' }}
+                    >
+                      <Edit3 size={13} /> {t('server.edit')}
+                    </button>
+                    {onDuplicate && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowMenu(false);
+                          if (isDuplicating) return;
+                          onDuplicate(server);
+                        }}
+                        disabled={isDuplicating}
+                        aria-busy={isDuplicating}
+                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ color: 'var(--hub-ink)' }}
+                      >
+                        {isDuplicating ? (
+                          <RefreshCw size={13} className="animate-spin" />
+                        ) : (
+                          <CopyPlus size={13} />
+                        )}{' '}
+                        {t('server.duplicate')}
+                      </button>
+                    )}
+                    <button
+                      onClick={handleCopyConfig}
+                      className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
+                      style={{ color: 'var(--hub-ink)' }}
+                    >
+                      <Copy size={13} /> {t('server.copy')}
+                    </button>
+                    {onReload && (
+                      <button
+                        onClick={handleReload}
+                        disabled={isReloading || isToggling || !enabled}
+                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ color: 'var(--hub-ink)' }}
+                      >
+                        <RefreshCw size={13} /> {t('server.reload')}
+                      </button>
+                    )}
+                    {onReinstall && supportsReinstall && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowMenu(false);
+                          if (!canManage || isReinstalling || !enabled) return;
+                          setShowReinstallDialog(true);
+                        }}
+                        disabled={isReinstalling || isToggling || !enabled}
+                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ color: 'var(--hub-ink)' }}
+                      >
+                        <DownloadCloud size={13} /> {t('server.reinstall')}
+                      </button>
+                    )}
+                    {showOptionalAuthorize && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          setShowMenu(false);
+                          void handleOAuth(e);
+                        }}
+                        disabled={isAuthorizingOAuth}
+                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ color: 'var(--hub-ink)' }}
+                      >
+                        <LogIn size={13} /> {t('status.authorize')}
+                      </button>
+                    )}
+                    {supportsOAuthDisconnect && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setShowMenu(false);
+                          if (!canManage || isDisconnectingOAuth) return;
+                          setShowOAuthDisconnectDialog(true);
+                        }}
+                        disabled={isDisconnectingOAuth}
+                        className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{ color: 'var(--hub-ink)' }}
+                      >
+                        <LogOut size={13} /> {t('server.disconnectOAuth')}
+                      </button>
+                    )}
+                    <div style={{ height: 1, background: 'var(--hub-line-2)', margin: '4px 0' }} />
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowMenu(false);
+                        setShowDeleteDialog(true);
+                      }}
+                      className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
+                      style={{ color: 'var(--hub-err)' }}
+                    >
+                      <Trash2 size={13} /> {t('server.delete')}
+                    </button>
+                  </>
                 )}
-                {onReinstall && supportsReinstall && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowMenu(false);
-                      if (!canManage || isReinstalling || !enabled) return;
-                      setShowReinstallDialog(true);
-                    }}
-                    disabled={isReinstalling || isToggling || !enabled}
-                    className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{ color: 'var(--hub-ink)' }}
-                  >
-                    <DownloadCloud size={13} /> {t('server.reinstall')}
-                  </button>
-                )}
-                {supportsOAuthDisconnect && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setShowMenu(false);
-                      if (!canManage || isDisconnectingOAuth) return;
-                      setShowOAuthDisconnectDialog(true);
-                    }}
-                    disabled={isDisconnectingOAuth}
-                    className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left disabled:opacity-50 disabled:cursor-not-allowed"
-                    style={{ color: 'var(--hub-ink)' }}
-                  >
-                    <LogOut size={13} /> {t('server.disconnectOAuth')}
-                  </button>
-                )}
-                <div style={{ height: 1, background: 'var(--hub-line-2)', margin: '4px 0' }} />
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowMenu(false);
-                    setShowDeleteDialog(true);
-                  }}
-                  className="flex items-center gap-2 w-full px-2.5 py-1.5 text-[13px] rounded-md hover:bg-[var(--hub-surface-hover)] text-left"
-                  style={{ color: 'var(--hub-err)' }}
-                >
-                  <Trash2 size={13} /> {t('server.delete')}
-                </button>
               </div>
             )}
           </div>
@@ -1151,6 +1226,7 @@ const ServerCard = ({
                 return (
                   <button
                     key={tab.key}
+                    aria-pressed={active}
                     onClick={() => setExpandedTab(active ? null : tab.key)}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12px] transition-colors hover:bg-[var(--hub-surface-hover)]"
                     style={{
@@ -1162,7 +1238,7 @@ const ServerCard = ({
                     <CapabilityIcon icon={Icon} />
                     <span>{tab.label}</span>
                     <span className="hub-mono hub-num" style={{ color: 'var(--hub-ink-3)', fontSize: 11 }}>
-                      {tab.total === 0 ? '0' : `${tab.enabled}/${tab.total}`}
+                      {tab.total === 0 ? '0' : capabilityCount(tab)}
                     </span>
                     {tab.key === 'tools' && newTools.length > 0 && (
                       <span className="hub-tag accent" title={t('server.newToolsCount', { count: newTools.length })}>
@@ -1500,6 +1576,18 @@ const ServerCard = ({
                   </div>
                 )}
               </div>
+            )}
+            {browsingTemplates && (
+              <ResourceTemplates
+                serverName={server.name}
+                onCountChange={(count, group) => {
+                  setListedCount(count);
+                  // Refresh the collapsed card only when its global count has changed.
+                  if (!group && count !== null && count !== server.resourceTemplateCount) {
+                    onRefresh?.();
+                  }
+                }}
+              />
             )}
             {expandedTab === 'skills' && server.upstreamSkills && (
               <div className="mt-2 space-y-2">

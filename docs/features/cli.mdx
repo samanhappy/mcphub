@@ -84,11 +84,16 @@ mcphub servers add fetch \
   --type stdio --command uvx \
   --arg mcp-server-fetch \
   --env USER_AGENT=mcphub
+mcphub servers add petstore \
+  --type openapi --url https://petstore3.swagger.io/api/v3/openapi.json
 
 mcphub servers remove fetch
-mcphub servers toggle fetch --on
+mcphub servers toggle fetch --on   # --off
+mcphub servers toggle fetch        # flip the current state
 mcphub servers reload fetch
 ```
+
+`servers toggle` takes exactly one server name. If you pass extra arguments, for example by typing `fetch --of` instead of `fetch --off`, the CLI reports a usage error before contacting the hub. To disable a server, use `--off` or `--on=false`.
 
 ### `groups`
 
@@ -102,7 +107,7 @@ mcphub groups remove dev
 
 `<group>` accepts either the UUID or the human-readable name; the CLI resolves the name to an id by listing groups first.
 
-With `--json`, `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server` and `groups remove-server` print the full API response on success. For example, `mcphub servers reload fetch --json | jq -r '.message'` prints the hub's confirmation. Group commands omit the preliminary group lookup from the output.
+With `--json`, `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server`, `groups remove-server`, `keys delete` and `install` into the hub print the full API response on success. `install --to file` prints `{path, servers}`, the file and the names of the servers written to it. For example, `mcphub servers reload fetch --json | jq -r '.message'` prints the hub's confirmation. Group commands omit the preliminary group lookup from the output.
 
 ### `keys`
 
@@ -184,7 +189,7 @@ Pass `--no-coerce` to treat every value as a string.
 
 ### `export`
 
-Download `mcp_settings.json` from the running hub.
+Export the running hub's settings in `mcp_settings.json` format, with `mcpServers` at the top level. The hub omits sensitive fields such as user passwords. If the response lacks an `mcpServers` object, the command exits with an error before writing to the `--out` file.
 
 ```bash
 mcphub export --out backup.json

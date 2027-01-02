@@ -34,13 +34,17 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
   const {
     isSectionSaving,
     updateRoutingConfig,
+    updateRoutingConfigBatch,
     updateAllowedCidrs,
     updateFakeIpExceptions,
   } = useSettingsActions();
 
   const remoteRoute = useMemo(
-    () => ({ jsonBodyLimit: routingConfig.jsonBodyLimit }),
-    [routingConfig.jsonBodyLimit],
+    () => ({
+      jsonBodyLimit: routingConfig.jsonBodyLimit,
+      globalRouteInstructions: routingConfig.globalRouteInstructions,
+    }),
+    [routingConfig.jsonBodyLimit, routingConfig.globalRouteInstructions],
   );
   const routeDraft = useSettingsDraft(remoteRoute);
 
@@ -67,8 +71,19 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
   const cidrsBusy = initialLoading || savingCidrs;
   const fakeIpBusy = initialLoading || savingFakeIp;
 
-  const handleSaveJsonBodyLimit = async () => {
-    const ok = await updateRoutingConfig('jsonBodyLimit', routeDraft.values.jsonBodyLimit);
+  const handleSaveRouteConfig = async () => {
+    const updates: Partial<typeof remoteRoute> = {};
+    if (routeDraft.values.jsonBodyLimit !== remoteRoute.jsonBodyLimit) {
+      updates.jsonBodyLimit = routeDraft.values.jsonBodyLimit;
+    }
+    if (routeDraft.values.globalRouteInstructions !== remoteRoute.globalRouteInstructions) {
+      updates.globalRouteInstructions = routeDraft.values.globalRouteInstructions;
+    }
+    if (Object.keys(updates).length === 0) {
+      routeDraft.discard();
+      return;
+    }
+    const ok = await updateRoutingConfigBatch(updates);
     if (ok) {
       routeDraft.discard();
     }
@@ -115,6 +130,17 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
             />
 
             <SettingsToggleRow
+              id="prefer-group-route"
+              label={t('settings.preferGroupRoute')}
+              description={t('settings.preferGroupRouteDescription')}
+              checked={routingConfig.groupServerNameConflict === 'prefer-group'}
+              disabled={routingBusy || !routingConfig.enableGroupNameRoute}
+              onCheckedChange={(checked) =>
+                void updateRoutingConfig('groupServerNameConflict', checked ? 'prefer-group' : 'deny')
+              }
+            />
+
+            <SettingsToggleRow
               id="skip-auth"
               label={t('settings.skipAuth')}
               description={t('settings.skipAuthDescription')}
@@ -124,6 +150,22 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
             />
 
             <SettingsRow
+              htmlFor="global-route-instructions"
+              label={t('settings.globalRouteInstructions')}
+              description={t('settings.globalRouteInstructionsDescription')}
+            >
+              <textarea
+                id="global-route-instructions"
+                value={routeDraft.values.globalRouteInstructions}
+                onChange={(e) => routeDraft.setField('globalRouteInstructions', e.target.value)}
+                placeholder={t('settings.globalRouteInstructionsPlaceholder')}
+                rows={4}
+                className={settingsTextareaClass}
+                disabled={routingBusy}
+              />
+            </SettingsRow>
+
+            <SettingsRow
               htmlFor="json-body-limit"
               label={t('settings.jsonBodyLimit')}
               description={t('settings.jsonBodyLimitDescription')}
@@ -131,6 +173,7 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
               <input
                 id="json-body-limit"
                 type="text"
+                autoComplete="off"
                 value={routeDraft.values.jsonBodyLimit}
                 onChange={(e) => routeDraft.setField('jsonBodyLimit', e.target.value)}
                 placeholder={t('settings.jsonBodyLimitPlaceholder')}
@@ -144,7 +187,7 @@ export const RoutingNetworkSection: React.FC<RoutingNetworkSectionProps> = ({
             dirty={routeDraft.dirty}
             saving={savingRouting}
             disabled={initialLoading}
-            onSave={handleSaveJsonBodyLimit}
+            onSave={handleSaveRouteConfig}
             onDiscard={routeDraft.discard}
           />
         </SettingsCard>

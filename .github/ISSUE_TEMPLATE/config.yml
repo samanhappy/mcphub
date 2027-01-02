@@ -1,0 +1,4 @@
+contact_links:
+  - name: Submit an MCP server to the Market
+    url: https://github.com/samanhappy/mcphub/blob/main/README.md#market-submissions
+    about: Open a pull request with one server definition. See the contribution instructions.

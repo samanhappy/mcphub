@@ -1,4 +1,13 @@
 import { getCredentialBindingDao } from '../dao/DaoFactory.js';
+import { resolveBetterAuthRuntimeConfig } from '../services/betterAuthConfig.js';
+import {
+  getEnabledSsoProviderIds,
+  isPasswordLoginLockArmed,
+} from '../services/passwordLoginLock.js';
+import { hasUsableSsoAdmin } from '../services/ssoAdminGuard.js';
+import { parseEmailDomainList } from '../services/ssoEmailDomain.js';
+import { UserAdminConflict, withUserAdminLock } from '../services/userService.js';
+
 import { normalizeEmbeddingProvider } from '../utils/embeddingProvider.js';
 import { withServerConfigLock } from '../services/serverConfigLock.js';
 import { listAvailableUserGroupNames } from '../services/userGroupService.js';
@@ -23,6 +32,8 @@ import { StdioOptionsError } from '../utils/stdioOptions.js';
 import { CredentialBindingError } from '../utils/credentialTemplate.js';
 import { isDeepStrictEqual } from 'node:util';
 import { Request, Response } from 'express';
+import { evaluateManagementPermission } from '../middlewares/managementPermission.js';
+import { withDashboardContentContext } from './dashboardContentContext.js';
 import {
   ApiResponse,
   BatchToggleToolsRequest,
@@ -104,6 +115,7 @@ import {
   isStdioServerConfig,
   ServerConfigValidationError,
 } from '../utils/serverConfigValidation.js';
+import { findRouteGroup } from '../utils/routeGroup.js';
 import { validateServerName } from '../utils/serverNameValidation.js';
 import { isSkillImportProxy } from '../services/proxy.js';
 import {
@@ -114,6 +126,9 @@ import { normalizeOidcLogoutRedirectUrl } from '../utils/oidcLogoutRedirect.js';
 import { runAfterTransactionCommit, withDatabaseSavepoint } from '../db/transactionContext.js';
 import { respondAfterConfigurationCommit } from '../middlewares/replicaConfig.js';
 import { normalizeAuditRetentionDays, recordAuditEvent } from '../services/auditService.js';
+
+const NO_USABLE_SSO_ADMIN_MESSAGE =
+  'This change would leave no administrator who can sign in with SSO while password login is disabled';
 
 const SERVER_AUDIT_FIELDS = new Set([
   'name',
@@ -380,7 +395,16 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
     // Get current user for filtering
     const currentUser = UserContextService.getInstance().getCurrentUser();
     const isAdmin = !currentUser || currentUser.isAdmin;
-    const listOptions = { preferIdleCatalog: true };
+    const canListResources = await evaluateManagementPermission(req, 'resource.list');
+    const listServers = (page?: number, limit?: number) =>
+      canListResources
+        ? withDashboardContentContext(req, () =>
+            getServersInfo(page, limit, currentUser, undefined, {
+              preferIdleCatalog: true,
+              includeResourceTemplateCount: true,
+            }),
+          )
+        : getServersInfo(page, limit, currentUser, undefined, { preferIdleCatalog: true });
 
     // Get servers info with pagination if limit is specified
     let serversInfo: Omit<ServerInfo, 'client' | 'transport'>[];
@@ -395,8 +419,8 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
         : await serverDao.findVisibleToUserPaginated(currentUser!.username, page, limit);
 
       // Get runtime info for paginated servers
-      serversInfo = await getServersInfo(page, limit, currentUser, undefined, listOptions);
-      allServers = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers(page, limit);
+      allServers = await listServers();
 
       pagination = {
         page: paginatedResult.page,
@@ -408,7 +432,7 @@ export const getAllServers = async (req: Request, res: Response): Promise<void> 
       };
     } else {
       // No pagination, get all servers (will be filtered by mcpService)
-      serversInfo = await getServersInfo(undefined, undefined, currentUser, undefined, listOptions);
+      serversInfo = await listServers();
     }
 
     // #1036 Phase 1: withhold OAuth session-recovery fields from principals
@@ -1510,6 +1534,11 @@ const updateServerConfig = async (req: Request, res: Response): Promise<void> =>
         return;
       }
 
+      if (await findRouteGroup(targetName)) {
+        res.status(400).json({ success: false, message: 'Server name conflicts with a group route' });
+        return;
+      }
+
       // Read the cached tool list before the runtime under the old name is closed
       const isBareToolName = bareToolNameCheck(name);
 
@@ -2260,9 +2289,9 @@ export const batchToggleTools = async (req: Request, res: Response): Promise<voi
 // Toggle tool status for a specific server
 export const toggleTool = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { enabled } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2409,7 +2438,7 @@ const respondToStagingUpdate = (
  */
 export const updateToolFileStaging = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.name);
+    const serverName = req.params.name;
     const { tool, enabled, inputParams, outputParams } = (req.body ?? {}) as {
       tool?: unknown;
       enabled?: unknown;
@@ -2512,7 +2541,7 @@ export const updateToolFileStaging = async (req: Request, res: Response): Promis
  */
 export const updateServerStaging = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.name);
+    const serverName = req.params.name;
     const body = req.body as unknown;
     if (body === null || typeof body !== 'object' || Array.isArray(body)) {
       res.status(400).json({ success: false, message: 'Request body must be an object' });
@@ -2575,9 +2604,9 @@ export const updateServerStaging = async (req: Request, res: Response): Promise<
 // Update tool description for a specific server
 export const updateToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/tool names
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { description } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2656,8 +2685,8 @@ export const updateToolDescription = async (req: Request, res: Response): Promis
 
 export const updateToolResultCompression = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const disableResultCompression: unknown = req.body?.disableResultCompression;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2714,8 +2743,8 @@ export const updateToolResultCompression = async (req: Request, res: Response): 
 // empty list removes the setting.
 export const updateToolHiddenParams = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const { hiddenParams } = req.body;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2834,8 +2863,8 @@ export const updateToolHiddenParams = async (req: Request, res: Response): Promi
 // Update tool-level tags for a specific server tool. An empty list removes tool-own tags.
 export const updateToolTags = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
     const rawTags: unknown = req.body?.tags;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
@@ -2932,8 +2961,8 @@ export const updateToolTags = async (req: Request, res: Response): Promise<void>
 // Reset tool description override for a specific server back to the upstream default
 export const resetToolDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
-    const toolName = decodeURIComponent(req.params.toolName);
+    const serverName = req.params.serverName;
+    const toolName = req.params.toolName;
 
     if (!serverName || !toolName || ['__proto__', 'constructor', 'prototype'].includes(toolName)) {
       res.status(400).json({
@@ -3056,6 +3085,16 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       return;
     }
     if (
+      routing?.globalRouteInstructions !== undefined &&
+      typeof routing.globalRouteInstructions !== 'string'
+    ) {
+      res.status(400).json({
+        success: false,
+        message: 'routing.globalRouteInstructions must be a string',
+      });
+      return;
+    }
+    if (
       routing?.allowAuthorizationPassthrough !== undefined &&
       typeof routing.allowAuthorizationPassthrough !== 'boolean'
     ) {
@@ -3105,6 +3144,11 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         : rawGitMarketplaceProxy;
     if (gitMarketplaceProxy !== undefined && !isSkillImportProxy(gitMarketplaceProxy)) {
       res.status(400).json({ success: false, message: 'Enter a valid HTTP or HTTPS proxy URL' });
+      return;
+    }
+    const oidcEmailClaim: unknown = auth?.betterAuth?.providers?.oidc?.emailClaim;
+    if (oidcEmailClaim !== undefined && typeof oidcEmailClaim !== 'string') {
+      res.status(400).json({ success: false, message: 'OIDC email claim must be a string' });
       return;
     }
     const rawOidcLogoutRedirect: unknown = auth?.betterAuth?.providers?.oidc?.logoutRedirectUrl;
@@ -3164,9 +3208,20 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     }
     const hasFileStagingUpdate = fileStagingUpdate !== undefined;
 
+    const conflictPolicy = routing?.groupServerNameConflict;
+    if (
+      conflictPolicy !== undefined &&
+      conflictPolicy !== 'deny' &&
+      conflictPolicy !== 'prefer-group'
+    ) {
+      res.status(400).json({ success: false, message: 'Invalid routing.groupServerNameConflict' });
+      return;
+    }
     const hasRoutingUpdate =
       routing &&
       (typeof routing.enableGlobalRoute === 'boolean' ||
+        typeof routing.globalRouteInstructions === 'string' ||
+        conflictPolicy !== undefined ||
         typeof routing.enableGroupNameRoute === 'boolean' ||
         typeof routing.enableBearerAuth === 'boolean' ||
         typeof routing.bearerAuthKey === 'string' ||
@@ -3295,6 +3350,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         typeof auth.betterAuth.basePath === 'string' ||
         Array.isArray(auth.betterAuth.trustedOrigins) ||
         typeof auth.betterAuth.disablePasswordLogin === 'boolean' ||
+        auth.betterAuth.allowedEmailDomains !== undefined ||
         (auth.betterAuth.providers &&
           (typeof auth.betterAuth.providers.google?.enabled === 'boolean' ||
             typeof auth.betterAuth.providers.github?.enabled === 'boolean' ||
@@ -3303,6 +3359,7 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
                 typeof auth.betterAuth.providers.oidc.providerId === 'string' ||
                 typeof auth.betterAuth.providers.oidc.discoveryUrl === 'string' ||
                 oidcLogoutRedirect !== undefined ||
+                typeof oidcEmailClaim === 'string' ||
                 Array.isArray(auth.betterAuth.providers.oidc.scopes) ||
                 typeof auth.betterAuth.providers.oidc.pkce === 'boolean' ||
                 typeof auth.betterAuth.providers.oidc.prompt === 'string' ||
@@ -3337,6 +3394,47 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
     // Get system config from DAO (supports both file and database modes)
     const systemConfigDao = getSystemConfigDao();
     let systemConfig = await systemConfigDao.get();
+    // Password-login lock state before this request mutates the stored config
+    // object in place below.
+    const currentBetterAuthRuntime = resolveBetterAuthRuntimeConfig(systemConfig);
+
+    let allowedEmailDomainsUpdate: string[] | undefined;
+    if (auth?.betterAuth?.allowedEmailDomains !== undefined) {
+      const rawDomains = auth.betterAuth.allowedEmailDomains;
+      if (
+        !Array.isArray(rawDomains) ||
+        !rawDomains.every((domain: unknown) => typeof domain === 'string')
+      ) {
+        res.status(400).json({
+          success: false,
+          message: 'allowedEmailDomains must be an array of strings',
+        });
+        return;
+      }
+      const { domains, invalid } = parseEmailDomainList(rawDomains);
+      if (invalid.length > 0) {
+        res.status(400).json({
+          success: false,
+          message: `Invalid email domains: ${invalid.join(', ')}`,
+        });
+        return;
+      }
+      allowedEmailDomainsUpdate = domains;
+    }
+
+    // Turning password login off needs proof that an administrator can still
+    // sign in: the request itself must come from an admin's SSO session.
+    const enablingPasswordLock =
+      auth?.betterAuth?.disablePasswordLogin === true &&
+      systemConfig?.auth?.betterAuth?.disablePasswordLogin !== true;
+    if (enablingPasswordLock && (req as Request & { authVia?: string }).authVia !== 'sso') {
+      res.status(409).json({
+        success: false,
+        code: 'password_login_disable_requires_sso_admin',
+        message: 'Sign in with SSO using an administrator account before disabling password login',
+      });
+      return;
+    }
 
     // Validate the merged configuration before mutating the file-backed DAO's
     // cached object. Environment overrides use the same resolver as runtime.
@@ -3487,6 +3585,12 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       if (typeof routing.enableGlobalRoute === 'boolean') {
         systemConfig.routing.enableGlobalRoute = routing.enableGlobalRoute;
       }
+
+      if (typeof routing.globalRouteInstructions === 'string') {
+        systemConfig.routing.globalRouteInstructions = routing.globalRouteInstructions;
+      }
+
+      if (conflictPolicy !== undefined) systemConfig.routing.groupServerNameConflict = conflictPolicy;
 
       if (typeof routing.enableGroupNameRoute === 'boolean') {
         systemConfig.routing.enableGroupNameRoute = routing.enableGroupNameRoute;
@@ -4001,6 +4105,10 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         target.disablePasswordLogin = auth.betterAuth.disablePasswordLogin;
       }
 
+      if (allowedEmailDomainsUpdate !== undefined) {
+        target.allowedEmailDomains = allowedEmailDomainsUpdate;
+      }
+
       if (Array.isArray(auth.betterAuth.trustedOrigins)) {
         target.trustedOrigins = auth.betterAuth.trustedOrigins
           .filter((origin: any): origin is string => typeof origin === 'string')
@@ -4044,6 +4152,9 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
             oidcTarget.logoutRedirectUrl = normalizedOidcLogoutRedirect;
           }
 
+          if (typeof oidcEmailClaim === 'string') {
+            oidcTarget.emailClaim = oidcEmailClaim.trim() || 'email';
+          }
           if (Array.isArray(auth.betterAuth.providers.oidc.scopes)) {
             oidcTarget.scopes = auth.betterAuth.providers.oidc.scopes
               .filter((scope: any): scope is string => typeof scope === 'string')
@@ -4128,9 +4239,41 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
       };
     }
 
+    // While password login is off, or will be once an enabled provider applies
+    // it, a change that could shrink the set of administrators able to sign in
+    // with SSO must leave one: turning the lock on or bringing it back into
+    // force (a provider re-enabled), editing the allowlist, or switching off a
+    // provider. Checked under the user-admin lock so a concurrent demotion
+    // cannot pass the same check.
+    const nextBetterAuthRuntime = resolveBetterAuthRuntimeConfig(systemConfig);
+    const nextSsoProviderIds = getEnabledSsoProviderIds(nextBetterAuthRuntime);
+    const ssoProviderRemoved = getEnabledSsoProviderIds(currentBetterAuthRuntime).some(
+      (providerId) => !nextSsoProviderIds.includes(providerId),
+    );
+    const requiresUsableSsoAdmin =
+      isPasswordLoginLockArmed(nextBetterAuthRuntime) &&
+      (enablingPasswordLock ||
+        !isPasswordLoginLockArmed(currentBetterAuthRuntime) ||
+        allowedEmailDomainsUpdate !== undefined ||
+        ssoProviderRemoved);
+
     // Save using DAO (supports both file and database modes)
     try {
-      await systemConfigDao.update(systemConfig);
+      if (requiresUsableSsoAdmin) {
+        await withUserAdminLock(async () => {
+          if (
+            !(await hasUsableSsoAdmin({
+              allowedEmailDomains: nextBetterAuthRuntime.allowedEmailDomains,
+              enabledProviderIds: nextSsoProviderIds,
+            }))
+          ) {
+            throw new UserAdminConflict(NO_USABLE_SSO_ADMIN_MESSAGE);
+          }
+          await systemConfigDao.update(systemConfig);
+        });
+      } else {
+        await systemConfigDao.update(systemConfig);
+      }
       const changedFields = Object.keys(req.body ?? {}).flatMap((key) =>
         key === 'audit' ? (hasAuditUpdate ? ['audit.retentionDays'] : []) : [key],
       );
@@ -4161,6 +4304,14 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
         message: 'System configuration updated successfully',
       });
     } catch (saveError) {
+      if (saveError instanceof UserAdminConflict) {
+        res.status(409).json({
+          success: false,
+          code: 'no_usable_sso_admin',
+          message: saveError.message,
+        });
+        return;
+      }
       logger.error('Failed to save system configuration:', saveError);
       res.status(500).json({
         success: false,
@@ -4178,8 +4329,8 @@ export const updateSystemConfig = async (req: Request, res: Response): Promise<v
 // Toggle prompt status for a specific server
 export const togglePrompt = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
     const { enabled } = req.body;
@@ -4255,8 +4406,8 @@ export const togglePrompt = async (req: Request, res: Response): Promise<void> =
 // Update prompt description for a specific server
 export const updatePromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/prompt names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
     const { description } = req.body;
@@ -4334,7 +4485,7 @@ export const updatePromptDescription = async (req: Request, res: Response): Prom
 
 export const resetPromptDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const promptName = req.params.promptName;
 
@@ -4402,8 +4553,8 @@ export const resetPromptDescription = async (req: Request, res: Response): Promi
 // Toggle resource status for a specific server
 export const toggleResource = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/resource names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
     const { enabled } = req.body;
@@ -4479,8 +4630,8 @@ export const toggleResource = async (req: Request, res: Response): Promise<void>
 // Update resource description for a specific server
 export const updateResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Decode URL-encoded parameters to handle slashes in server/resource names
-    const serverName = decodeURIComponent(req.params.serverName);
+    // Express already decodes route params once; preserve literal `%` sequences.
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
     const { description } = req.body;
@@ -4558,7 +4709,7 @@ export const updateResourceDescription = async (req: Request, res: Response): Pr
 
 export const resetResourceDescription = async (req: Request, res: Response): Promise<void> => {
   try {
-    const serverName = decodeURIComponent(req.params.serverName);
+    const serverName = req.params.serverName;
     // Express already decodes route params once; preserve literal `%` sequences.
     const resourceUri = req.params.resourceUri;
 

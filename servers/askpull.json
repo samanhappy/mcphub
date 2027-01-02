@@ -1,0 +1,76 @@
+{
+  "name": "askpull",
+  "display_name": "AskPull",
+  "description": "Official hosted MCP server from AskPull for reading what AI platforms answer. Ask Doubao, DeepSeek, Yuanbao, Qwen, Kimi, ERNIE, ChatGPT, Gemini, Perplexity, Google AI Overviews and more, and get the answers with their sources, citations and search queries. It also works out how often a brand is mentioned or a site is cited, and repeats questions daily or weekly. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, enter https://mcp.askpull.app/mcp and add an Authorization: Bearer header with an API key from the AskPull console. Valid answers and data lookups are billed to a prepaid balance and need a price limit; quotes, reports and failed captures are free. New accounts get $0.20 of trial credit. Questions are passed to the platforms through third-party service providers or official APIs, so do not include confidential data.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/askpull/askpull-mcp"
+  },
+  "homepage": "https://askpull.app/en/docs/mcp",
+  "author": {
+    "name": "AskPull",
+    "url": "https://askpull.app/en"
+  },
+  "license": "MIT",
+  "categories": [
+    "Marketing",
+    "Analytics"
+  ],
+  "tags": [
+    "ai-visibility",
+    "geo",
+    "aeo",
+    "doubao",
+    "deepseek",
+    "chatgpt",
+    "gemini",
+    "perplexity",
+    "citations",
+    "brand-monitoring"
+  ],
+  "arguments": {
+    "ASKPULL_KEY": {
+      "description": "API key from the AskPull console, sent in the Authorization: Bearer header",
+      "required": true,
+      "example": "ap_..."
+    }
+  },
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.askpull.app/mcp",
+      "description": "Hosted Streamable HTTP server; needs an AskPull API key.",
+      "recommended": true,
+      "headers": {
+        "Authorization": "Bearer ${ASKPULL_KEY}"
+      }
+    },
+    "npm": {
+      "type": "npm",
+      "command": "npx",
+      "args": [
+        "-y",
+        "askpull-mcp"
+      ],
+      "env": {
+        "ASKPULL_KEY": "${ASKPULL_KEY}"
+      },
+      "description": "Local stdio bridge to the same tools."
+    }
+  },
+  "examples": [
+    {
+      "title": "Compare answers across platforms",
+      "description": "Quote a question first, then collect the answers and their sources.",
+      "prompt": "Ask Doubao and DeepSeek which CRM suits a team of five. Quote first."
+    },
+    {
+      "title": "Check whether a brand is mentioned",
+      "description": "Read a free report from answers you already collected.",
+      "prompt": "In the answers I collected this week, how often is our brand mentioned and which sites are cited most?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

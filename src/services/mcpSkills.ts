@@ -11,7 +11,8 @@ import { getMcpRequestGroup } from '../utils/mcpRequestGroup.js';
 import { UserContextService } from './userContextService.js';
 import { getDataService } from './services.js';
 import type { UpstreamSkills } from './upstreamSkills.js';
-import type { HostedSkill } from '../types/hostedSkill.js';
+import type { GroupUpstreamSkills } from './groupUpstreamSkills.js';
+import type { GroupSkillSource, HostedSkill } from '../types/hostedSkill.js';
 import {
   describeSkillEntry,
   findSkillSnapshot,
@@ -90,11 +91,56 @@ export async function getPublicationFilter(
   return (skill) => skill.enabled && skill.groupIds.includes(group.id);
 }
 
-async function getVisibleSnapshot(uri: string) {
+async function findVisibleSnapshot(uri: string) {
+  if (!skillsAvailable()) return;
   const allowed = await getPublicationFilter(undefined, { allowNativeOnly: true });
   const snapshot = findSkillSnapshot(uri);
-  if (!snapshot || !allowed(snapshot.skill)) throw unknownSkill();
-  return snapshot;
+  return snapshot && allowed(snapshot.skill) ? snapshot : undefined;
+}
+
+async function listVisibleEntries(routeGroup?: string, options = { allowNativeOnly: true }) {
+  if (!skillsAvailable()) return [];
+  const allowed = await getPublicationFilter(routeGroup, options);
+  return listSkillSnapshots((snapshot) =>
+    allowed(snapshot.skill)
+      ? snapshot.entries.map((entry) => ({
+          uri: entry.uri,
+          describe: () => describeSkillEntry(snapshot, entry),
+        }))
+      : [],
+  ).flat();
+}
+
+type Listed = { uri: string };
+type SkillSummary = Listed & { frontmatter: { name: string; description: string } };
+/** Hosted Skills win over upstream Skills with the same URI. */
+const mergeByUri = <H extends Listed, U extends Listed>(hosted: H[], upstream: U[]): (H | U)[] => {
+  const hostedUris = new Set(hosted.map(({ uri }) => uri));
+  return [...hosted, ...upstream.filter(({ uri }) => !hostedUris.has(uri))].sort((a, b) =>
+    a.uri < b.uri ? -1 : 1,
+  );
+};
+
+/** The Skills a group serves in any delivery mode, with the server behind each one. */
+export async function listGroupSkillSources(routeGroup: string, upstream?: GroupUpstreamSkills) {
+  const [hosted, proxied] = await Promise.all([
+    listVisibleEntries(routeGroup, { allowNativeOnly: false }),
+    upstream?.sources(),
+  ]);
+  const describe = ({ uri, frontmatter: { name, description } }: SkillSummary) => ({
+    uri,
+    name,
+    description,
+  });
+  const skills: GroupSkillSource[] = mergeByUri(
+    hosted.map((skill) => describe(skill.describe())),
+    (proxied?.skills ?? []).map(({ entry, server, repeatedBy }) => ({
+      ...describe(entry),
+      server,
+      ...(repeatedBy.length ? { alsoProvidedBy: repeatedBy } : {}),
+    })),
+  );
+  return { skills, failed: proxied?.failed ?? [] };
 }
 
 const listParams = fromJsonSchema<{ cursor?: string }>({
@@ -131,19 +177,18 @@ export function registerUpstreamSkillHandlers(server: Server, source: UpstreamSk
     );
 }
 
-export function registerSkillHandlers(server: Server) {
-  server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: { directoryRead: true } } });
+/** Serves hosted Skills and, on a group route, the Skills of its member servers. */
+export function registerSkillHandlers(server: Server, upstream?: GroupUpstreamSkills) {
+  const directoryRead = canServeNativeSkills() || upstream?.directoryRead === true;
+  server.registerCapabilities({ extensions: { [SKILLS_EXTENSION_ID]: { directoryRead } } });
   server.setRequestHandler('skills/list', { params: listParams }, async ({ cursor }) => {
-    const allowed = await getPublicationFilter(undefined, { allowNativeOnly: true });
-    const entries = listSkillSnapshots((snapshot) =>
-      allowed(snapshot.skill) ? snapshot.entries.map((entry) => ({ snapshot, entry })) : [],
-    )
-      .flat()
-      .filter(({ entry }) => !cursor || entry.uri > cursor)
-      .sort((a, b) => (a.entry.uri < b.entry.uri ? -1 : 1));
-    const skills = entries
-      .slice(0, 20)
-      .map(({ snapshot, entry }) => describeSkillEntry(snapshot, entry));
+    const hosted = await listVisibleEntries();
+    const proxied = ((await upstream?.list()) ?? []).map((skill) => ({
+      uri: skill.uri,
+      describe: () => skill,
+    }));
+    const entries = mergeByUri(hosted, proxied).filter(({ uri }) => !cursor || uri > cursor);
+    const skills = entries.slice(0, 20).map(({ describe }) => describe());
     return {
       resultType: 'complete',
       skills,
@@ -152,17 +197,20 @@ export function registerSkillHandlers(server: Server) {
     };
   });
   server.setRequestHandler('skills/get', { params: getParams }, async ({ uri }) => {
-    const snapshot = await getVisibleSnapshot(uri);
-    const skill = snapshot.entries.find((entry) => entry.uri === uri);
-    if (!skill) throw unknownSkill();
+    const snapshot = await findVisibleSnapshot(uri);
+    if (!snapshot && upstream) return upstream.get(uri);
+    const skill = snapshot?.entries.find((entry) => entry.uri === uri);
+    if (!snapshot || !skill) throw unknownSkill();
     return { resultType: 'complete', skill: describeSkillEntry(snapshot, skill), ...cache };
   });
+  if (!directoryRead) return;
   server.setRequestHandler(
     'resources/directory/read',
     { params: directoryReadParams },
     async ({ uri, cursor }) => {
-      const snapshot = await getVisibleSnapshot(uri);
-      const all = listSkillDirectory(snapshot, uri);
+      const snapshot = await findVisibleSnapshot(uri);
+      if (!snapshot && upstream) return upstream.readDirectory(uri, cursor);
+      const all = snapshot && listSkillDirectory(snapshot, uri);
       if (!all) throw unknownSkill();
       let startIndex = 0;
       if (cursor !== undefined) {
@@ -186,9 +234,12 @@ export function registerSkillHandlers(server: Server) {
   );
 }
 
-export async function readHostedSkillResource(uri: string) {
-  const snapshot = await getVisibleSnapshot(uri);
-  const file = readSkillFile(snapshot, uri);
+export async function readHostedSkillResource(uri: string, upstream?: GroupUpstreamSkills) {
+  const snapshot = await findVisibleSnapshot(uri);
+  // A member server can be another hub, whose Skill URIs have the same form.
+  const proxied = snapshot ? undefined : await upstream?.read(uri, async () => undefined);
+  if (proxied) return proxied;
+  const file = snapshot && readSkillFile(snapshot, uri);
   if (!file) throw unknownSkill();
   return { contents: [file], ...cache };
 }

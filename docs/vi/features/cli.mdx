@@ -84,11 +84,16 @@ mcphub servers add fetch \
   --type stdio --command uvx \
   --arg mcp-server-fetch \
   --env USER_AGENT=mcphub
+mcphub servers add petstore \
+  --type openapi --url https://petstore3.swagger.io/api/v3/openapi.json
 
 mcphub servers remove fetch
-mcphub servers toggle fetch --on
+mcphub servers toggle fetch --on   # --off
+mcphub servers toggle fetch        # đảo trạng thái hiện tại
 mcphub servers reload fetch
 ```
+
+`servers toggle` chỉ nhận đúng một tên máy chủ. Nếu có đối số thừa, chẳng hạn khi gõ nhầm `fetch --off` thành `fetch --of`, CLI sẽ báo lỗi cú pháp trước khi gửi yêu cầu đến hub. Để tắt máy chủ, hãy dùng `--off` hoặc `--on=false`.
 
 ### `groups`
 
@@ -102,7 +107,7 @@ mcphub groups remove dev
 
 `<group>` chấp nhận UUID hoặc tên dễ đọc; CLI phân giải tên thành id bằng cách liệt kê các nhóm trước.
 
-Với `--json`, các lệnh `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server` và `groups remove-server` in toàn bộ phản hồi API khi thao tác thành công. Ví dụ, `mcphub servers reload fetch --json | jq -r '.message'` in thông báo xác nhận của hub. Các lệnh nhóm không in kết quả tra cứu nhóm ban đầu.
+Với `--json`, các lệnh `servers remove`, `servers toggle`, `servers reload`, `servers reinstall`, `groups remove`, `groups add-server`, `groups remove-server`, `keys delete` và `install` vào hub in toàn bộ phản hồi API khi thao tác thành công. `install --to file` in `{path, servers}`, gồm tệp và tên các máy chủ đã ghi vào tệp đó. Ví dụ, `mcphub servers reload fetch --json | jq -r '.message'` in thông báo xác nhận của hub. Các lệnh nhóm không in kết quả tra cứu nhóm ban đầu.
 
 ### `keys`
 
@@ -183,7 +188,7 @@ Truyền `--no-coerce` để coi mọi giá trị là chuỗi.
 
 ### `export`
 
-Tải `mcp_settings.json` từ hub đang chạy.
+Xuất cấu hình của hub đang chạy theo định dạng `mcp_settings.json`, với `mcpServers` ở cấp cao nhất. Hub bỏ qua các trường nhạy cảm như mật khẩu người dùng. Nếu phản hồi thiếu đối tượng `mcpServers`, lệnh sẽ báo lỗi và thoát trước khi ghi vào tệp chỉ định bằng `--out`.
 
 ```bash
 mcphub export --out backup.json

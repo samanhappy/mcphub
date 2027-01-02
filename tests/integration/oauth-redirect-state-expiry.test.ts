@@ -39,7 +39,7 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-it.each(['fresh', 'obsolete', 'expired'] as const)(
+it.each(['fresh', 'obsolete', 'expired', 'forgotten'] as const)(
   'handles %s callback state after replacing an expired pending authorization',
   async (scenario) => {
     const startedAt = 1_800_000_000_000;
@@ -111,7 +111,7 @@ it.each(['fresh', 'obsolete', 'expired'] as const)(
     expect(stored.oauth?.pendingAuthorization?.createdAt).toBe(startedAt);
     expect(staleConfig.oauth?.pendingAuthorization?.createdAt).toBe(startedAt - ttl - 1);
 
-    if (scenario === 'expired') {
+    if (scenario === 'expired' || scenario === 'forgotten') {
       now.mockReturnValue(startedAt + ttl + 1);
     }
     const app = express();
@@ -122,7 +122,7 @@ it.each(['fresh', 'obsolete', 'expired'] as const)(
       .get('/oauth/callback')
       .query({
         code: 'auth-code',
-        state: scenario === 'obsolete' ? 'obsolete-state' : freshState,
+        state: scenario === 'obsolete' || scenario === 'forgotten' ? 'obsolete-state' : freshState,
         iss: 'https://as.example.com',
       });
 
@@ -145,9 +145,12 @@ it.each(['fresh', 'obsolete', 'expired'] as const)(
         // instead of the misleading "Server Not Found".
         expect(response.text).toContain('oauthCallback.linkExpired');
         expect(response.text).not.toContain('oauthCallback.serverNotFound');
-      } else {
-        // An obsolete (replaced) state names no live flow: still "Server Not Found".
+      } else if (scenario === 'forgotten') {
         expect(response.text).toContain('oauthCallback.serverNotFound');
+        expect(response.text).not.toContain('oauthCallback.linkReplacedMessage');
+      } else {
+        // The replacement is known even after the registry drops the old state.
+        expect(response.text).toContain('oauthCallback.linkReplacedMessage');
         expect(response.text).not.toContain('oauthCallback.linkExpired');
       }
     }

@@ -302,6 +302,16 @@ describe('oauthCallbackController iss validation', () => {
     expect(serverInfo.error).toContain('upstream unavailable');
     expect(res.statusCode).toBe(500);
     expect(String(res.body)).toContain('upstream unavailable');
+
+    const replay = createResponse();
+    await handleOAuthCallback(
+      createRequest({ code: 'auth-code', state: 'state-123', iss: 'https://as.example.com' }),
+      replay as never,
+    );
+    expect(replay.statusCode).toBe(400);
+    expect(replay.body).toContain('oauthCallback.alreadyProcessedMessage');
+    expect(replay.body).not.toContain('oauthCallback.authorizationSuccessful');
+    expect(serverInfo.status).toBe('disconnected');
   });
 
   it('preserves the reconnect error when cleanup also fails', async () => {
@@ -361,6 +371,7 @@ describe('oauthCallbackController iss validation', () => {
       res as never,
     );
 
+    expect(res.body).toContain('oauthCallback.serverNotFound');
     expect(res.statusCode).toBe(400);
     expect(originalFinishAuth).not.toHaveBeenCalled();
   });
@@ -458,6 +469,18 @@ describe('oauthCallbackController iss validation', () => {
     expect(originalFinishAuth).toHaveBeenCalledWith('auth-code', 'https://as.example.com');
   });
 
+  it('redeems concurrent callbacks only once and reports the duplicate as processed', async () => {
+    const req = createRequest({ code: 'auth-code', state: 'state-123', iss: 'https://as.example.com' });
+    const responses = [createResponse(), createResponse()];
+    await Promise.all(responses.map((res) => handleOAuthCallback(req, res as never)));
+
+    expect(originalFinishAuth).toHaveBeenCalledTimes(1);
+    expect(responses.map((res) => res.statusCode).sort()).toEqual([200, 400]);
+    expect(responses.find((res) => res.statusCode === 400)?.body).toContain(
+      'oauthCallback.alreadyProcessedMessage',
+    );
+  });
+
   it('rejects a replayed state after the authorization completed', async () => {
     serverInfo.oauth = { state: 'state-replay', authorizationUrl: AUTHORIZATION_URL };
 
@@ -476,6 +499,9 @@ describe('oauthCallbackController iss validation', () => {
       replayResponse as never,
     );
     expect(replayResponse.statusCode).toBe(400);
+    expect(replayResponse.body).toContain('oauthCallback.alreadyProcessedMessage');
+    expect(replayResponse.body).not.toContain('oauthCallback.serverNotFound');
+    expect(replayResponse.body).not.toContain('oauthCallback.authorizationSuccessful');
     expect(originalFinishAuth).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,7 +1,10 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Lock } from 'lucide-react';
 import { PermissionChecker } from '@/components/PermissionChecker';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { useAuth } from '@/contexts/AuthContext';
+import { canEnablePasswordLoginLock } from '@/utils/passwordLoginLock';
 import { PERMISSIONS } from '@/constants/permissions';
 import { useRuntimeSettings, useSettingsActions } from '@/hooks/useSettingsData';
 import { useSettingsDraft } from '@/hooks/useSettingsDraft';
@@ -53,9 +56,11 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
       baseUrl: betterAuthConfig.baseUrl || '',
       basePath: betterAuthConfig.basePath || '/api/auth/better',
       trustedOrigins: betterAuthConfig.trustedOrigins?.join(', ') || '',
+      allowedEmailDomains: betterAuthConfig.allowedEmailDomains?.join(', ') || '',
       oidcProviderId: betterAuthConfig.providers.oidc.providerId || 'oidc',
       oidcDiscoveryUrl: betterAuthConfig.providers.oidc.discoveryUrl || '',
       oidcLogoutRedirectUrl: betterAuthConfig.providers.oidc.logoutRedirectUrl,
+      oidcEmailClaim: betterAuthConfig.providers.oidc.emailClaim || 'email',
       oidcScopes:
         betterAuthConfig.providers.oidc.scopes?.join(', ') || DEFAULT_OIDC_SCOPES.join(', '),
       oidcPrompt: betterAuthConfig.providers.oidc.prompt || '',
@@ -64,6 +69,11 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
   );
 
   const draft = useSettingsDraft(remoteForm);
+  const { auth } = useAuth();
+  const [confirmPasswordLock, setConfirmPasswordLock] = useState(false);
+  // Turning the lock on is refused server-side unless this is an admin's SSO session
+  const passwordLockBlocked =
+    !betterAuthConfig.disablePasswordLogin && !canEnablePasswordLoginLock(auth.user);
   const saving = isSectionSaving('betterAuth');
   const busy = initialLoading || saving;
   const suggestedLogoutRedirectUrl = getSuggestedLogoutRedirectUrl(installConfig.baseUrl);
@@ -83,6 +93,7 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
     const normalizedBaseUrl = draft.values.baseUrl.trim();
     const normalizedBasePath = draft.values.basePath.trim() || '/api/auth/better';
     const normalizedTrustedOrigins = parseCommaSeparated(draft.values.trustedOrigins);
+    const normalizedAllowedEmailDomains = parseCommaSeparated(draft.values.allowedEmailDomains);
     const normalizedProviderId = draft.values.oidcProviderId.trim() || 'oidc';
     const normalizedDiscoveryUrl = draft.values.oidcDiscoveryUrl.trim();
     const parsedScopes = parseCommaSeparated(draft.values.oidcScopes);
@@ -98,6 +109,12 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
     if (normalizedTrustedOrigins.join('|') !== (betterAuthConfig.trustedOrigins || []).join('|')) {
       updates.trustedOrigins = normalizedTrustedOrigins;
     }
+    if (
+      normalizedAllowedEmailDomains.join('|') !==
+      (betterAuthConfig.allowedEmailDomains || []).join('|')
+    ) {
+      updates.allowedEmailDomains = normalizedAllowedEmailDomains;
+    }
 
     const oidcUpdates: Partial<BetterAuthConfig['providers']['oidc']> = {};
     if (normalizedProviderId !== betterAuthConfig.providers.oidc.providerId) {
@@ -108,6 +125,10 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
     }
     if ((normalizedLogoutRedirectUrl || '') !== betterAuthConfig.providers.oidc.logoutRedirectUrl) {
       oidcUpdates.logoutRedirectUrl = normalizedLogoutRedirectUrl || '';
+    }
+    const emailClaim = draft.values.oidcEmailClaim.trim() || 'email';
+    if (emailClaim !== betterAuthConfig.providers.oidc.emailClaim) {
+      oidcUpdates.emailClaim = emailClaim;
     }
     if (normalizedScopes.join('|') !== betterAuthConfig.providers.oidc.scopes.join('|')) {
       oidcUpdates.scopes = normalizedScopes;
@@ -166,12 +187,20 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
           <SettingsToggleRow
             id="disable-password-login"
             label={t('settings.disablePasswordLogin')}
-            description={t('settings.disablePasswordLoginDescription')}
-            checked={betterAuthConfig.disablePasswordLogin}
-            disabled={busy}
-            onCheckedChange={(checked) =>
-              void updateBetterAuthConfigBatch({ disablePasswordLogin: checked })
+            description={
+              passwordLockBlocked
+                ? t('settings.disablePasswordLoginRequiresSso')
+                : t('settings.disablePasswordLoginDescription')
             }
+            checked={betterAuthConfig.disablePasswordLogin}
+            disabled={busy || passwordLockBlocked}
+            onCheckedChange={(checked) => {
+              if (checked) {
+                setConfirmPasswordLock(true);
+                return;
+              }
+              void updateBetterAuthConfigBatch({ disablePasswordLogin: false });
+            }}
           />
         </div>
 
@@ -220,6 +249,22 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
             value={draft.values.trustedOrigins}
             onChange={(e) => draft.setField('trustedOrigins', e.target.value)}
             placeholder="https://app.example.com, https://admin.example.com"
+            className={`${settingsInputClass} mono`}
+            disabled={busy}
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          htmlFor="better-auth-allowed-email-domains"
+          label={t('settings.allowedEmailDomains')}
+          description={t('settings.allowedEmailDomainsDescription')}
+        >
+          <input
+            id="better-auth-allowed-email-domains"
+            type="text"
+            value={draft.values.allowedEmailDomains}
+            onChange={(e) => draft.setField('allowedEmailDomains', e.target.value)}
+            placeholder="example.com, example.org"
             className={`${settingsInputClass} mono`}
             disabled={busy}
           />
@@ -338,6 +383,22 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
               </SettingsRow>
 
               <SettingsRow
+                htmlFor="better-auth-oidc-email-claim"
+                label={t('settings.betterAuthOidcEmailClaim')}
+                description={t('settings.betterAuthOidcEmailClaimDescription')}
+              >
+                <input
+                  id="better-auth-oidc-email-claim"
+                  type="text"
+                  value={draft.values.oidcEmailClaim}
+                  onChange={(e) => draft.setField('oidcEmailClaim', e.target.value)}
+                  placeholder="email"
+                  className={`${settingsInputClass} mono`}
+                  disabled={busy}
+                />
+              </SettingsRow>
+
+              <SettingsRow
                 htmlFor="better-auth-oidc-prompt"
                 label={t('settings.betterAuthOidcPrompt') || 'OIDC prompt'}
                 description={t('settings.betterAuthOidcPromptDescription')}
@@ -420,6 +481,18 @@ export const BetterAuthSection: React.FC<BetterAuthSectionProps> = ({
           onDiscard={draft.discard}
         />
       </SettingsCard>
+      <ConfirmDialog
+        isOpen={confirmPasswordLock}
+        onClose={() => setConfirmPasswordLock(false)}
+        onConfirm={() => {
+          setConfirmPasswordLock(false);
+          void updateBetterAuthConfigBatch({ disablePasswordLogin: true });
+        }}
+        title={t('settings.disablePasswordLoginConfirmTitle')}
+        message={t('settings.disablePasswordLoginConfirmMessage')}
+        confirmText={t('settings.disablePasswordLoginConfirm')}
+        variant="warning"
+      />
     </PermissionChecker>
   );
 };

@@ -93,6 +93,39 @@ describe('mcphub CLI dispatcher', () => {
     expect(result.stderr).toBe('');
   }, 30000);
 
+  it('writes the settings from the export response to --out', async () => {
+    const settings = { mcpServers: { demo: { command: 'demo' } }, groups: [], users: [] };
+    response = { success: true, data: settings };
+    const backup = path.join(homeDir, 'backup.json');
+
+    const result = await runCli(['export', '--out', backup]);
+
+    expect(result.code).toBe(0);
+    expect(JSON.parse(fs.readFileSync(backup, 'utf8'))).toEqual(settings);
+  }, 30000);
+
+  it.each([
+    { success: true, data: {} },
+    { success: true, data: { mcpServers: [] } },
+    { success: false, data: { mcpServers: {} } },
+  ])(
+    'preserves an existing export on an invalid response: %j',
+    async (invalid) => {
+      const backup = path.join(homeDir, 'backup.json');
+      const previous = '{"mcpServers":{}}';
+      fs.writeFileSync(backup, previous);
+      response = invalid;
+
+      const result = await runCli(['export', '--out', backup]);
+
+      expect(result.code).not.toBe(0);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('Invalid settings export');
+      expect(fs.readFileSync(backup, 'utf8')).toBe(previous);
+    },
+    30000,
+  );
+
   it('prints call help for `call -h` instead of calling a tool named "-h"', async () => {
     const result = await runCli(['call', '-h']);
 
@@ -168,6 +201,15 @@ describe('mcphub CLI dispatcher', () => {
     30000,
   );
 
+  it('prints only the API response for keys delete --json', async () => {
+    response = { success: true, message: 'Bearer key deleted successfully' };
+    const result = await runCli(['keys', 'delete', 'k1', '--json']);
+
+    expect(result.code).toBe(0);
+    expect(requests).toEqual(['DELETE /api/auth/keys/k1']);
+    expect(JSON.parse(result.stdout)).toEqual(response);
+  }, 30000);
+
   it('keeps human-readable confirmations without --json', async () => {
     response = { success: true, message: 'Reinstall scheduled' };
     const reinstall = await runCli(['servers', 'reinstall', 'foo']);
@@ -215,10 +257,12 @@ describe('mcphub CLI dispatcher', () => {
   }, 30000);
 
   it('still runs the command when the help flag only appears after `--`', async () => {
+    response = { success: true, data: { mcpServers: {} } };
     const result = await runCli(['export', '--', '--help']);
 
     expect(requests).toEqual(['GET /api/mcp-settings/export']);
     expect(result.code).toBe(0);
     expect(result.stdout).not.toContain('mcphub export [--out <path>]');
+    expect(JSON.parse(result.stdout)).toEqual({ mcpServers: {} });
   }, 30000);
 });

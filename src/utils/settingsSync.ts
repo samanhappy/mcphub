@@ -166,6 +166,7 @@ const declarationSchema = z.object({
                 tools: selection.optional(),
                 prompts: selection.optional(),
                 resources: selection.optional(),
+                skills: selection.optional(),
                 pinnedTools: z.array(z.string()).optional(),
               }),
             ]),

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerStatus } from '@/types';
-import { cn } from '@/utils/cn';
+import { cn } from '../../utils/cn';
 
 export type DotKind = 'ok' | 'warn' | 'err' | 'muted';
 
@@ -38,12 +38,15 @@ export const StatusDot: React.FC<StatusDotProps> = ({ kind, label, className, on
   </span>
 );
 
+export type AuthorizationState = 'authorized' | 'unauthorized' | 'unknown';
+
 interface ServerStatusDotProps {
   status: ServerStatus;
   enabled?: boolean;
   startOnDemand?: boolean;
   requestScoped?: boolean;
   onAuthClick?: (e: React.MouseEvent) => void;
+  authorizationState?: AuthorizationState;
   className?: string;
 }
 
@@ -53,11 +56,14 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
   startOnDemand,
   requestScoped,
   onAuthClick,
+  authorizationState,
   className,
 }) => {
   const { t } = useTranslation();
   if (enabled === false) {
-    return <StatusDot kind="muted" label={t('server.disable') || 'Disabled'} className={className} />;
+    return (
+      <StatusDot kind="muted" label={t('server.disable') || 'Disabled'} className={className} />
+    );
   }
   if (requestScoped) {
     return <StatusDot kind="muted" label={t('status.requestScoped')} className={className} />;
@@ -73,25 +79,47 @@ export const ServerStatusDot: React.FC<ServerStatusDotProps> = ({
             <span>{t('status.sleeping', 'Sleeping')}</span>
           </>
         }
-        title={t('status.sleepingDescription', 'On-demand server — will start automatically when a tool is called')}
+        title={t(
+          'status.sleepingDescription',
+          'On-demand server — will start automatically when a tool is called',
+        )}
         className={className}
       />
     );
   }
-  const kind = STATUS_TO_KIND[status] ?? 'muted';
-  const isOAuth = status === 'oauth_required';
+  const required = status === 'oauth_required';
+  const rejected = authorizationState === 'unauthorized';
+  const needsAuth = required || (status === 'connected' && rejected);
+
+  if (!onAuthClick || !needsAuth) {
+    return (
+      <StatusDot
+        kind={needsAuth ? 'warn' : STATUS_TO_KIND[status]}
+        label={t(needsAuth ? 'status.oauthRequired' : STATUS_TO_KEY[status])}
+        className={className}
+      />
+    );
+  }
+
   return (
-    <StatusDot
-      kind={kind}
-      label={
-        <>
-          {isOAuth && <span aria-hidden>🔐</span>}
-          <span>{t(STATUS_TO_KEY[status] || status)}</span>
-        </>
-      }
-      onClick={isOAuth && onAuthClick ? onAuthClick : undefined}
-      title={isOAuth ? t('status.clickToAuthorize') : undefined}
-      className={className}
-    />
+    <span
+      className={cn(
+        'inline-flex flex-wrap items-center gap-x-2 gap-y-1 max-w-full min-w-0',
+        className,
+      )}
+    >
+      <button
+        type="button"
+        className="hub-status warn hub-authorization-action"
+        title={t(rejected ? 'status.authUnauthorizedHint' : 'status.clickToAuthorize')}
+        onClick={onAuthClick}
+      >
+        <span className="hub-dot" />
+        <span className="hub-status-label">
+          {t(rejected ? 'status.reauthorize' : 'status.authorize')}
+        </span>
+        <span aria-hidden>↗</span>
+      </button>
+    </span>
   );
 };

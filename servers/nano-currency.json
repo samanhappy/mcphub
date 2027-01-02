@@ -1,0 +1,192 @@
+{
+  "name": "nano-currency",
+  "display_name": "Nano Currency (XNO)",
+  "description": "Send Nano (XNO), a feeless and instant cryptocurrency, from an MCP client, read account balances and blocks through any Nano node RPC, and create the payment header for Nano x402 (exact scheme) so an agent can pay for HTTP 402 APIs. A per-transaction send cap applies by default (0.01 XNO).",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kilkelly/nano-currency-mcp-server"
+  },
+  "homepage": "https://github.com/kilkelly/nano-currency-mcp-server",
+  "author": {
+    "name": "kilkelly",
+    "url": "https://github.com/kilkelly"
+  },
+  "license": "MIT",
+  "categories": [
+    "Finance"
+  ],
+  "tags": [
+    "nano",
+    "xno",
+    "cryptocurrency",
+    "payments",
+    "x402",
+    "wallet"
+  ],
+  "arguments": {
+    "NANO_RPC_URL": {
+      "description": "URL of a Nano node RPC (local or hosted).",
+      "required": true,
+      "example": "http://127.0.0.1:7076"
+    },
+    "NANO_WORK_GENERATION_URL": {
+      "description": "Endpoint that supports the work_generate RPC command. Defaults to NANO_RPC_URL.",
+      "required": false,
+      "example": "http://127.0.0.1:7076"
+    },
+    "NANO_PRIVATE_KEY": {
+      "description": "Private key of the sending account (not the wallet seed). Needed for sends, my-account info and x402 headers. Use an account holding a small balance.",
+      "required": false,
+      "example": "YOUR_NANO_PRIVATE_KEY"
+    },
+    "NANO_MAX_SEND_AMOUNT": {
+      "description": "Maximum XNO per send. Defaults to 0.01.",
+      "required": false,
+      "example": "0.01"
+    },
+    "RAW_MAX_SEND_AMOUNT": {
+      "description": "Maximum raw units per send. Defaults to 10000000000000000000000000000 (0.01 XNO).",
+      "required": false,
+      "example": "10000000000000000000000000000"
+    },
+    "X402_NANO_NETWORK": {
+      "description": "Nano network for x402 headers. Defaults to nano:mainnet.",
+      "required": false,
+      "example": "nano:mainnet"
+    }
+  },
+  "installations": {
+    "custom": {
+      "type": "custom",
+      "command": "node",
+      "args": [
+        "/path/to/nano-currency-mcp-server/nano-currency.js"
+      ],
+      "env": {
+        "NANO_RPC_URL": "${NANO_RPC_URL}",
+        "NANO_PRIVATE_KEY": "${NANO_PRIVATE_KEY}",
+        "NANO_MAX_SEND_AMOUNT": "${NANO_MAX_SEND_AMOUNT}"
+      },
+      "description": "Clone the repository and run npm install in it, then replace /path/to/nano-currency-mcp-server with the clone's absolute path"
+    }
+  },
+  "examples": [
+    {
+      "title": "Check a balance",
+      "description": "Read an account's balance and representative",
+      "prompt": "What is the balance of nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3?"
+    },
+    {
+      "title": "Send XNO",
+      "description": "Send a small amount from the configured account",
+      "prompt": "Send 0.001 XNO to nano_3t6k35gi95xu6tergt6p69ck76ogmitsa8mnijtpxm9fkcm736xtoncuohr3."
+    },
+    {
+      "title": "Pay an x402 API",
+      "description": "Create the PAYMENT-SIGNATURE header from a PAYMENT-REQUIRED header",
+      "prompt": "Create the x402 payment signature for this PAYMENT-REQUIRED header: <header>"
+    }
+  ],
+  "tools": [
+    {
+      "name": "raw_send",
+      "description": "Send a specified amount of raw units from a predefined Nano account to a destination Nano account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "destination_account": {
+            "type": "string",
+            "description": "Nano account to send the raw units to"
+          },
+          "amount": {
+            "description": "Amount of raw units to send (max 10000000000000000000000000000 by default). Raw units only, not nano units.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination_account",
+          "amount"
+        ]
+      }
+    },
+    {
+      "name": "nano_send",
+      "description": "Send a specified amount of nano units from a predefined Nano account to a destination Nano account.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "destination_account": {
+            "type": "string",
+            "description": "Nano account to send the nano to"
+          },
+          "amount": {
+            "description": "Amount of nano units to send (max 0.01 by default). Nano units only, not raw units.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination_account",
+          "amount"
+        ]
+      }
+    },
+    {
+      "name": "nano_account_info",
+      "description": "Retrieve detailed information about a specific Nano account, including balance (in nano and raw units), representative, and frontier block.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": "string",
+            "description": "Nano account to get information about"
+          }
+        },
+        "required": [
+          "account"
+        ]
+      }
+    },
+    {
+      "name": "nano_my_account_info",
+      "description": "Retrieve detailed information about my Nano account, including balance (in nano and raw units), representative, and frontier block. This is the account that is used to send Nano from.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "block_info",
+      "description": "Retrieve detailed information about a specific Nano block.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "string",
+            "description": "Hash for the Nano block to get information about"
+          }
+        },
+        "required": [
+          "hash"
+        ]
+      }
+    },
+    {
+      "name": "x402_payment_signature_exact_scheme_create",
+      "description": "Create the PAYMENT-SIGNATURE header for Nano exact scheme x402 transaction.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "x402_payment_required_header": {
+            "type": "string",
+            "description": "PAYMENT-REQUIRED header returned by a x402 Resource Server."
+          }
+        },
+        "required": [
+          "x402_payment_required_header"
+        ]
+      }
+    }
+  ],
+  "is_official": false,
+  "is_archived": false
+}

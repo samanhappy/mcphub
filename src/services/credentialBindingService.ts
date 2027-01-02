@@ -10,6 +10,7 @@ import { getT } from '../utils/i18n.js';
 import { isDatabaseModeEnabled } from '../utils/systemConfigCache.js';
 import { logger } from '../utils/logger.js';
 import type { ServerConfig, StoredCredentialBinding } from '../types/index.js';
+import { parsePassthroughHeader } from '../utils/passthroughHeaders.js';
 import {
   CredentialBindingError,
   applyCredentialPrefix,
@@ -363,20 +364,20 @@ export const resolveCredentialBinding = async (
     slots.filter((slot) => slot.target === 'headers').map((slot) => slot.name.toLowerCase()),
   );
   resolved.passthroughHeaders = config.passthroughHeaders?.filter(
-    (name) => !boundHeaders.has(name.toLowerCase()),
+    (name) => !boundHeaders.has(parsePassthroughHeader(name).target.toLowerCase()),
   );
   if (config.openapi)
     resolved.openapi = {
       ...config.openapi,
       passthroughHeaders: config.openapi.passthroughHeaders?.filter(
-        (name) => !boundHeaders.has(name.toLowerCase()),
+        (name) => !boundHeaders.has(parsePassthroughHeader(name).target.toLowerCase()),
       ),
     };
   if (config.graphql)
     resolved.graphql = {
       ...config.graphql,
       passthroughHeaders: config.graphql.passthroughHeaders?.filter(
-        (name) => !boundHeaders.has(name.toLowerCase()),
+        (name) => !boundHeaders.has(parsePassthroughHeader(name).target.toLowerCase()),
       ),
     };
   return { config: resolved, revision: binding.encryptedValues };

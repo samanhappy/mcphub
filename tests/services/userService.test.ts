@@ -41,8 +41,23 @@ jest.mock('../../src/dao/index.js', () => ({
 
 jest.mock('../../src/models/OAuth.js', () => ({ revokeUserTokens: jest.fn() }));
 
+const mockWouldRemoveLastUsableSsoAdmin = jest.fn();
+jest.mock('../../src/services/ssoAdminGuard.js', () => ({
+  LAST_SSO_ADMIN_MESSAGE:
+    'Cannot remove the last administrator who can sign in with SSO while password login is disabled',
+  wouldRemoveLastUsableSsoAdmin: (...args: unknown[]) => mockWouldRemoveLastUsableSsoAdmin(...args),
+}));
+
 import { userAccessEvents } from '../../src/services/userAccessEvents.js';
-import { createNewUser, updateUser, deleteUser } from '../../src/services/userService.js';
+import {
+  createNewUser,
+  updateUser,
+  deleteUser,
+  UserAdminConflict,
+} from '../../src/services/userService.js';
+
+const LAST_SSO_ADMIN =
+  'Cannot remove the last administrator who can sign in with SSO while password login is disabled';
 
 describe('userService', () => {
   beforeAll(() => {
@@ -56,6 +71,42 @@ describe('userService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFindServers.mockResolvedValue([]);
+    mockWouldRemoveLastUsableSsoAdmin.mockResolvedValue(false);
+  });
+
+  // ── last usable SSO admin ────────────────────────────────────
+
+  describe('last usable SSO admin', () => {
+    const alice = { username: 'alice', isAdmin: true, ssoUserId: 'ba-alice' };
+
+    beforeEach(() => {
+      mockFindByUsername.mockResolvedValue(alice);
+      mockFindAll.mockResolvedValue([alice, { username: 'admin', isAdmin: true }]);
+      mockWouldRemoveLastUsableSsoAdmin.mockResolvedValue(true);
+    });
+
+    it('refuses to demote the last usable SSO admin', async () => {
+      const result = updateUser('alice', { isAdmin: false });
+      await expect(result).rejects.toBeInstanceOf(UserAdminConflict);
+      await expect(result).rejects.toThrow(LAST_SSO_ADMIN);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses to disable the last usable SSO admin', async () => {
+      await expect(updateUser('alice', { disabled: true })).rejects.toThrow(LAST_SSO_ADMIN);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('refuses to delete the last usable SSO admin', async () => {
+      await expect(deleteUser('alice')).rejects.toThrow(LAST_SSO_ADMIN);
+      expect(mockDelete).not.toHaveBeenCalled();
+    });
+
+    it('does not consult the guard for a change that keeps access', async () => {
+      mockUpdate.mockResolvedValue({ ...alice, email: 'a@example.com' });
+      await updateUser('alice', { email: 'a@example.com' });
+      expect(mockWouldRemoveLastUsableSsoAdmin).not.toHaveBeenCalled();
+    });
   });
 
   // ── createNewUser ────────────────────────────────────────────
@@ -227,9 +278,9 @@ describe('userService', () => {
         { username: 'user1', isAdmin: false },
       ]);
 
-      const result = await deleteUser('admin1');
-
-      expect(result).toBe(false);
+      await expect(deleteUser('admin1')).rejects.toThrow(
+        'Cannot remove the last enabled administrator',
+      );
       expect(mockDelete).not.toHaveBeenCalled();
     });
   });

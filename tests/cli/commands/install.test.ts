@@ -86,6 +86,51 @@ describe('install command', () => {
     expect(destCalls[0].body.config.env.AMAP_MAPS_API_KEY).toBe('secret');
   });
 
+  describe('with --json', () => {
+    let stdout: jest.SpyInstance;
+    let stderr: jest.SpyInstance;
+
+    beforeEach(() => {
+      stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+      stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+
+    afterEach(() => {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    });
+
+    const printed = () => stdout.mock.calls.map(([chunk]) => String(chunk)).join('');
+
+    it('prints only the API response of the hub', async () => {
+      const response = { success: true, message: 'Server added successfully' };
+      const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
+      const { client: dest } = makeClient(() => ({ body: response }));
+      await install.run(
+        ['amap-maps', '--env', 'AMAP_MAPS_API_KEY=secret'],
+        { json: true },
+        { sourceClient: source, destClient: dest },
+      );
+      expect(JSON.parse(printed())).toEqual(response);
+    });
+
+    it('prints the file and the server names, not the env values, with --to file', async () => {
+      const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcphub-install-'));
+      try {
+        const outPath = path.join(dir, 'claude.json');
+        await install.run(
+          ['amap-maps', '--to', 'file', '--out', outPath, '--env', 'AMAP_MAPS_API_KEY=secret'],
+          { json: true },
+          { sourceClient: source },
+        );
+        expect(JSON.parse(printed())).toEqual({ path: outPath, servers: ['amap-maps'] });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
   it('--to file merges into existing mcpServers JSON and writes atomically', async () => {
     const { client: source } = makeClient(() => ({ body: INSTALL_RESPONSE }));
     let lastWrite: { path: string; data: string } | undefined;

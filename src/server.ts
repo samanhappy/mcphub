@@ -67,6 +67,11 @@ import { exitAfterBindFailure } from './utils/bindFailureExit.js';
 import { logger } from './utils/logger.js';
 import { closeAdminMcpHandler, handleAdminMcpRequest } from './services/adminMcp/handler.js';
 import { ADMIN_MCP_PATH } from './services/adminMcp/settings.js';
+import { registerBuiltinBackendExtensions } from './extensions/loadBuiltinExtensions.js';
+import {
+  initializeBackendExtensions,
+  shutdownBackendExtensions,
+} from './extensions/registry.js';
 
 /**
  * Get the directory of the current module
@@ -136,6 +141,8 @@ export class AppServer {
       } catch (error) {
         logger.warn('Could not backfill first-class user groups:', error);
       }
+      registerBuiltinBackendExtensions();
+      await initializeBackendExtensions();
       await warnMissingToolPolicyReferences();
 
       // Replace raw bearer tokens stored by older versions with their hash
@@ -180,13 +187,25 @@ export class AppServer {
       // Initialize OAuth authorization server (for MCPHub's own OAuth)
       await initOAuthServer();
 
-      if (config.smartRoutingPath && config.smartRoutingPath !== '$smart') {
+      {
         const [groups, servers] = await Promise.all([
           getGroupDao().findAll(),
           getServerDao().findAll(),
         ]);
-        for (const target of [...groups, ...servers]) assertSmartRoutingNameAvailable(target.name);
-        for (const group of groups) assertSmartRoutingNameAvailable(group.id);
+        const serverNames = new Set(servers.map((server) => server.name));
+        for (const group of groups) {
+          if (serverNames.has(group.name)) {
+            logger.warn(
+              'Group and server share a route name. Use the group ID, rename one, or configure routing.groupServerNameConflict.',
+              { groupName: group.name, groupId: group.id },
+            );
+          }
+        }
+        if (config.smartRoutingPath && config.smartRoutingPath !== '$smart') {
+          for (const target of [...groups, ...servers])
+            assertSmartRoutingNameAvailable(target.name);
+          for (const group of groups) assertSmartRoutingNameAvailable(group.id);
+        }
       }
 
       initMiddlewares(this.app);
@@ -447,6 +466,9 @@ export class AppServer {
     } catch (error) {
       logger.error('[SHUTDOWN] Error releasing the staging lock', safeStringify({ error }));
     }
+
+    // Tear down registered backend extensions before closing the database pool.
+    await shutdownBackendExtensions();
 
     // Close database connection if in database mode
     await closeLoginAuditPool({ stopQueue: true }).catch(() => undefined);

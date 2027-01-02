@@ -1,0 +1,56 @@
+{
+  "name": "bulkpublish",
+  "display_name": "BulkPublish",
+  "description": "Hosted MCP server of BulkPublish (https://www.bulkpublish.com), a social media management tool for 15 networks including Instagram, TikTok, LinkedIn, YouTube, X, Facebook and Bluesky. Draft, schedule and publish posts, upload media, manage the calendar, read post analytics, and work through inbox conversations and comments. In MCPHub, add it as Streamable HTTP with https://mcp.bulkpublish.com/mcp and sign in to BulkPublish, or send a BulkPublish API key as a bearer token. A BulkPublish account is required; there is a free plan.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bulkpublish/bulkpublish-ai-toolkit"
+  },
+  "homepage": "https://www.bulkpublish.com",
+  "author": {
+    "name": "BulkPublish",
+    "url": "https://www.bulkpublish.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Marketing",
+    "Productivity"
+  ],
+  "tags": [
+    "social-media",
+    "scheduling",
+    "publishing",
+    "analytics",
+    "inbox",
+    "remote"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.bulkpublish.com/mcp",
+      "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub and sign in to BulkPublish, or send a BulkPublish API key as a bearer token. Setup guide: https://www.bulkpublish.com/integrations/mcp-server/",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "See connected accounts",
+      "description": "List the social media accounts connected to BulkPublish.",
+      "prompt": "Which social media accounts are connected to my BulkPublish account?"
+    },
+    {
+      "title": "Schedule a post",
+      "description": "Write a draft for connected accounts and schedule it after approval.",
+      "prompt": "Draft a post about our new feature for LinkedIn and X, and schedule it for Tuesday at 10:00 once I approve the text."
+    },
+    {
+      "title": "Check results",
+      "description": "Read analytics for recent published posts.",
+      "prompt": "How did my posts perform over the last 30 days, and which one did best?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

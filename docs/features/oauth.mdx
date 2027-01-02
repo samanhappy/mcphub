@@ -204,7 +204,7 @@ For shared or personal HTTP MCP OAuth and personal OpenAPI OAuth, set optional `
 }
 ```
 
-The example opts in to offline access and a consent prompt for Google Workspace. Supported values are `online` and `offline` for `access_type`, and `consent`, `login`, `select_account` and `none` for `prompt`. Leave these fields unset to use the provider and SDK defaults. The SDK can add `prompt=consent` when requesting the `offline_access` scope. A custom value must match any value already supplied by the SDK or the authorization endpoint.
+The example opts in to offline access and a consent prompt for Google Workspace. Supported values are `online` and `offline` for `access_type`, and `consent`, `login`, `select_account` and `none` for `prompt`. Leave these fields unset to use the provider and SDK defaults. The SDK adds `prompt=consent` when requesting the `offline_access` scope, which can block non-admin users on authorization servers whose consent is already granted tenant-wide (for example Microsoft Entra ID). Setting `prompt` to another value such as `select_account` or `none` replaces that SDK-added `prompt=consent`; conflicts with a different prompt supplied by the authorization endpoint are still rejected.
 
 MCPHub rejects other keys, including `scope`, `resource`, `state`, and parameters for signed requests, alternate response modes or token binding. Use the existing OAuth scope and resource settings where applicable. Keep credentials and personal data out of authorization URLs, which pass through the browser and may go through an authorization relay.
 

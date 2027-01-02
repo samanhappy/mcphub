@@ -50,6 +50,32 @@ describe('servers command', () => {
     });
   });
 
+  it('add --from-file --disabled creates the server disabled', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    const fakeFs = {
+      readFileSync: () => JSON.stringify({ type: 'stdio', command: 'npx', enabled: true }),
+    } as any;
+    await servers.run(['add', 'foo', '--from-file', '/tmp/foo.json', '--disabled'], {}, {
+      client,
+      fs: fakeFs,
+    });
+    expect(calls[0].body.config).toMatchObject({ command: 'npx', enabled: false });
+  });
+
+  it('add inline treats --enabled=false as disabled', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await servers.run(['add', 'foo', '--command', 'npx', '--enabled=false'], {}, { client });
+    expect(calls[0].body.config).toMatchObject({ command: 'npx', enabled: false });
+  });
+
+  it('add rejects --enabled and --disabled together', async () => {
+    const { client, calls } = makeClient(() => ({ success: true, data: {} }));
+    await expect(
+      servers.run(['add', 'foo', '--command', 'npx', '--enabled', '--disabled'], {}, { client }),
+    ).rejects.toThrow(/--enabled and --disabled cannot be used together/);
+    expect(calls).toEqual([]);
+  });
+
   it('add inline collects repeated --arg and --env entries', async () => {
     const { client, calls } = makeClient(() => ({ success: true, data: {} }));
     await servers.run(
@@ -78,6 +104,23 @@ describe('servers command', () => {
       args: ['-y', 'pkg'],
       env: { KEY: 'A', OTHER: 'B' },
       enabled: true,
+    });
+  });
+
+  it('add inline sends the --url of an openapi server as its spec URL', async () => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    const url = 'https://petstore3.swagger.io/api/v3/openapi.json';
+
+    await servers.run(['add', 'petstore', '--type', 'openapi', '--url', url], {}, { client });
+    await servers.run(['add', 'remote', '--type', 'streamable-http', '--url', url], {}, { client });
+
+    expect(calls[0].body).toEqual({
+      name: 'petstore',
+      config: { type: 'openapi', openapi: { url }, enabled: true },
+    });
+    expect(calls[1].body).toEqual({
+      name: 'remote',
+      config: { type: 'streamable-http', url, enabled: true },
     });
   });
 
@@ -236,6 +279,50 @@ describe('servers command', () => {
       url: 'http://hub.test/api/servers/foo/toggle',
       body: { enabled: true },
     });
+  });
+
+  it.each([
+    ['disables an enabled server', { enabled: true }, false],
+    ['disables a server without an enabled field', {}, false],
+    ['enables a disabled server', { enabled: false }, true],
+  ])('toggle without a flag %s', async (_name, config, expected) => {
+    const { client, calls } = makeClient((req) =>
+      req.method === 'GET' ? { success: true, data: { name: 'a/b', config } } : { success: true },
+    );
+    await servers.run(['toggle', 'a/b'], {}, { client });
+    expect(calls).toEqual([
+      { method: 'GET', url: 'http://hub.test/api/servers/a%2Fb', body: undefined },
+      {
+        method: 'POST',
+        url: 'http://hub.test/api/servers/a%2Fb/toggle',
+        body: { enabled: expected },
+      },
+    ]);
+  });
+
+  it.each([
+    ['--off', false],
+    ['--on=false', false],
+    ['--off=false', true],
+  ])('toggle %s sends the state without looking it up', async (flag, expected) => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await servers.run(['toggle', 'foo', flag], {}, { client });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toEqual({ enabled: expected });
+  });
+
+  it.each([
+    { args: ['foo', '--of'] },
+    { args: ['--of', 'foo'] },
+    { args: ['foo', '--on', 'false'] },
+    { args: ['foo', 'bar', '--off'] },
+    { args: ['foo', '--', '--off'] },
+  ])('toggle rejects extra arguments before contacting the hub: $args', async ({ args }) => {
+    const { client, calls } = makeClient(() => ({ success: true }));
+    await expect(servers.run(['toggle', ...args], {}, { client })).rejects.toThrow(
+      /Usage: mcphub servers toggle/,
+    );
+    expect(calls).toEqual([]);
   });
 
   it('toggle rejects --on and --off together instead of disabling the server', async () => {

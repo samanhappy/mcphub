@@ -1,0 +1,51 @@
+{
+  "name": "aikstockdata",
+  "display_name": "AI K-Stock Data",
+  "description": "Read-only MCP server for South Korean listed equities (KOSPI, KOSDAQ, KONEX): T+1 settled closing prices from the FSC public data feed, FSS DART regulatory filings with HH:MM receipt times, and periodic earnings. Free with no API key or sign-up. ETFs are not covered; non-commercial use with attribution, no commercial redistribution.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/na77tech-creator/aikstockdata"
+  },
+  "homepage": "https://aikstockdata.com/en/mcp",
+  "author": {
+    "name": "SB Co., Ltd. (aikstockdata.com)",
+    "url": "https://aikstockdata.com/en"
+  },
+  "license": "MIT",
+  "categories": [
+    "Finance",
+    "MCP Tools"
+  ],
+  "tags": [
+    "korea",
+    "kospi",
+    "kosdaq",
+    "stocks",
+    "dart-filings",
+    "market-data"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://mcp.aikstockdata.com/mcp",
+      "description": "Hosted Streamable HTTP MCP endpoint exposing 12 read-only tools. No API key or sign-up required.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Check today's South Korean market digest",
+      "description": "Returns the latest T+1 market summary for KOSPI, KOSDAQ, and KONEX along with key DART filings.",
+      "prompt": "{\"name\":\"get_today\",\"arguments\":{}}"
+    },
+    {
+      "title": "Inspect one Korean listed stock by 6-digit code",
+      "description": "Returns T+1 close, valuation ratios, periodic earnings, and recent DART filings for Samsung Electronics (005930).",
+      "prompt": "{\"name\":\"get_stock\",\"arguments\":{\"code\":\"005930\"}}"
+    }
+  ],
+  "tools": [],
+  "is_official": false,
+  "is_archived": false
+}

@@ -1,0 +1,70 @@
+{
+  "name": "signalbeam-careers",
+  "display_name": "SignalBeam Careers Directory",
+  "description": "Find a company’s careers page from its public domain. Look up 1–20 employer domains at a time and get reviewed Greenhouse, Ashby or Lever links with a review date. A missing match means the directory has no link for that domain. No job listings or vacancy counts. Free hosted service with no account or API key.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/danhper/company-hiring-signals"
+  },
+  "homepage": "https://hiring.signalbeam.dev/",
+  "author": {
+    "name": "SignalBeam",
+    "url": "https://signalbeam.dev/"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Professional Apps",
+    "Web Services"
+  ],
+  "tags": [
+    "careers",
+    "recruiting",
+    "employers",
+    "greenhouse",
+    "ashby",
+    "lever"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://hiring.signalbeam.dev/mcp",
+      "description": "Use Streamable HTTP. No local installation or authentication required. Send only public domains you can share with SignalBeam. The linked repository contains the MIT-licensed client and instructions.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Find employer job boards",
+      "description": "Keep the review date and flag any missing links.",
+      "prompt": "Find the careers pages for linear.app, stripe.com and example.org. Show each domain, hiring platform, link and review date in a table. Mark missing entries as unknown and leave out vacancy counts."
+    }
+  ],
+  "tools": [
+    {
+      "name": "find_careers_pages",
+      "description": "Match bare company domains to reviewed employer careers links. A match or a missing entry tells you nothing about current vacancies.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "domains"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "domains": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 253
+            },
+            "description": "1–20 bare employer domains in input order. Omit company URLs, names, emails and extra paths."
+          }
+        }
+      }
+    }
+  ],
+  "is_official": true,
+  "is_archived": false
+}

@@ -130,6 +130,7 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 - `BETTER_AUTH_BASE_PATH`
 - `BETTER_AUTH_TRUSTED_ORIGINS`
 - `BETTER_AUTH_DISABLE_PASSWORD_LOGIN`（参见下文“仅允许 SSO 登录”）
+- `BETTER_AUTH_ALLOWED_EMAIL_DOMAINS`（参见下文“按邮箱域名限制登录”）
 - `BETTER_AUTH_GOOGLE_ENABLED` + `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
 - `BETTER_AUTH_GITHUB_ENABLED` + `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
 - `BETTER_AUTH_OIDC_ENABLED`
@@ -137,6 +138,7 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 - `BETTER_AUTH_OIDC_DISCOVERY_URL`（兼容别名：`OIDC_DISCOVERY_URL`）
 - `BETTER_AUTH_OIDC_SCOPES`
 - `BETTER_AUTH_OIDC_PKCE`
+- `BETTER_AUTH_OIDC_EMAIL_CLAIM` — 用作 OIDC 邮箱的 ID 令牌顶层声明，默认值为 `email`。
 - `BETTER_AUTH_OIDC_PROMPT`
 - `BETTER_AUTH_OIDC_TRUST_EMAIL`（可选，默认 `false`；仅控制 Better Auth 内部的提供商账户关联，不会将 Better Auth 会话关联到已有的 MCPHub 本地账户）
 - `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET`
@@ -149,6 +151,10 @@ Better Auth 的非敏感配置现在既可以来自环境变量，也可以来�
 - 可选的 `scopes`、`pkce`、`prompt`
 
 `discoveryUrl` 应指向 OIDC Provider 的 `/.well-known/openid-configuration`。如果仍然使用配置文件插值，`OIDC_DISCOVERY_URL` 也会继续生效。
+
+对于没有 `mail` 的 Microsoft Entra 账号，在「设置 → 访问与认证 → Better Auth → OIDC」中将「邮箱声明」设为 `preferred_username`，保存后重启 MCPHub。环境变量 `BETTER_AUTH_OIDC_EMAIL_CLAIM` 优先于 `systemConfig.auth.betterAuth.providers.oidc.emailClaim`。默认值 `email` 保留原有的 UserInfo 回退行为。自定义声明必须是已验证 ID 令牌中的非空字符串，且令牌必须包含 `sub`。登录失败时请检查发现文档中的签发方和 JWKS 地址。请选择适合用作邮箱地址的声明，UPN 不保证能接收邮件。
+
+账号仍由提供方和 `sub` 标识。使用自定义声明时，即使设置了 `BETTER_AUTH_OIDC_TRUST_EMAIL=true`，该提供方也不能通过邮箱关联账号。域名白名单仍要求邮箱经过验证。仅当标准 `email` 与自定义声明值一致且 `email_verified` 为 `true` 时才视为已验证，因此缺少该信号的 Entra 账号无法在开启白名单时登录。
 
 如需让用户在 OIDC 退出登录后返回 MCPHub，可在「设置 → Better Auth」填写 **OIDC 退出登录重定向 URL**，或设置 `systemConfig.auth.betterAuth.providers.oidc.logoutRedirectUrl`。界面会根据公开安装基础地址建议登录页 URL，并保留部署子路径。身份提供方需要在发现文档中声明 `end_session_endpoint`，并注册完整的 HTTP(S) 绝对 URL。在 Casdoor 中，请将该 URL 添加到应用的 Redirect URLs 列表。保存后重启 MCPHub 即可生效。留空时沿用身份提供方的退出行为。
 
@@ -172,12 +178,25 @@ MCPHub 严格仅按会话的 `ssoUserId`（Better Auth `user.id`）将 Better Au
 
 > OIDC / GitHub / Google 登录都不会自动授予管理员权限；管理员权限仅来自已绑定本地用户记录本身（例如由管理员在控制台中提升该自动创建的 SSO 用户）。`BETTER_AUTH_OIDC_TRUST_EMAIL` 仅控制 Better Auth 内部的提供商账户关联，不会绕过 MCPHub 严格的 `ssoUserId` 绑定规则。
 
+### 按邮箱域名限制登录
+
+如需只允许公司账号通过 SSO 登录，可在 设置 → Better Auth 的 **允许的邮箱域名** 中列出允许的域名，或设置 `systemConfig.auth.betterAuth.allowedEmailDomains`（例如 `["example.com"]`），或设置 `BETTER_AUTH_ALLOWED_EMAIL_DOMAINS`（逗号分隔或 JSON 数组）。非空的环境变量优先于已保存的列表。列表留空则允许任何域名（默认）。
+
+- **精确匹配：** `example.com` 允许 `alice@example.com`，但不允许 `alice@sub.example.com`。子域名需单独列出。
+- **仅限已验证邮箱：** 提供商必须报告邮箱已验证。邮箱未验证的账号即使域名匹配也会被拒绝；此时登录页会提示用户先在身份提供方处验证邮箱，而不是更换账号。
+- **适用于所有 SSO 提供商：** 检查适用于 Google、GitHub 和本地 OIDC 提供商，并在每次登录时使用提供商当时返回的邮箱进行。检查也在创建账号之前进行，因此外部人员不会获得本地用户。
+- **不影响本地账号：** 用户名/密码用户、通行密钥和转发认证身份不受此设置影响。与“仅允许 SSO 登录”结合使用，可让 SSO 成为唯一的登录方式。
+- **无需重启即可生效。** 从列表中移除某个域名后，该域名用户的控制台会话、MCPHub OAuth 令牌和个人 Bearer 密钥会在下一次请求时失效。MCPHub 在每次 SSO 登录时保存提供商返回的邮箱，因此用户在提供商处更换邮箱后，从其下一次登录起生效。如需立即切断某人的访问，请在控制台中禁用该用户。
+- 被拒绝的登录会返回登录页：域名不在列表中时带有错误 `email_domain_not_allowed`，域名在列表中但邮箱未验证时带有错误 `email_not_verified`。设置 API 会以 `400` 拒绝不是有效域名的条目（例如 `@`、包含空格的条目或不含点号的值）。
+
 ### 仅允许 SSO 登录
 
 如需只允许通过 SSO 提供商登录，可在 设置 → Better Auth 中开启 **禁用密码登录**，或设置 `systemConfig.auth.betterAuth.disablePasswordLogin: true`。此时登录页只显示提供商按钮，`POST /api/auth/login` 返回 `403`。与其他 Better Auth 设置不同，它无需重启即可生效。
 
 - **不会锁死：** 仅在至少有一个提供商真正可用（Better Auth 已开启、数据库模式、凭据齐全），且在 MCPHub 启动时已启用时生效，因为提供商的登录路由只在启动时创建；否则密码登录保持可用：新启用提供商后，需要重启 MCPHub 才会生效。
-- **恢复：** `BETTER_AUTH_DISABLE_PASSWORD_LOGIN` 在两个方向上都优先于已保存的设置。如果身份提供商不可用，将其设为 `false` 并重启，即可重新使用本地密码登录。为此请给本地管理员保留一个强密码。
+- **开启需要 SSO 管理员会话：** 请先使用管理员账号通过 SSO 提供商登录。否则控制台会禁用该开关；开启时控制台会在保存前要求确认，且当请求不是来自这样的会话时，设置 API 返回 `409` 和 `password_login_disable_requires_sso_admin`。这可以证明至少还有一名管理员能够登录。
+- **保护最后一名 SSO 管理员：** 在开关开启且有 SSO 提供商启用时（包括重启后才生效的提供商），MCPHub 会拒绝（`409`）禁用、降级或删除最后一名能通过已启用提供商登录的启用管理员。它也会拒绝导致不再有这样的管理员的设置（`no_usable_sso_admin`）：排除该管理员的邮箱域名列表、关闭其登录所用的提供商，或在其被移除后重新启用某个提供商。转发认证管理员不计入。
+- **恢复：** `BETTER_AUTH_DISABLE_PASSWORD_LOGIN` 在两个方向上都优先于已保存的设置。如果身份提供商不可用，将其设为 `false` 并重启，即可重新使用本地密码登录。为此请给本地管理员保留一个强密码。该环境变量不受上述检查限制，是 SSO 故障时使用的开关。
 - **脚本和 CLI** 在禁用期间无法使用密码登录。请使用访问类型为 `all` 的系统级 Bearer 密钥，它可以访问管理 API（CLI 使用 `mcphub config set-token <key> --bearer`）。
 - 之前通过密码登录签发的令牌在过期前仍然有效。修改本地密码仍然可用，因此可以轮换用于恢复的密码。
 - 禁用密码登录期间同样拒绝 [通行密钥](#通行密钥passkey)，因为它们用于登录本地账户。

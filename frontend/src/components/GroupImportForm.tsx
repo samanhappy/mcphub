@@ -15,6 +15,7 @@ interface ImportGroupConfig {
     tools?: string[] | 'all';
     prompts?: string[] | 'all';
     resources?: string[] | 'all';
+    skills?: string[] | 'all';
   }>;
 }
 
@@ -42,13 +43,15 @@ const GroupImportForm: React.FC<GroupImportFormProps> = ({ onSuccess, onCancel }
           "name": "github-server",
           "tools": ["create_issue", "list_repos"],
           "prompts": ["triage_prompt"],
-          "resources": ["resource://docs/repo-guide"]
+          "resources": ["resource://docs/repo-guide", "skill://repo/triage/SKILL.md"],
+          "skills": ["skill://repo/triage/SKILL.md"]
         },
         {
           "name": "gitlab-server",
           "tools": "all",
           "prompts": "all",
-          "resources": "all"
+          "resources": "all",
+          "skills": "all"
         }
       ]
     }
@@ -135,11 +138,11 @@ Supports:
   };
 
   const renderAllCapabilitiesLabel = (
-    key: 'previewAllTools' | 'previewAllPrompts' | 'previewAllResources',
+    key: 'previewAllTools' | 'previewAllPrompts' | 'previewAllResources' | 'previewAllSkills',
   ) => <span className="text-gray-500 ml-2">{t(`groups.${key}`)}</span>;
 
   const renderCapabilityPreview = (
-    key: 'previewPrompts' | 'previewResources',
+    key: 'previewPrompts' | 'previewResources' | 'previewSkills',
     value: string[] | 'all' | undefined,
   ) => {
     if (!value || value === 'all') {
@@ -156,6 +159,7 @@ Supports:
       tools?: string[] | 'all';
       prompts?: string[] | 'all';
       resources?: string[] | 'all';
+      skills?: string[] | 'all';
     }>,
   ) => {
     if (!servers || servers.length === 0) {
@@ -185,6 +189,8 @@ Supports:
                 {server.prompts === 'all' && renderAllCapabilitiesLabel('previewAllPrompts')}
                 {renderCapabilityPreview('previewResources', server.resources)}
                 {server.resources === 'all' && renderAllCapabilitiesLabel('previewAllResources')}
+                {renderCapabilityPreview('previewSkills', server.skills)}
+                {server.skills === 'all' && renderAllCapabilitiesLabel('previewAllSkills')}
               </div>
             );
           }

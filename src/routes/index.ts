@@ -149,6 +149,7 @@ import {
   deleteBuiltinResource,
   readResource,
 } from '../controllers/builtinResourceController.js';
+import { listResourceTemplates, readResourceTemplate } from '../controllers/resourceTemplateController.js';
 import { uploadMcpbFile, uploadMiddleware } from '../controllers/mcpbController.js';
 import {
   assertStagingUploadLink,
@@ -266,6 +267,7 @@ import {
   publishHostedSkill,
   requireSkillImportAllowed,
   restoreHostedSkillRevision,
+  getGroupSkills,
   updateGroupHostedSkills,
   uploadSkillDirectory,
 } from '../controllers/hostedSkillController.js';
@@ -273,6 +275,11 @@ import {
   getBetterAuthRuntimeConfig,
   setMountedSsoProviders,
 } from '../services/betterAuthConfig.js';
+import { registerBuiltinBackendExtensions } from '../extensions/loadBuiltinExtensions.js';
+import {
+  registerBackendExtensionPrincipalMiddlewares,
+  registerBackendExtensionRoutes,
+} from '../extensions/registry.js';
 import {
   authAttemptRateLimiter,
   authRegistrationRateLimiter,
@@ -435,6 +442,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   );
 
   authenticatedRouter.use(authenticatedRouteRateLimiter);
+  authenticatedRouter.use(replicaConfiguration);
+  // Backend extension principal resolution must precede every management route,
+  // including `/cluster`, so authorization memos are seeded before any handler runs.
+  registerBuiltinBackendExtensions();
+  registerBackendExtensionPrincipalMiddlewares(authenticatedRouter);
   authenticatedRouter.get(
     '/cluster',
     requireManagementPermission('diagnostics.read'),
@@ -443,7 +455,6 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
       res.json({ success: true, data: replicaStatus() });
     },
   );
-  authenticatedRouter.use(replicaConfiguration);
   // `authenticatedRouter` is mounted at the end of this function, after the public
   // routes below have been registered on `router`. The order matters: the limiter
   // above is a path-less `use`, so it runs for every request that reaches the
@@ -711,6 +722,11 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   authenticatedRouter.post(gitTarget + '/publish', ...gitAdmin, gitMarketplace('publish'));
   authenticatedRouter.get('/groups/:id', requireManagementPermission('group.read'), getGroup);
   authenticatedRouter.get(
+    '/groups/:id/skills',
+    requireManagementPermission('group.read'),
+    getGroupSkills,
+  );
+  authenticatedRouter.get(
     '/groups/:id/share-candidates',
     requireManagementPermission('group.read'),
     getGroupShareCandidates,
@@ -971,6 +987,18 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
     deleteBuiltinPrompt,
   );
 
+  // Upstream resource templates use the same dashboard permission and MCP content policies.
+  authenticatedRouter.get(
+    '/resource-templates',
+    requireManagementPermission('resource.list'),
+    listResourceTemplates,
+  );
+  authenticatedRouter.post(
+    '/resource-templates/read',
+    requireManagementPermission('resource.list'),
+    readResourceTemplate,
+  );
+
   // Built-in resource management routes
   authenticatedRouter.get(
     '/resources',
@@ -1167,6 +1195,9 @@ export const initRoutes = async (app: express.Application): Promise<void> => {
   // Better Auth user route requires authentication and shares the authenticated route limiter
   authenticatedRouter.get('/better-auth/user', getBetterAuthUser);
   authenticatedRouter.get('/auth/capabilities', getCapabilities);
+
+  // Registered backend extension routes (behind auth + rate limit)
+  registerBackendExtensionRoutes(authenticatedRouter);
 
   router.post(
     '/auth/login',

@@ -1,0 +1,96 @@
+{
+  "name": "markdownregistry",
+  "display_name": "Markdown Registry",
+  "description": "Hosted MCP server of Markdown Registry (https://markdownregistry.com). Find an agent skill (SKILL.md) for a job among 260,000+ public skill files, read one exact version, see what changed since yours, and check a folder against the published one. Also holds AGENTS.md, CLAUDE.md and Cursor rules. Read only, free, no account and no key. In MCPHub, add it as Streamable HTTP with https://markdownregistry.com/mcp/registry.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dotcomjack/markdownregistry-plugin"
+  },
+  "homepage": "https://markdownregistry.com/mcp/registry",
+  "author": {
+    "name": "Markdown Registry",
+    "url": "https://markdownregistry.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Dev Tools"
+  ],
+  "tags": [
+    "skills",
+    "agent-skills",
+    "SKILL.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "search",
+    "remote",
+    "no-auth"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://markdownregistry.com/mcp/registry",
+      "description": "Hosted server over Streamable HTTP. No sign-in and no API key. Docs: https://markdownregistry.com/mcp/registry",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Find a skill",
+      "description": "Search public skills for a job.",
+      "prompt": "Find a skill for reviewing pull requests, and show me who published it before anything is saved."
+    },
+    {
+      "title": "Compare options",
+      "description": "Put close matches side by side.",
+      "prompt": "Compare three skills for editing PDF files."
+    },
+    {
+      "title": "See what changed",
+      "description": "Read the changed lines between saved versions.",
+      "prompt": "What changed in the grill-me skill?"
+    }
+  ],
+  "tools": [
+    {
+      "name": "find_files",
+      "description": "Find a skill or an instruction file for a job."
+    },
+    {
+      "name": "skill_files",
+      "description": "The files in a skill's folder, at one saved version."
+    },
+    {
+      "name": "what_changed",
+      "description": "The lines that changed since your version."
+    },
+    {
+      "name": "file_history",
+      "description": "Every saved version of a file."
+    },
+    {
+      "name": "get_file",
+      "description": "The exact text of one version."
+    },
+    {
+      "name": "check_installed",
+      "description": "Are the skills you have current?"
+    },
+    {
+      "name": "trace_file",
+      "description": "Which public repository had this exact file first, of those the registry holds."
+    },
+    {
+      "name": "check_folder",
+      "description": "Is every file in a skill's folder still the one its author published?"
+    },
+    {
+      "name": "listing_cost",
+      "description": "How much of Claude Code's skill list a set of skills takes up."
+    },
+    {
+      "name": "check_writing",
+      "description": "Find words from your own never-use list in a draft."
+    }
+  ]
+}

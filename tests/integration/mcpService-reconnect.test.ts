@@ -1,8 +1,12 @@
 /// <reference types="jest" />
 import {
   Client,
+  ProtocolError,
+  SdkError,
+  SdkErrorCode,
   SSEClientTransport,
   StreamableHTTPClientTransport,
+  UnauthorizedError,
 } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
@@ -761,7 +765,11 @@ describe('mcpService reconnect config integration', () => {
     const serverInfo = createServerInfo(
       jest
         .fn()
-        .mockRejectedValue(type === 'sse' ? new Error('Request timed out') : { status: 404 }),
+        .mockRejectedValue(
+          type === 'sse'
+            ? new Error('Error POSTing to endpoint (HTTP 400): Unknown session')
+            : { status: 404 },
+        ),
       initialTransport,
     ) as any;
     mcpService.setServerInfosForTest([serverInfo]);
@@ -785,6 +793,67 @@ describe('mcpService reconnect config integration', () => {
       else process.env.MCPHUB_TEST_RECONNECT_TOKEN = previousToken;
       mcpService.setServerInfosForTest([]);
     }
+  });
+
+  describe('SSE tool call failures', () => {
+    const callOverSse = async (error: unknown) => {
+      const initialCallTool = jest.fn().mockRejectedValue(error);
+      const serverInfo = createServerInfo(
+        initialCallTool,
+        new SSEClientTransport(new URL('https://example.com/sse')),
+      ) as any;
+      mcpService.setServerInfosForTest([serverInfo]);
+      const result = await mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'call_tool',
+            arguments: { toolName: 'clock-server::get_current_time', arguments: {} },
+          },
+        },
+        { sessionId: 'session-1', server: 'clock-server' },
+      );
+      return { result, serverInfo, initialCallTool };
+    };
+
+    it.each([
+      ['timeout', new SdkError(SdkErrorCode.RequestTimeout, 'Request timed out')],
+      ['closed connection', new SdkError(SdkErrorCode.ConnectionClosed, 'Connection closed')],
+      ['tool error', new ProtocolError(-32603, 'Payment provider failed')],
+      ['tool argument error', new ProtocolError(-32602, 'Unknown customer')],
+      ['HTTP 502', new Error('Error POSTing to endpoint (HTTP 502): Bad Gateway'), 'disconnected'],
+      ['network error', new TypeError('fetch failed'), 'disconnected'],
+    ])('does not run the tool again after a %s', async (_, error, status = 'connected') => {
+      const { result, serverInfo, initialCallTool } = await callOverSse(error);
+      try {
+        expect(result.isError).toBe(true);
+        expect(result.content[0].text).toContain(error.message);
+        expect(initialCallTool).toHaveBeenCalledTimes(1);
+        expect(mockReconnectClient.callTool).not.toHaveBeenCalled();
+        expect(serverInfo.initialClientClose).not.toHaveBeenCalled();
+        expect(serverInfo.status).toBe(status);
+      } finally {
+        mcpService.closeServer('clock-server');
+        mcpService.setServerInfosForTest([]);
+      }
+    });
+
+    it.each([
+      ['unknown session', new Error('Error POSTing to endpoint (HTTP 400): Unknown session')],
+      ['missing session', new Error('Error POSTing to endpoint (HTTP 404): Not Found')],
+      ['expired login', new UnauthorizedError()],
+      ['closed client', new SdkError(SdkErrorCode.NotConnected, 'Not connected')],
+      ['uninitialized session', new ProtocolError(-32602, 'Invalid request parameters')],
+      [
+        'uninitialized session on newer servers',
+        new ProtocolError(-32602, 'Received request before initialization was complete'),
+      ],
+    ])('reconnects and retries when the upstream rejected the call: %s', async (_, error) => {
+      const { result } = await callOverSse(error);
+      expect(result.content[0].text).toBe('ok-after-reconnect');
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.callTool).toHaveBeenCalledTimes(1);
+      mcpService.setServerInfosForTest([]);
+    });
   });
 
   it('reconnects when the HTTP status is exposed via error.status', async () => {
@@ -848,6 +917,66 @@ describe('mcpService reconnect config integration', () => {
     expect(result.content[0].text).toContain('HTTP 400 Bad Request');
     expect(serverInfo.initialClientClose).not.toHaveBeenCalled();
     expect(mockReconnectClient.connect).not.toHaveBeenCalled();
+  });
+
+  describe.each(['sse', 'streamable-http'])('401 reported in a tool result over %s', (type) => {
+    const unauthorized = {
+      content: [{ type: 'text', text: JSON.stringify({ code: 401, message: 'Unauthorized' }) }],
+      isError: false,
+    };
+    const setup = () => {
+      const url = new URL('https://example.com/mcp');
+      const initialCallTool = jest.fn().mockResolvedValue(unauthorized);
+      const serverInfo = createServerInfo(
+        initialCallTool,
+        type === 'sse' ? new SSEClientTransport(url) : new StreamableHTTPClientTransport(url),
+      ) as any;
+      mcpService.setServerInfosForTest([serverInfo]);
+      return { initialCallTool, serverInfo };
+    };
+    const call = () =>
+      mcpService.handleCallToolRequest(
+        {
+          params: {
+            name: 'call_tool',
+            arguments: { toolName: 'clock-server::get_current_time', arguments: {} },
+          },
+        },
+        { sessionId: 'session-1', server: 'clock-server' },
+      );
+
+    afterEach(() => {
+      mcpService.closeServer('clock-server');
+      mcpService.setServerInfosForTest([]);
+    });
+
+    it('reconnects for the next call without running the tool again', async () => {
+      const { initialCallTool, serverInfo } = setup();
+
+      const result = await call();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('401');
+      expect(initialCallTool).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.connect).toHaveBeenCalledTimes(1);
+      expect(mockReconnectClient.callTool).not.toHaveBeenCalled();
+      expect(serverInfo.status).toBe('connected');
+
+      expect((await call()).content[0].text).toBe('ok-after-reconnect');
+      expect(mockReconnectClient.callTool).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not run the tool again when the reconnect fails', async () => {
+      const { initialCallTool, serverInfo } = setup();
+      mockReconnectClient.connect.mockRejectedValueOnce(new Error('offline'));
+
+      const result = await call();
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('401');
+      expect(initialCallTool).toHaveBeenCalledTimes(1);
+      expect(serverInfo.status).toBe('disconnected');
+    });
   });
 
   it('re-binds active resource subscriptions and updates supportsResourceSubscribe on shared tool reconnect', async () => {

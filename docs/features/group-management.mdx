@@ -42,7 +42,7 @@ Groups are named collections of MCP servers that can be accessed through dedicat
 
 ### Bulk Capability Selection
 
-Expand a server in the group editor to search tools, prompts, or resources by name (resource URI) or description. Search is a case-insensitive substring match, not a glob or regular expression. **Select visible**, **Deselect visible**, and **Invert visible** affect only the filtered items; other selections stay unchanged.
+Expand a server in the group editor to choose its tools, prompts, resources and [upstream Skills](/features/skills#read-skills-from-an-upstream-server) in separate tabs. The **Skills** tab appears for servers that are in the group and publish Skills. Search items by name, URI or description. Search is a case-insensitive substring match, not a glob or regular expression. **Select visible**, **Deselect visible**, and **Invert visible** affect only the filtered items; other selections stay unchanged.
 
 Tools also support explicit `readOnlyHint`, `destructiveHint`, and `idempotentHint` filters. Switch between the flat list and risk groups (Read/Create/Update/Delete/Other) for per-group counters and batch selection. Classification uses upstream hints and name heuristics as an editing aid, not a safety guarantee. Group actions also respect the current filters.
 
@@ -693,6 +693,14 @@ Select **Webhook** to let clients subscribe via `events/subscribe` while keeping
 For either Webhook option, allow the HTTPS callback origins and ensure each receiver can answer a signed verification challenge. MCPHub opens a separate stream for each subscription and signs outgoing Webhooks. No public Hub relay endpoint is required for this conversion. If the event also supports a configured native Webhook mode, that mode takes precedence for Webhook subscribers.
 
 MCPHub keeps subscriptions in memory. It retries an interrupted stream up to five times using the latest processed cursor. A source without replay can lose events during a disconnect. A slow Webhook receiver gets up to four delivery attempts. Exhausting retries or overflowing the 32-frame queue ends that subscription. Deduplicate deliveries by event ID within each subscription and resubscribe after a restart or expiry.
+
+### Resource change notifications
+
+To receive updates from an upstream that supports native resource subscriptions, enable **Offer resource.updated** in **Settings → Access & Auth → MCP Events** (`systemConfig.routing.events.resourceUpdates`, off by default). Enable MCP Events and select **Streaming** (`streamServerIds`), **Webhook** (`bridgeServerIds`) or both for that server. A Webhook requires an allowed callback origin. The upstream needs no Events extension.
+
+On a group, `$smart` or `$smart/<group>` route, use the name from `events/list`. Send `arguments: {"uri":"doc://items/42"}` to `events/stream` or `events/subscribe`. Use the exact URI from `resources/list` or a concrete URI matching a published template. The only argument is the required string `uri`. Each event carries `data: {"uri":"doc://items/42"}`. Call `resources/read` to retrieve the contents. Updates are live only and have no replay cursor.
+
+The usual server prefixes apply. While enabled, MCPHub reserves `resource.updated` and publishes an upstream event of the same name as `upstream-resource.updated` with the default separator, even when preserving names. Rediscover names after toggling this setting. Disabling the original name for a server blocks both sources. MCPHub checks the server, event and resource read permissions at subscription and delivery, including Webhook retries. Ending an event subscription leaves independent native resource subscriptions intact.
 
 ### Native Webhook delivery
 

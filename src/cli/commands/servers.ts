@@ -77,6 +77,20 @@ async function get(client: ApiClient, args: string[], globals: GlobalFlags): Pro
   printLine(JSON.stringify(res.data, null, 2));
 }
 
+// --enabled and --disabled are booleans, and --flag=false is stored as false.
+// Inline add used to look only at --disabled, so --enabled=false still created
+// an enabled server. --from-file ignored both flags.
+function enabledFromAddFlags(flags: Record<string, string | boolean>): boolean | undefined {
+  const enabled = flags['--enabled'];
+  const disabled = flags['--disabled'];
+  if (enabled !== undefined && disabled !== undefined) {
+    throw new CliUsageError('--enabled and --disabled cannot be used together');
+  }
+  if (disabled === true || enabled === false) return false;
+  if (disabled === false || enabled === true) return true;
+  return undefined;
+}
+
 async function add(
   client: ApiClient,
   args: string[],
@@ -102,15 +116,21 @@ async function add(
   if (!name) {
     throw new CliUsageError(
       'Usage: mcphub servers add <name> --from-file <path>\n' +
-        '   or  mcphub servers add <name> --type <stdio|sse|streamable-http|openapi|graphql> [--command ...] [--arg ...] [--env K=V ...]',
+        '   or  mcphub servers add <name> --type <stdio|sse|streamable-http|openapi|graphql> [--url ...] [--command ...] [--arg ...] [--env K=V ...]',
     );
   }
+
+  const enabled = enabledFromAddFlags(flags);
 
   let config: ServerConfig;
   if (flags['--from-file']) {
     const path = flags['--from-file'] as string;
     const raw = (deps.fs ?? fs).readFileSync(path, 'utf8');
     config = JSON.parse(raw) as ServerConfig;
+    // --disabled used to be ignored here, so a file with enabled:true was added enabled.
+    if (enabled !== undefined) {
+      config = { ...config, enabled };
+    }
   } else {
     const argArgs = collectRepeated(args, '--arg', addValuedFlags);
     const envEntries = collectRepeated(args, '--env', addValuedFlags).map((kv) => {
@@ -118,14 +138,17 @@ async function add(
       if (idx < 0) throw new CliUsageError(`--env expects KEY=VALUE, got: ${kv}`);
       return [kv.slice(0, idx), kv.slice(idx + 1)] as const;
     });
+    const type = (flags['--type'] as ServerConfig['type']) || 'stdio';
+    const url = flags['--url'] as string | undefined;
     config = {
-      type: (flags['--type'] as ServerConfig['type']) || 'stdio',
+      type,
       description: flags['--description'] as string | undefined,
       command: flags['--command'] as string | undefined,
       args: argArgs.length > 0 ? argArgs : undefined,
       env: envEntries.length > 0 ? Object.fromEntries(envEntries) : undefined,
-      url: flags['--url'] as string | undefined,
-      enabled: flags['--disabled'] ? false : true,
+      // The hub reads the address of an OpenAPI spec from openapi.url.
+      ...(type === 'openapi' && url ? { openapi: { url } } : { url }),
+      enabled: enabled ?? true,
     };
   }
 
@@ -148,16 +171,30 @@ async function remove(client: ApiClient, args: string[], globals: GlobalFlags): 
 async function toggle(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const { positional, flags } = extractFlags(args, { boolean: ['--on', '--off'] });
   const name = positional[0];
-  if (!name) throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
-  if (flags['--on'] && flags['--off']) {
+  // Unknown flags are positional too. A typo like `demo --of` must not flip the server.
+  if (!name || positional.length !== 1) {
+    throw new CliUsageError('Usage: mcphub servers toggle <name> [--on|--off]');
+  }
+  const on = flags['--on'];
+  const off = flags['--off'];
+  if (on !== undefined && off !== undefined) {
     throw new CliUsageError('--on and --off cannot be used together');
   }
-  const body: Record<string, unknown> = {};
-  if (flags['--on']) body.enabled = true;
-  if (flags['--off']) body.enabled = false;
-  const res = await client.post(`/api/servers/${encodeURIComponent(name)}/toggle`, body);
+  const path = `/api/servers/${encodeURIComponent(name)}`;
+  let enabled: boolean;
+  if (on !== undefined) {
+    enabled = on === true;
+  } else if (off !== undefined) {
+    enabled = off !== true;
+  } else {
+    // The hub needs the new state, so look up the current one and flip it.
+    // A server without an "enabled" field is enabled.
+    const current = await client.get<ApiResponse<{ config?: ServerConfig }>>(path);
+    enabled = current.data?.config?.enabled === false;
+  }
+  const res = await client.post(`${path}/toggle`, { enabled });
   if (globals.json) return printJson(res);
-  printLine(green(`Toggled server "${name}".`));
+  printLine(green(`Toggled server "${name}" (now ${enabled ? 'enabled' : 'disabled'}).`));
 }
 
 async function reload(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {

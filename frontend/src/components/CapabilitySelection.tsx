@@ -51,7 +51,7 @@ export const CapabilitySelection = <T extends SelectableCapability>({
         }))
       : [{ risk: null, items: visible }];
   const buttonClass =
-    'text-xs text-blue-600 hover:text-blue-800 disabled:opacity-40 disabled:cursor-not-allowed';
+    'text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 disabled:opacity-40 disabled:cursor-not-allowed';
 
   return (
     <section aria-label={label}>
@@ -62,7 +62,7 @@ export const CapabilitySelection = <T extends SelectableCapability>({
           placeholder={t('groups.bulkSearch')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="min-w-0 flex-1 basis-48 rounded border border-gray-300 bg-white dark:bg-gray-800 px-2 py-1 text-sm"
+          className="hub-input min-w-0 flex-1 basis-48"
         />
         {tools && (
           <>
@@ -91,7 +91,7 @@ export const CapabilitySelection = <T extends SelectableCapability>({
         )}
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
-        <span className="text-xs text-gray-500" role="status">
+        <span className="text-xs text-[var(--hub-ink-3)]" role="status">
           {t('groups.visibleCount', { count: visible.length, total: items.length })}
         </span>
         {(['select', 'deselect', 'invert'] as const).map((action) => (
@@ -106,10 +106,10 @@ export const CapabilitySelection = <T extends SelectableCapability>({
           </button>
         ))}
       </div>
-      {tools && grouped && <p className="text-xs text-gray-500 mb-2">{t('groups.riskHint')}</p>}
-      <div className="grid grid-cols-1 gap-2 max-h-96 overflow-y-auto">
+      {tools && grouped && <p className="text-xs text-[var(--hub-ink-3)] mb-2">{t('groups.riskHint')}</p>}
+      <div className="grid grid-cols-1 gap-2">
         {visible.length === 0 && (
-          <p className="text-sm text-gray-500">{t('groups.noMatchingItems')}</p>
+          <p className="text-sm text-[var(--hub-ink-3)]">{t('groups.noMatchingItems')}</p>
         )}
         {sections
           .filter((section) => section.items.length > 0)
@@ -118,7 +118,7 @@ export const CapabilitySelection = <T extends SelectableCapability>({
             return (
               <React.Fragment key={section.risk ?? 'flat'}>
                 {section.risk && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 py-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hub-line)] py-1">
                     <span className="text-xs font-medium">
                       {t(`groups.risk_${section.risk}`)} ({count}/{section.items.length})
                     </span>

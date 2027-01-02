@@ -1,15 +1,42 @@
 import { CapabilitySelection } from './CapabilitySelection.js';
+import GroupServerSkills from './GroupServerSkills';
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IGroupServerConfig, Prompt, Resource, Server, ServerCost, Tool } from '@/types';
-import { Wrench, MessageSquare, FileText, Pin } from 'lucide-react';
+import {
+  GroupFormData,
+  IGroupServerConfig,
+  Prompt,
+  Resource,
+  Server,
+  ServerCost,
+  Tool,
+} from '@/types';
+import { BookOpen, FileText, MessageSquare, Pin, Wrench } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { useRuntimeSettings } from '@/hooks/useSettingsData';
 import { formatTokens } from '@/utils/contextCost';
 import { getToolDescriptionInfo } from '@/utils/toolDescription';
 import { Switch } from '@/components/ui/ToggleGroup';
+import { selectsAll, toggleSelection } from '@/utils/capabilitySelection';
+import { getGroupServerOptions } from '@/utils/serverFilters';
+import {
+  allowSkill,
+  requiredForAllResources,
+  servesSkill,
+  serverSkillItems,
+  unlistedResources,
+  withSkillSelection,
+} from '@/utils/groupServerSkills';
 
 type CapabilityKey = 'tools' | 'prompts' | 'resources';
+type ServerTab = CapabilityKey | 'skills';
+
+const TABS = {
+  tools: { labelKey: 'server.tools', Icon: Wrench },
+  prompts: { labelKey: 'nav.prompts', Icon: MessageSquare },
+  resources: { labelKey: 'nav.resources', Icon: FileText },
+  skills: { labelKey: 'skills.title', Icon: BookOpen },
+} as const;
 
 const EMPTY_SELECTIONS: Pick<IGroupServerConfig, CapabilityKey> = {
   tools: [],
@@ -29,6 +56,7 @@ interface ServerToolConfigProps {
   onChange: (value: IGroupServerConfig[]) => void;
   className?: string;
   serverCosts?: ServerCost[];
+  skillsDelivery?: GroupFormData['skillsDelivery'];
 }
 
 interface CapabilityItem {
@@ -38,6 +66,7 @@ interface CapabilityItem {
   description?: string;
   defaultDescription?: string;
   hasDescriptionOverride?: boolean;
+  unlisted?: boolean;
 }
 
 export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
@@ -46,11 +75,22 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
   onChange,
   className,
   serverCosts = [],
+  skillsDelivery = 'native',
 }) => {
   const { t } = useTranslation();
   const aliasInputId = React.useId();
+  const tabsId = React.useId();
   const { nameSeparator, smartRoutingConfig } = useRuntimeSettings();
   const [expandedServers, setExpandedServers] = useState<Set<string>>(new Set());
+  const [activeTabs, setActiveTabs] = useState<Record<string, ServerTab>>({});
+  // The selections before editing and the Skills allowed since, so that an entry the
+  // server does not list can still be selected again after deselecting it.
+  const [knownSelections, setKnownSelections] = useState(
+    () =>
+      new Map<string, Pick<IGroupServerConfig, 'skills' | 'resources'>>(
+        value.flatMap((item) => (typeof item === 'string' ? [] : [[item.name, item] as const])),
+      ),
+  );
 
   // Normalize current value to IGroupServerConfig[] format
   const normalizedValue: IGroupServerConfig[] = React.useMemo(() => {
@@ -69,7 +109,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
 
   const visibleServers = React.useMemo(() => {
     const configuredNames = new Set(normalizedValue.map(({ name }) => name));
-    return servers.filter((server) => server.enabled !== false || configuredNames.has(server.name));
+    return getGroupServerOptions(servers, configuredNames);
   }, [servers, normalizedValue]);
 
   // Clean up expanded servers when servers are removed from configuration
@@ -223,13 +263,27 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
         }));
     }
 
-    return (server.resources || [])
-      .filter((resource) => resource.enabled !== false)
-      .map((resource: Resource) => ({
-        key: resource.uri,
-        value: resource.uri,
-        description: resource.description,
-      }));
+    const config = normalizedValue.find(({ name }) => name === server.name);
+    const unlisted = config
+      ? // The known ones come first, so that an entry keeps its place when it is deselected.
+        unlistedResources(server, knownSelections.get(server.name)?.resources, config.resources)
+      : [];
+    return [
+      ...(server.resources || [])
+        .filter((resource) => resource.enabled !== false)
+        .map((resource: Resource) => ({
+          key: resource.uri,
+          value: resource.uri,
+          description: resource.description,
+        })),
+      ...unlisted.map((uri) => ({ key: uri, value: uri, unlisted: true })),
+    ];
+  };
+
+  // The values a selection must include before it counts as everything, null if none do.
+  const getRequiredValues = (server: Server, capability: CapabilityKey) => {
+    const values = getCapabilityItems(server, capability).map((item) => item.value);
+    return capability === 'resources' ? requiredForAllResources(server, values) : values;
   };
 
   // Build one nested map (server -> item name -> cost) once per serverCosts change,
@@ -276,33 +330,16 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
       return;
     }
 
-    const currentSelection = serverConfig[capability];
-    if (currentSelection === 'all') {
-      const nextSelection = allItems.filter((value) => value !== itemValue);
-      updateServerCapability(serverName, capability, nextSelection);
-      return;
-    }
-
-    if (Array.isArray(currentSelection)) {
-      if (currentSelection.includes(itemValue)) {
-        updateServerCapability(
-          serverName,
-          capability,
-          currentSelection.filter((value) => value !== itemValue),
-        );
-        return;
-      }
-
-      const nextSelection = [...currentSelection, itemValue];
-      updateServerCapability(
-        serverName,
-        capability,
-        nextSelection.length === allItems.length ? 'all' : nextSelection,
-      );
-      return;
-    }
-
-    updateServerCapability(serverName, capability, [itemValue]);
+    updateServerCapability(
+      serverName,
+      capability,
+      toggleSelection(
+        serverConfig[capability],
+        allItems,
+        itemValue,
+        getRequiredValues(server, capability),
+      ),
+    );
   };
 
   const isServerSelected = (serverName: string) => {
@@ -373,25 +410,115 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
     },
   ];
 
+  const getSkillItems = (server: Server) => {
+    const config = normalizedValue.find(({ name }) => name === server.name);
+    return config
+      ? serverSkillItems(server, config.skills, knownSelections.get(server.name)?.skills)
+      : [];
+  };
+
+  const updateServerSkills = (serverName: string, selection: string[] | 'all') =>
+    onChange(
+      normalizedValue.map((config) =>
+        config.name === serverName ? withSkillSelection(config, selection) : config,
+      ),
+    );
+
+  const allowServerSkill = (serverName: string, uri: string) => {
+    setKnownSelections((current) => {
+      const known = current.get(serverName);
+      const resources = Array.isArray(known?.resources) ? known.resources : [];
+      return new Map(current).set(serverName, { ...known, resources: [...resources, uri] });
+    });
+    onChange(
+      normalizedValue.map((config) =>
+        config.name === serverName ? allowSkill(config, uri) : config,
+      ),
+    );
+  };
+
   const getServerSummaryBadges = (server: Server) => {
-    return capabilityConfigs
-      .map(({ key }) => ({ key, count: getSelectedCapabilityCount(server, key) }))
+    const config = normalizedValue.find(({ name }) => name === server.name);
+    const skillItems = getSkillItems(server);
+    const activeSkillCount = config
+      ? skillItems.filter(({ value }) => servesSkill(config, value)).length
+      : 0;
+    const selectedSkillCount = config
+      ? skillItems.filter(
+          ({ value }) => !Array.isArray(config.skills) || config.skills.includes(value),
+        ).length
+      : 0;
+    const upstreamSkillsServed = skillsDelivery === 'native' || skillsDelivery === 'both';
+
+    const badges: Array<{
+      key: ServerTab;
+      count: number;
+      tone?: 'ok' | 'warn' | 'muted';
+      title?: string;
+    }> = capabilityConfigs
+      .map(({ key }) => ({
+        key: key as ServerTab,
+        count: getSelectedCapabilityCount(server, key),
+      }))
       .filter((entry) => entry.count > 0);
+
+    if (activeSkillCount > 0) {
+      badges.push({
+        key: 'skills',
+        count: upstreamSkillsServed ? activeSkillCount : 0,
+        tone: upstreamSkillsServed ? 'ok' : 'muted',
+        title: upstreamSkillsServed ? undefined : t('groups.upstreamSkillsNotServed'),
+      });
+    } else if (selectedSkillCount > 0) {
+      badges.push({
+        key: 'skills',
+        count: 0,
+        tone: 'warn',
+        title: t('groups.skillBlockedByResourcesHint'),
+      });
+    }
+
+    return badges;
+  };
+
+  const handleTabKeyDown = (event: React.KeyboardEvent, tabs: ServerTab[], current: ServerTab) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = (tabs.indexOf(current) + step + tabs.length) % tabs.length;
+    const list = event.currentTarget;
+    (list.children[next] as HTMLElement).click();
+    (list.children[next] as HTMLElement).focus();
   };
 
   return (
     <div className={cn('space-y-4', className)}>
       <div className="space-y-3">
-        {visibleServers.map((server) => {
+        {visibleServers.map((server, index) => {
           const isDisabled = server.enabled === false;
+          const isOffline =
+            !isDisabled && server.status !== 'connected' && server.status !== 'connecting';
+          const isConnecting = !isDisabled && server.status === 'connecting';
           const isSelected = isDisabled || isServerSelected(server.name);
-          const isPartiallySelected = isServerPartiallySelected(server.name);
+          const isPartiallySelected = !isDisabled && isServerPartiallySelected(server.name);
           const isExpanded = expandedServers.has(server.name);
           const serverConfig = normalizedValue.find((config) => config.name === server.name);
           const summaryBadges = isDisabled ? [] : getServerSummaryBadges(server);
           const serverCapabilities = capabilityConfigs.filter(
             ({ key }) => !isDisabled && getCapabilityItems(server, key).length > 0,
           );
+          const skillItems = isDisabled ? [] : getSkillItems(server);
+          const tabs: ServerTab[] = serverCapabilities.map(({ key }) => key);
+          if (skillItems.length > 0) tabs.push('skills');
+          const canExpand = !isDisabled && (tabs.length > 0 || Boolean(serverConfig));
+          const activeTab = tabs.find((tab) => tab === activeTabs[server.name]) ?? tabs[0];
+          const activeCapabilities = serverCapabilities.filter(({ key }) => key === activeTab);
+          const panelId = `${tabsId}-${index}`;
+          const panelProps = {
+            role: 'tabpanel',
+            id: panelId,
+            'aria-labelledby': `${panelId}-${activeTab}`,
+          };
           const costMap = costMapForServer(server.name);
 
           return (
@@ -402,9 +529,9 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
               <div
                 className={cn(
                   'flex items-center justify-between p-3 rounded-lg transition-colors',
-                  !isDisabled && 'cursor-pointer',
+                  canExpand && 'cursor-pointer',
                 )}
-                onClick={isDisabled ? undefined : () => toggleServerExpanded(server.name)}
+                onClick={canExpand ? () => toggleServerExpanded(server.name) : undefined}
               >
                 <label
                   className="flex cursor-pointer items-center space-x-3"
@@ -412,6 +539,9 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                 >
                   <input
                     type="checkbox"
+                    ref={(el) => {
+                      if (el) el.indeterminate = isPartiallySelected;
+                    }}
                     checked={isSelected || isPartiallySelected}
                     onChange={() => toggleServer(server.name)}
                     className="w-4 h-4 text-blue-600 accent-[var(--hub-accent)] rounded focus:ring-blue-500"
@@ -421,29 +551,41 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                   </span>
                 </label>
 
-                <div className="flex items-center space-x-3">
+                <div className="flex flex-wrap items-center justify-end gap-x-3">
                   {isDisabled && (
                     <span className="hub-status muted">{t('server.disabled')}</span>
+                  )}
+                  {isConnecting && (
+                    <span className="hub-status muted">{t('status.connecting')}</span>
+                  )}
+                  {isOffline && (
+                    <span className="hub-status err">{t('status.offline')}</span>
                   )}
                   {!isDisabled && getServerSelectedCost(server) > 0 && (
                     <span className="text-sm text-[var(--hub-ink-3)] hub-mono" title={t('cost.estimate')}>
                       Σ {formatTokens(getServerSelectedCost(server))}
                     </span>
                   )}
-                  {summaryBadges.map(({ key, count }) => (
-                    <span key={key} className="text-sm text-green-600 flex items-center gap-1">
-                      {key === 'tools' ? (
-                        <Wrench size={14} />
-                      ) : key === 'prompts' ? (
-                        <MessageSquare size={14} />
-                      ) : (
-                        <FileText size={14} />
-                      )}{' '}
-                      {count}
-                    </span>
-                  ))}
+                  {summaryBadges.map(({ key, count, tone = 'ok', title }) => {
+                    const { Icon, labelKey } = TABS[key];
+                    const toneClass =
+                      tone === 'warn'
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : tone === 'muted'
+                          ? 'text-[var(--hub-ink-3)]'
+                          : 'text-green-600 dark:text-green-400';
+                    return (
+                      <span
+                        key={key}
+                        title={title ?? t(labelKey)}
+                        className={`text-sm ${toneClass} flex items-center gap-1`}
+                      >
+                        <Icon size={14} /> {count}
+                      </span>
+                    );
+                  })}
 
-                  {serverCapabilities.length > 0 && (
+                  {canExpand && (
                     <button
                       type="button"
                       className="p-1 text-[var(--hub-ink-3)] hover:text-[var(--hub-ink-2)] transition-colors"
@@ -466,65 +608,119 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                 </div>
               </div>
 
-              {isExpanded && serverCapabilities.length > 0 && (
+              {isExpanded && canExpand && (
                 <div className="border-t border-[var(--hub-line)] bg-[var(--hub-bg-2)] p-3">
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     {serverConfig && (
-                      <div className="space-y-1" onClick={(e) => e.stopPropagation()}>
-                        <label
-                          htmlFor={`${aliasInputId}-${server.name}`}
-                          className="block text-xs font-medium text-[var(--hub-ink-2)]"
-                        >
-                          {t('groups.alias')}
-                        </label>
-                        <input
-                          type="text"
-                          id={`${aliasInputId}-${server.name}`}
-                          value={serverConfig.alias || ''}
-                          placeholder={server.name}
-                          onChange={(event) => updateServerAlias(server.name, event.target.value)}
-                          className="hub-input"
-                        />
-                        <div className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)]">
-                          <Switch
-                            id={`preserve-tool-names-${server.name}`}
-                            size="compact"
-                            checked={serverConfig.preserveToolNames === true}
-                            onCheckedChange={(checked) =>
-                              onChange(
-                                normalizedValue.map((config) =>
-                                  config.name === server.name
-                                    ? { ...config, preserveToolNames: checked }
-                                    : config,
-                                ),
-                              )
-                            }
-                          />
-                          <label
-                            htmlFor={`preserve-tool-names-${server.name}`}
-                            className="cursor-pointer"
+                      <div className="space-y-1.5" onClick={(e) => e.stopPropagation()}>
+                        <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3 items-end">
+                          <div>
+                            <label
+                              htmlFor={`${aliasInputId}-${server.name}`}
+                              className="block text-xs font-medium text-[var(--hub-ink-2)] mb-1"
+                            >
+                              {t('groups.alias')}
+                            </label>
+                            <input
+                              type="text"
+                              id={`${aliasInputId}-${server.name}`}
+                              value={serverConfig.alias || ''}
+                              placeholder={server.name}
+                              onChange={(event) => updateServerAlias(server.name, event.target.value)}
+                              className="hub-input w-full"
+                            />
+                          </div>
+                          <div
+                            className="flex items-center gap-2 text-xs text-[var(--hub-ink-2)] pb-1.5"
+                            title={t('groups.preserveToolNamesHint')}
                           >
-                            {t('groups.preserveToolNames')}
-                          </label>
+                            <Switch
+                              id={`preserve-tool-names-${server.name}`}
+                              size="compact"
+                              checked={serverConfig.preserveToolNames === true}
+                              onCheckedChange={(checked) =>
+                                onChange(
+                                  normalizedValue.map((config) =>
+                                    config.name === server.name
+                                      ? { ...config, preserveToolNames: checked }
+                                      : config,
+                                  ),
+                                )
+                              }
+                            />
+                            <label
+                              htmlFor={`preserve-tool-names-${server.name}`}
+                              className="cursor-pointer whitespace-nowrap"
+                            >
+                              {t('groups.preserveToolNames')}
+                            </label>
+                          </div>
                         </div>
-                        <p className="text-xs text-[var(--hub-ink-3)]">
-                          {t('groups.preserveToolNamesHint')}
-                        </p>
                       </div>
                     )}
-                    {serverCapabilities.map(({ key, titleKey, countKey, allKey }) => {
+                    {tabs.length > 0 && (
+                    <div
+                      role="tablist"
+                      aria-label={server.name}
+                      onKeyDown={(event) => handleTabKeyDown(event, tabs, activeTab)}
+                      className="flex flex-wrap gap-x-1 border-b border-[var(--hub-line)]"
+                    >
+                      {tabs.map((tab) => (
+                        <button
+                          key={tab}
+                          type="button"
+                          role="tab"
+                          id={`${panelId}-${tab}`}
+                          aria-selected={tab === activeTab}
+                          aria-controls={panelId}
+                          tabIndex={tab === activeTab ? 0 : -1}
+                          onClick={() =>
+                            setActiveTabs((current) => ({ ...current, [server.name]: tab }))
+                          }
+                          className={cn(
+                            'border-b-2 px-3 py-1.5 text-sm transition-colors',
+                            tab === activeTab
+                              ? 'border-[var(--hub-accent)] font-medium text-[var(--hub-ink)]'
+                              : 'border-transparent text-[var(--hub-ink-3)] hover:text-[var(--hub-ink-2)]',
+                          )}
+                        >
+                          {t(TABS[tab].labelKey)} (
+                          {tab === 'skills'
+                            ? skillItems.length
+                            : getCapabilityItems(server, tab).length}
+                          )
+                        </button>
+                      ))}
+                    </div>
+                    )}
+                    {activeTab === 'skills' && serverConfig && (
+                      <div {...panelProps}>
+                        <GroupServerSkills
+                          config={serverConfig}
+                          servers={servers}
+                          configs={normalizedValue}
+                          items={skillItems}
+                          served={skillsDelivery === 'native' || skillsDelivery === 'both'}
+                          onChange={(selection) => updateServerSkills(server.name, selection)}
+                          onAllow={(uri) => allowServerSkill(server.name, uri)}
+                        />
+                      </div>
+                    )}
+                    {activeCapabilities.map(({ key, titleKey, countKey, allKey }) => {
                       const items = getCapabilityItems(server, key);
                       const selectedCount = getSelectedCapabilityCount(server, key);
-                      const allSelected =
-                        serverConfig?.[key] === 'all' || selectedCount === items.length;
+                      const allSelected = selectsAll(
+                        serverConfig?.[key],
+                        getRequiredValues(server, key),
+                      );
 
                       return (
-                        <div key={key}>
+                        <div key={key} {...panelProps}>
                           <div className="flex items-center justify-between mb-3">
                             <span className="text-sm font-medium text-[var(--hub-ink-2)]">{t(titleKey)}</span>
                             <div className="flex items-center gap-3">
                               {serverConfig && (
-                                <span className="text-xs text-green-600">
+                                <span className="text-xs text-green-600 dark:text-green-400">
                                   {allSelected
                                     ? `(${t(allKey)} ${items.length}/${items.length})`
                                     : `(${t(countKey)} ${selectedCount}/${items.length})`}
@@ -548,7 +744,7 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                                     true,
                                   );
                                 }}
-                                className="text-sm text-blue-600 hover:text-blue-800 transition-colors"
+                                className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 transition-colors"
                               >
                                 {allSelected ? t('groups.selectNone') : t('groups.selectAll')}
                               </button>
@@ -601,9 +797,22 @@ export const ServerToolConfig: React.FC<ServerToolConfigProps> = ({
                                       }
                                       className="w-3 h-3 text-blue-600 accent-[var(--hub-accent)] rounded focus:ring-blue-500"
                                     />
-                                    <span className="text-[var(--hub-ink-2)] break-all whitespace-nowrap flex-shrink-0">
+                                    <span
+                                      className={cn(
+                                        'text-[var(--hub-ink-2)] break-all',
+                                        !item.unlisted && 'whitespace-nowrap flex-shrink-0',
+                                      )}
+                                    >
                                       {item.value}
                                     </span>
+                                    {item.unlisted && (
+                                      <span
+                                        className="hub-status muted ml-auto flex-shrink-0"
+                                        title={t('groups.resourceNotListedHint')}
+                                      >
+                                        {t('groups.resourceNotListed')}
+                                      </span>
+                                    )}
                                     {(item.description ||
                                       descriptionInfo?.hasDescriptionOverride) && (
                                       <span className="min-w-0 flex items-center gap-1 text-[var(--hub-ink-3)] text-xs truncate">

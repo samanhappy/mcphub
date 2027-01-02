@@ -13,6 +13,8 @@ const mockStderrListeners = new Map<string, (data?: Buffer | string) => void>();
 jest.mock('@modelcontextprotocol/client', () => ({
   ...jest.requireActual('@modelcontextprotocol/client'),
   Client: jest.fn().mockImplementation(() => ({
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: mockClientConnect,
     close: mockClientClose,
     getServerCapabilities: jest.fn(() => ({ tools: {} })),
@@ -433,7 +435,9 @@ describe('tool log context', () => {
     mockClientConnect.mockImplementation(async () => {
       connects.push(context());
     });
-    mockCallTool.mockRejectedValueOnce(new Error('stream closed')).mockResolvedValue(ok);
+    mockCallTool
+      .mockRejectedValueOnce(new Error('Error POSTing to endpoint (HTTP 400): Unknown session'))
+      .mockResolvedValue(ok);
 
     await call('a::search');
 

@@ -9,7 +9,7 @@
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![Звёзды на GitHub](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
 
-[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | Русский | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md)
+[English](README.md) | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | Русский | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
 MCPHub — единая точка управления между ИИ-клиентами и MCP-серверами. Подключите локальные и удалённые серверы один раз, организуйте их возможности и направляйте к ним запросы через постоянные адреса. Настраивайте доступ с помощью аутентификации, учётных данных с ограниченными правами и видимости для отдельных пользователей. Следите за работой системы с помощью общих журналов, отслеживания активности и мониторинга состояния.
 
@@ -22,7 +22,6 @@ MCPHub — единая точка управления между ИИ-клие
 - **Сайт**: [mcphub.app](https://www.mcphub.app/)
 - **Документация**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Демоверсия**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **Корпоративная версия**: [MCPHub Enterprise](https://www.mcphub.app/pricing)
 
 ## 🚀 Возможности
 
@@ -161,6 +160,16 @@ http://localhost:3000/mcp/$smart/{group}  # Умная маршрутизаци�
 | [Руководство по CLI](https://docs.mcphub.app/features/cli) | Управление и вызовы из терминала |
 | [Настройка Docker](https://docs.mcphub.app/configuration/docker-setup) | Руководство по развёртыванию в Docker |
 
+## 🤝 Спонсоры
+
+<a href="https://neon.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" /><img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" /></picture></a> <a href="https://leaflow.net" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" /><img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" /></picture></a>
+
+## ❤️ Поддержать MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Поддержать samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Предпочитаете WeChat Pay? См. [китайскую версию](README.zh.md).
+
 ## 🧑‍💻 Локальная разработка
 
 ```bash
@@ -184,27 +193,13 @@ pnpm dev
 - **Аутентификация:** JWT и bcrypt для локальных учётных записей, Bearer-токены и встроенный сервер OAuth 2.0 (`@node-oauth/oauth2-server`). Дополнительно можно включить вход по ключу доступа (WebAuthn) или через GitHub и Google с помощью Better Auth.
 - **Поддержка MCP:** Model Context Protocol SDK.
 
-## 🏢 MCPHub Enterprise
-
-Версию MCPHub с открытым исходным кодом можно свободно развёртывать и использовать. MCPHub Enterprise подходит командам, которым нужны гибкое управление правами администраторов и интеграция с корпоративными системами идентификации.
-
-- **Ролевое управление доступом (RBAC)** — Назначайте права администрирования в соответствии с обязанностями сотрудников.
-- **Интеграция с системами идентификации** — Используйте обмен токенами для доступа к подключённым сервисам от имени пользователей.
-- **Коммерческая поддержка** — Обратитесь к сопровождающему проекта за технической поддержкой, консультацией по развёртыванию или отдельной оценкой стоимости доработок.
-
-[Подробнее о MCPHub Enterprise →](https://www.mcphub.app/pricing) · [Планы развития продукта →](https://www.mcphub.app/roadmap)
-
 ## 👥 Участие в разработке
 
 Мы рады вашему участию! Присоединяйтесь к нашему [сообществу в Discord](https://discord.gg/2BJehJZVH5), чтобы обсудить проект или получить помощь.
 
-## ❤️ Поддержать проект
+### Добавление сервера в Market
 
-[![Поддержать samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
-
-В Китае также можно поддержать проект через WeChat Pay. Подробности — в [китайской версии README](README.zh.md).
+Чтобы добавить MCP-сервер в каталог, откройте пул-реквест с одним новым файлом `servers/<server-id>.json`. Возьмите за образец [существующие конфигурации](servers/). Укажите требования к установке, способ аутентификации и возможные расходы. Перед отправкой выполните `node scripts/validate-servers.js` в корне репозитория. Не включайте в пул-реквест автоматически созданный файл `servers.json`.
 
 ## Благодарности
 

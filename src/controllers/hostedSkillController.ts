@@ -30,14 +30,15 @@ import {
   SkillSearchError,
 } from '../services/hostedSkillImport.js';
 import { recordAuditEvent } from '../services/auditService.js';
-import { canMutateGroup } from '../services/groupService.js';
-import { broadcastToolListChanged } from '../services/mcpService.js';
+import { canMutateGroup, getGroupByIdOrName } from '../services/groupService.js';
+import { broadcastToolListChanged, previewGroupSkills } from '../services/mcpService.js';
 import { getDataService } from '../services/services.js';
 import { UserContextService } from '../services/userContextService.js';
 import type { HostedSkill, SkillRevisionActor } from '../types/hostedSkill.js';
 import type { IUser } from '../types/index.js';
 import { validateGroupAccess } from '../utils/groupAccess.js';
 import { logger } from '../utils/logger.js';
+import { isGroupRouteId } from '../utils/routeGroup.js';
 
 const failure = (res: Response, status: number, message: string) =>
   res.status(status).json({ success: false, message });
@@ -441,6 +442,23 @@ export const publishHostedSkill = withSkillsApi(async (req, res) => {
   const visibleGroupIds = await getVisibleGroupIds(user);
   res.json({ success: true, data: presentSkill(result.skill, user, visibleGroupIds) });
 });
+
+// Not limited to hosted Skills, so it also works where those are unavailable.
+export const getGroupSkills = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const group = await getGroupByIdOrName(req.params.id);
+    if (!group) {
+      failure(res, 404, 'Group not found');
+      return;
+    }
+    // Routes resolve only UUIDs as IDs. Groups in a settings file can have others.
+    const data = await previewGroupSkills(isGroupRouteId(group.id) ? group.id : group.name);
+    res.json({ success: true, data });
+  } catch (error) {
+    logger.error('Failed to list group Skills:', error);
+    failure(res, 500, 'Failed to list group Skills');
+  }
+};
 
 export const updateGroupHostedSkills = withSkillsApi(async (req, res) => {
   const user = getRequestUser(req);

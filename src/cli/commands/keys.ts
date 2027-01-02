@@ -44,7 +44,7 @@ export async function run(
     case 'create':
       return create(client, args, globals);
     case 'delete':
-      return remove(client, args);
+      return remove(client, args, globals);
     default:
       throw new CliUsageError(`Unknown keys subcommand: ${sub}`);
   }
@@ -70,7 +70,7 @@ async function list(client: ApiClient, globals: GlobalFlags): Promise<void> {
 }
 
 async function create(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
-  const { flags } = extractFlags(args, {
+  const { positional, flags } = extractFlags(args, {
     valued: [
       '--name',
       '--access-type',
@@ -85,6 +85,14 @@ async function create(client: ApiClient, args: string[], globals: GlobalFlags): 
   if (!name) {
     throw new CliUsageError(
       'Usage: mcphub keys create --name <n> [--access-type all|groups|servers|custom|exclude] [--groups a,b] [--servers x,y] [--exclude-groups a,b] [--exclude-servers x,y]',
+    );
+  }
+  // Everything the command does not know ends up here. Ignoring it is unsafe:
+  // `keys create --name ci --group dev` (for --groups) would create a key with
+  // access to every server.
+  if (positional.length > 0) {
+    throw new CliUsageError(
+      `Unexpected argument for keys create: ${positional[0]}. Run \`mcphub keys --help\` for the options.`,
     );
   }
   const accessType = (flags['--access-type'] as BearerKeyAccessType | undefined) ?? 'all';
@@ -133,10 +141,11 @@ async function create(client: ApiClient, args: string[], globals: GlobalFlags): 
   }
 }
 
-async function remove(client: ApiClient, args: string[]): Promise<void> {
+async function remove(client: ApiClient, args: string[], globals: GlobalFlags): Promise<void> {
   const id = args[0];
   if (!id) throw new CliUsageError('Usage: mcphub keys delete <id>');
-  await client.delete(`/api/auth/keys/${encodeURIComponent(id)}`);
+  const res = await client.delete(`/api/auth/keys/${encodeURIComponent(id)}`);
+  if (globals.json) return printJson(res);
   printLine(green(`Deleted key ${id}.`));
 }
 

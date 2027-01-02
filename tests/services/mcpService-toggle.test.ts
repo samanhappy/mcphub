@@ -9,6 +9,8 @@ const mockStderrListeners = new Map<string, (data?: Buffer) => void>();
 jest.mock('@modelcontextprotocol/client', () => ({
   ...jest.requireActual('@modelcontextprotocol/client'),
   Client: jest.fn().mockImplementation(() => ({
+    registerCapabilities: jest.fn(),
+    setRequestHandler: jest.fn(),
     connect: mockClientConnect,
     close: mockClientClose,
     getServerCapabilities: jest.fn(() => ({})),

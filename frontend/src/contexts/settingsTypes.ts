@@ -36,7 +36,9 @@ export interface AdminMcpConfig {
 
 export interface RoutingConfig {
   enableGlobalRoute: boolean;
+  globalRouteInstructions: string;
   enableGroupNameRoute: boolean;
+  groupServerNameConflict: 'deny' | 'prefer-group';
   enableBearerAuth: boolean;
   bearerAuthKey: string;
   bearerAuthHeaderName: string;
@@ -171,6 +173,7 @@ export interface BetterAuthOidcConfig {
   enabled: boolean;
   providerId: string;
   discoveryUrl: string;
+  emailClaim: string;
   logoutRedirectUrl: string;
   scopes: string[];
   pkce: boolean;
@@ -183,6 +186,7 @@ export interface BetterAuthConfig {
   basePath: string;
   trustedOrigins: string[];
   disablePasswordLogin: boolean;
+  allowedEmailDomains: string[];
   providers: {
     google: BetterAuthProviderToggle;
     github: BetterAuthProviderToggle;

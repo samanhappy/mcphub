@@ -8,6 +8,7 @@ import { Card, Cards } from 'mintlify';
 <Card title="GET /api/groups" href="#lấy-tất-cả-nhóm">Lấy danh sách tất cả nhóm.</Card>
 <Card title="POST /api/groups" href="#tạo-nhóm-mới">Tạo một nhóm mới.</Card>
 <Card title="GET /api/groups/:id" href="#lấy-một-nhóm">Lấy thông tin chi tiết của một nhóm cụ thể.</Card>
+<Card title="GET /api/groups/:id/skills" href="#lấy-skills-của-nhóm">Liệt kê các Skill mà nhóm cung cấp.</Card>
 <Card title="PUT /api/groups/:id" href="#cập-nhật-nhóm">Cập nhật một nhóm hiện có.</Card>
 <Card title="DELETE /api/groups/:id" href="#xóa-nhóm">Xóa một nhóm.</Card>
 <Card title="POST /api/groups/:id/servers" href="#thêm-máy-chủ-vào-nhóm">Thêm một máy chủ vào nhóm.</Card>
@@ -80,6 +81,37 @@ Lấy thông tin chi tiết của một nhóm cụ thể theo ID hoặc tên.
 - **Method**: `GET`
 - **Tham số**:
   - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+
+---
+
+### Lấy Skills của nhóm
+
+Liệt kê các Skill mà endpoint MCP của nhóm cung cấp cho người dùng hiện tại. Yêu cầu này liên hệ với các máy chủ thành viên và chờ tối đa 10 giây cho mỗi máy chủ.
+
+- **Endpoint**: `/api/groups/:id/skills`
+- **Method**: `GET`
+- **Tham số**:
+  - `:id` (string, bắt buộc): ID hoặc tên của nhóm.
+- **Phản hồi thành công**:
+  ```json
+  {
+    "success": true,
+    "data": {
+      "skills": [
+        {
+          "uri": "skill://docs/style/SKILL.md",
+          "name": "style",
+          "description": "House writing style",
+          "server": "server1",
+          "alsoProvidedBy": ["server2"]
+        }
+      ],
+      "unavailableServers": ["server3"]
+    }
+  }
+  ```
+
+Skill được lưu trữ trên MCPHub không có trường `server`. `alsoProvidedBy` liệt kê các máy chủ thành viên khác công bố cùng URI Skill. `unavailableServers` liệt kê các máy chủ thành viên ngoại tuyến hoặc không trả về Skills. Xem [Skills qua MCP](/vi/features/skills).
 
 ---
 
@@ -190,6 +222,7 @@ Mỗi đối tượng máy chủ chi tiết chấp nhận các bộ chọn capab
 - `tools`: `"all"` hoặc một mảng tên công cụ.
 - `prompts`: `"all"` hoặc một mảng tên prompt.
 - `resources`: `"all"` hoặc một mảng URI tài nguyên.
+- `skills`: `"all"` hoặc một mảng URI `SKILL.md`. Chọn những Skill upstream của máy chủ mà nhóm cung cấp. Nếu bỏ qua, tất cả đều được cung cấp. `resources` cũng phải cho phép URI `SKILL.md`. Xem [Agent Skills](/vi/features/skills).
 - `pinnedTools`: một mảng tên công cụ thuần được liệt kê cạnh các meta-tool trên endpoint `$smart/{group}` của nhóm (xem [Pinned Tools](/vi/features/smart-routing#công-cụ-được-ghim-pinned-tools)). Chỉ những pin cũng được chọn trong `tools` mới có hiệu lực.
 
 ---

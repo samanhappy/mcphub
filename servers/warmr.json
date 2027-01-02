@@ -1,0 +1,59 @@
+{
+  "name": "warmr",
+  "display_name": "Warmr",
+  "description": "Hosted MCP server of Warmr, a social media scheduler for Instagram, TikTok, LinkedIn and YouTube Shorts. Draft and schedule posts, read the calendar and statistics, and answer Instagram comments. In MCPHub, add it as Streamable HTTP with https://warmr.pt-pro.ch/app/mcp and sign in to Warmr via OAuth. A Warmr account is required; the free plan covers 12 posts a month per network. Scheduling a post and replying to a comment need an explicit confirmation.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krug-mikhail/warmr-mcp"
+  },
+  "homepage": "https://warmr.pt-pro.ch/en/ai-assistant",
+  "author": {
+    "name": "PT-PRO (Pro Digital Services Sàrl)",
+    "url": "https://warmr.pt-pro.ch/en/"
+  },
+  "license": "Proprietary",
+  "categories": [
+    "Marketing",
+    "Productivity"
+  ],
+  "tags": [
+    "social-media",
+    "scheduling",
+    "instagram",
+    "tiktok",
+    "linkedin",
+    "youtube-shorts",
+    "content-calendar",
+    "oauth",
+    "remote"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://warmr.pt-pro.ch/app/mcp",
+      "description": "Hosted server over Streamable HTTP. Add it as Streamable HTTP in MCPHub, sign in to Warmr via OAuth and choose the workspace to connect.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "See the week",
+      "description": "List what is planned on the connected accounts.",
+      "prompt": "What is planned on my Warmr accounts for the next 7 days?"
+    },
+    {
+      "title": "Schedule a post",
+      "description": "Prepare a draft, then schedule it after confirmation.",
+      "prompt": "Prepare a Reel from my latest Warmr video and schedule it for Thursday at 18:00 on Instagram."
+    },
+    {
+      "title": "Check results",
+      "description": "Read the statistics of an account.",
+      "prompt": "How did my Instagram do over the last 30 days, and which post worked best?"
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}

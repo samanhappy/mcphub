@@ -25,6 +25,18 @@ export const getServerFilterCounts = (servers: Server[]) => ({
   disabled: servers.filter((server) => server.enabled === false).length,
 });
 
+export const getGroupServerOptions = (
+  servers: readonly Server[],
+  configuredNames: ReadonlySet<string>,
+): Server[] =>
+  servers
+    .filter((server) => server.enabled !== false || configuredNames.has(server.name))
+    .sort(
+      (left, right) =>
+        left.name.localeCompare(right.name, undefined, { sensitivity: 'base' }) ||
+        (left.name < right.name ? -1 : left.name > right.name ? 1 : 0),
+    );
+
 export const filterServers = (
   servers: Server[],
   filter: ServerFilter,

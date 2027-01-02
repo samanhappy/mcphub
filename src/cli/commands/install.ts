@@ -135,7 +135,13 @@ export async function run(
   }
 
   if (dest === 'file') {
-    return writeToFile(install, flags['--out'] as string | undefined, !!flags['--force'], deps);
+    return writeToFile(
+      install,
+      flags['--out'] as string | undefined,
+      !!flags['--force'],
+      globals,
+      deps,
+    );
   }
 
   // dest === 'hub'
@@ -264,6 +270,7 @@ function writeToFile(
   install: InstallResponse,
   outPath: string | undefined,
   force: boolean,
+  globals: GlobalFlags,
   deps: InstallDeps,
 ): void {
   if (!outPath) {
@@ -300,7 +307,9 @@ function writeToFile(
     reader.chmodSync(tmp, existingMode);
   }
   reader.renameSync(tmp, outPath);
-  printLine(green(`Wrote ${Object.keys(install.mcpServers).length} server(s) to ${outPath}.`));
+  const servers = Object.keys(install.mcpServers);
+  if (globals.json) return printJson({ path: outPath, servers });
+  printLine(green(`Wrote ${servers.length} server(s) to ${outPath}.`));
 }
 
 async function writeToHub(
@@ -320,13 +329,17 @@ async function writeToHub(
         env: snippet.env,
         enabled: true,
       };
-  await dest.post('/api/servers', { name: snippetKey, config });
-  printLine(
-    green(
-      `Installed "${snippetKey}" (${install.installationType}) into the active hub. ` +
-        `Run \`mcphub servers reload ${snippetKey}\` if it doesn't connect automatically.`,
-    ),
-  );
+  const res = await dest.post('/api/servers', { name: snippetKey, config });
+  if (globals.json) {
+    printJson(res);
+  } else {
+    printLine(
+      green(
+        `Installed "${snippetKey}" (${install.installationType}) into the active hub. ` +
+          `Run \`mcphub servers reload ${snippetKey}\` if it doesn't connect automatically.`,
+      ),
+    );
+  }
   if (install.availableTypes && install.availableTypes.length > 1) {
     printWarn(
       `Other installation types available: ${install.availableTypes

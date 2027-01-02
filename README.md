@@ -8,9 +8,8 @@
 [![License](https://img.shields.io/github/license/samanhappy/mcphub)](LICENSE)
 [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/2BJehJZVH5)
 [![GitHub stars](https://img.shields.io/github/stars/samanhappy/mcphub?style=social)](https://github.com/samanhappy/mcphub/stargazers)
-[![Enterprise](https://img.shields.io/badge/Enterprise-Early_Access-0f62fe)](https://www.mcphub.app/pricing)
 
-English | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md)
+English | [Français](README.fr.md) | [中文版](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [Tiếng Việt](README.vi.md) | [العربية](README.ar.md) | [한국어](README.ko.md) | [Türkçe](README.tr.md)
 
 MCPHub provides a unified control point between AI clients and MCP servers. Connect local and remote MCP servers once, organize and route their capabilities through stable endpoints, control access with authentication, scoped credentials, and per-user visibility, and operate everything with centralized logs, activity tracking, and health monitoring.
 
@@ -23,7 +22,6 @@ It works with MCP clients such as Claude Code, Cursor, Cherry Studio, OpenWebUI,
 - **Website**: [mcphub.app](https://www.mcphub.app/)
 - **Documentation**: [docs.mcphub.app](https://docs.mcphub.app/)
 - **Demo Environment**: [demo.mcphub.app](https://demo.mcphub.app/)
-- **Enterprise (Early Access)**: [MCPHub Enterprise](https://www.mcphub.app/pricing) — Management-plane RBAC, Identity Federation (Entra ID, Keycloak, Casdoor), full source & perpetual org license ($499 one-time)
 
 ## 🚀 Features
 
@@ -165,6 +163,18 @@ Set `SMART_ROUTING_PATH=my_smart` to use `/mcp/my_smart` (and `/mcp/my_smart/{gr
 | [CLI Guide](https://docs.mcphub.app/features/cli)                             | Manage and call the hub from a terminal |
 | [Docker Setup](https://docs.mcphub.app/configuration/docker-setup)            | Docker deployment guide           |
 
+<a name="local-development"></a>
+
+## 🤝 Sponsors
+
+<a href="https://neon.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://neon.com/badges/open-source/sponsored-by-neon-dark.svg" /><img src="https://neon.com/badges/open-source/sponsored-by-neon-light.svg" alt="Sponsored by Neon" height="36" /></picture></a> <a href="https://leaflow.net" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" /><img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" /></picture></a>
+
+## ❤️ Support MCPHub
+
+<a href="https://github.com/sponsors/samanhappy"><img src="https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&amp;logoColor=white" alt="Sponsor samanhappy" height="24" /></a> <a href="https://ko-fi.com/samanhappy"><img src="https://img.shields.io/badge/Ko--fi-samanhappy-087EA4?logo=kofi&amp;logoColor=white" alt="Support me on Ko-fi" height="24" /></a>
+
+Prefer WeChat Pay? See the [中文版](README.zh.md).
+
 ## 🧑‍💻 Local Development
 
 ```bash
@@ -188,38 +198,13 @@ Local development uses `admin` / `admin123` and stores its writable settings cop
 - **Auth**: JWT + bcrypt for local accounts, with optional passkeys (WebAuthn); bearer keys; built-in OAuth 2.0 server (`@node-oauth/oauth2-server`); optional Better Auth for GitHub/Google login
 - **Protocol**: Model Context Protocol SDK
 
-## 🏢 MCPHub Enterprise
-
-MCPHub Community Edition stays free and open source under Apache 2.0. **MCPHub Enterprise v1.0.0 (Early Access)** is available now as a **$499 USD one-time perpetual commercial license** for a single organization's internal self-hosted use — with no per-seat, per-instance, or tool-call limits.
-
-- **Management-plane RBAC & custom roles** ([Docs](https://docs.mcphub.app/features/rbac)) — Delegate MCP group management, prompts/resources/skills maintenance, or audit log access without granting full admin rights.
-- **Enterprise Identity Federation** ([Docs](https://docs.mcphub.app/features/identity-federation)) — OIDC Group Mapping (Microsoft Entra ID reference integration) and OAuth 2.0 Token Exchange (RFC 8693, verified on Keycloak 26.2+ and Casdoor v4.32+; Microsoft Entra ID OBO in Beta).
-- **Full source & private multi-arch images** — Buildable Enterprise source code, private `linux/amd64` + `linux/arm64` GHCR images with SBOMs and `SHA256SUMS`, and Docker Compose templates.
-- **Direct maintainer access** — Technical assistance on Enterprise deployments (reasonable availability, no SLA; separate terms for OEM, embedded/SaaS, or custom development).
-
-[Explore & Buy Early Access →](https://www.mcphub.app/pricing) · [Enterprise Roadmap →](https://www.mcphub.app/roadmap) · [Design Partner Program →](https://www.mcphub.app/pricing/apply) · [Launch Announcement →](https://github.com/samanhappy/mcphub/discussions/1829)
-
 ## 👥 Contributing
 
 Contributions welcome! See our [Discord community](https://discord.gg/2BJehJZVH5) for discussions and support.
 
-## ❤️ Sponsor
+### Market submissions
 
-[![Sponsor samanhappy](https://img.shields.io/badge/Sponsor-samanhappy-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/samanhappy)
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/samanhappy)
-
-Chinese users can also support via WeChat Pay — see [中文版](README.zh.md).
-
-### Infrastructure Sponsor
-
-<a href="https://leaflow.net" target="_blank" rel="noopener">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://leaflow.net/badges/sponsored-en-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://leaflow.net/badges/sponsored-en-light.svg" />
-    <img alt="Sponsored by Leaflow" src="https://leaflow.net/badges/sponsored-en-light.svg" height="36" />
-  </picture>
-</a>
+To list an MCP server in the Market, open a pull request adding one file, `servers/<server-id>.json`. Use an existing [server definition](servers/) as a template. Describe any installation requirements, authentication, and costs. Run `node scripts/validate-servers.js` from the repository root before submitting. Leave the generated `servers.json` out of the PR.
 
 ## Acknowledgements
 

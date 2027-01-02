@@ -281,7 +281,7 @@ export interface ServerConfig {
   sharedWithUserGroups?: string[];
   sharedWithUsers?: string[];
   proxySkills?: boolean;
-  protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
+  protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean; // Enable remote health checks; disconnected remote servers always retry
   keepAliveInterval?: number; // Health check interval in milliseconds (default: 60000ms)
   perSessionClient?: boolean; // Create a dedicated upstream client per downstream session instead of sharing one connection (for stateful servers like Playwright)
@@ -441,7 +441,8 @@ export interface Server {
   tools?: Tool[];
   prompts?: Prompt[];
   resources?: Resource[];
-  capabilitySummary?: { skills?: boolean; events?: boolean; apps?: boolean };
+  resourceTemplateCount?: number;
+  capabilitySummary?: { skills?: boolean; events?: boolean; tasks?: boolean; apps?: boolean };
   upstreamSkills?: { uri: string; name: string; description?: string }[];
   upstreamEvents?: { name: string; description?: string; delivery: string[] }[];
   config?: ServerConfig;
@@ -457,6 +458,9 @@ export interface Server {
     state?: string;
     connected?: boolean;
     clientIdConfigured?: boolean; // A static oauth.clientId is set (dynamic registration suppressed)
+    // Upstream authorization knowledge, tracked separately from connection
+    // status (#1801). `unknown` means "not verified", never a re-auth prompt.
+    authorizationState?: 'authorized' | 'unauthorized' | 'unknown';
   };
 }
 
@@ -469,6 +473,7 @@ export interface IGroupServerConfig {
   tools?: string[] | 'all'; // Array of specific tool names to include, or 'all' for all tools (default: 'all')
   prompts?: string[] | 'all'; // Array of specific prompt names to include, or 'all' for all prompts (default: 'all')
   resources?: string[] | 'all'; // Array of specific resource URIs to include, or 'all' for all resources (default: 'all')
+  skills?: string[] | 'all'; // Array of specific upstream Skill URIs to include, or 'all' for all Skills (default: 'all')
   pinnedTools?: string[]; // Tool names listed next to the meta-tools on $smart/<group> (must also be selected in tools)
 }
 
@@ -721,6 +726,8 @@ export interface IUser {
   isAdmin?: boolean;
   allowStdioInstall?: boolean;
   permissions?: string[];
+  /** How the current session authenticated, e.g. 'sso' or 'password'. */
+  authVia?: string;
 }
 
 // User management types
@@ -1000,7 +1007,7 @@ export interface TemplateServerConfig {
   passthroughHeaders?: string[];
   enabled?: boolean;
   proxySkills?: boolean;
-  protocolNegotiation?: 'auto' | 'legacy'; // Streamable HTTP defaults to auto; other transports remain legacy.
+  protocolNegotiation?: 'auto' | 'legacy'; // STDIO and Streamable HTTP default to auto except for legacy elicitation relays.
   enableKeepAlive?: boolean;
   keepAliveInterval?: number;
   tools?: Record<string, { enabled: boolean; description?: string }>;
@@ -1084,6 +1091,7 @@ export interface TemplateImportDetail {
   name: string;
   action: 'created' | 'skipped' | 'failed';
   message?: string;
+  missingEnvVars?: string[];
 }
 
 // Context Footprint cost DTOs

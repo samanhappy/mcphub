@@ -42,7 +42,7 @@ Nhóm là các tập hợp có tên của các máy chủ MCP có thể truy c�
 
 ### Chọn hàng loạt khả năng
 
-Mở rộng một máy chủ trong trình chỉnh sửa nhóm để tìm kiếm công cụ, prompt hoặc tài nguyên theo tên (URI của tài nguyên) hoặc mô tả. Tìm kiếm là so khớp chuỗi con không phân biệt hoa thường, không phải glob hay biểu thức chính quy. **Chọn mục hiển thị**, **Bỏ chọn mục hiển thị** và **Đảo chọn mục hiển thị** chỉ tác động đến các mục đã lọc; các lựa chọn khác giữ nguyên.
+Mở rộng một máy chủ trong trình chỉnh sửa nhóm để chọn công cụ, prompt, tài nguyên và [Skill upstream](/vi/features/skills) trong các tab riêng. Tab **Kỹ năng** xuất hiện với các máy chủ đã thuộc nhóm và có công bố Skill. Có thể tìm kiếm theo tên, URI hoặc mô tả. Tìm kiếm là so khớp chuỗi con không phân biệt hoa thường, không phải glob hay biểu thức chính quy. **Chọn mục hiển thị**, **Bỏ chọn mục hiển thị** và **Đảo chọn mục hiển thị** chỉ tác động đến các mục đã lọc; các lựa chọn khác giữ nguyên.
 
 Công cụ cũng hỗ trợ các bộ lọc tường minh `readOnlyHint`, `destructiveHint` và `idempotentHint`. Chuyển đổi giữa danh sách phẳng và các nhóm rủi ro (Read/Create/Update/Delete/Other) để xem bộ đếm theo từng nhóm và chọn hàng loạt. Phân loại dựa trên các hint từ upstream và heuristic theo tên, chỉ nhằm hỗ trợ chỉnh sửa, không đảm bảo an toàn. Các thao tác theo nhóm cũng tuân theo các bộ lọc hiện tại.
 
@@ -649,6 +649,14 @@ Chọn **Webhook** để client đăng ký qua `events/subscribe` trong khi vẫ
 Với cả hai tùy chọn Webhook, hãy cho phép các origin callback HTTPS và đảm bảo mỗi bên nhận có thể trả lời một challenge xác minh đã ký. MCPHub mở một luồng riêng cho mỗi đăng ký và ký các Webhook gửi đi. Không cần endpoint relay công khai của Hub cho việc chuyển đổi này. Nếu sự kiện cũng hỗ trợ chế độ Webhook gốc đã cấu hình, chế độ đó được ưu tiên cho các bên đăng ký Webhook.
 
 MCPHub giữ các đăng ký trong bộ nhớ. Nó thử lại một luồng bị gián đoạn tối đa năm lần bằng cursor đã xử lý gần nhất. Nguồn không hỗ trợ replay có thể mất sự kiện trong lúc ngắt kết nối. Bên nhận Webhook chậm được thử gửi tối đa bốn lần. Hết lượt thử lại hoặc tràn hàng đợi 32 frame sẽ kết thúc đăng ký đó. Hãy loại bỏ trùng lặp các lần gửi theo ID sự kiện trong từng đăng ký và đăng ký lại sau khi khởi động lại hoặc hết hạn.
+
+### Thông báo thay đổi tài nguyên
+
+Khi máy chủ upstream hỗ trợ đăng ký tài nguyên gốc, bật **Cung cấp sự kiện resource.updated** trong **Cài đặt → Truy cập và xác thực → MCP Events** (`systemConfig.routing.events.resourceUpdates`, mặc định tắt). Bật MCP Events và chọn phát trực tuyến (`streamServerIds`), Webhook (`bridgeServerIds`) hoặc cả hai cho máy chủ đó. Webhook yêu cầu nguồn gọi lại nằm trong danh sách cho phép. Upstream không cần hỗ trợ phần mở rộng Events.
+
+Trên tuyến nhóm, `$smart` hoặc `$smart/<group>`, dùng tên từ `events/list`. Gửi `arguments: {"uri":"doc://items/42"}` đến `events/stream` hoặc `events/subscribe`. Tham số duy nhất là chuỗi bắt buộc `uri`, lấy nguyên văn từ `resources/list` hoặc dùng URI cụ thể khớp với mẫu đã công bố. Sự kiện chỉ chứa `data: {"uri":"doc://items/42"}`. Gọi `resources/read` để đọc nội dung. Thông báo chỉ được gửi theo thời gian thực và không có con trỏ phát lại.
+
+Quy tắc tiền tố máy chủ vẫn áp dụng. Khi bật, MCPHub dành riêng tên `resource.updated` và công bố sự kiện upstream trùng tên dưới dạng `upstream-resource.updated` với dấu phân cách mặc định, kể cả khi giữ nguyên tên. Hãy lấy lại danh sách sự kiện sau khi thay đổi cài đặt. Tắt tên gốc trên máy chủ sẽ chặn cả hai nguồn. MCPHub kiểm tra quyền truy cập máy chủ, đăng ký sự kiện và đọc tài nguyên khi đăng ký, gửi và thử lại Webhook. Việc kết thúc đăng ký sự kiện không ảnh hưởng đến các đăng ký tài nguyên gốc độc lập.
 
 ### Gửi Webhook gốc
 
