@@ -1,0 +1,28 @@
+.github/workflows/build.yml
+  h_18676a549cd52a 37,44,52
+.github/workflows/ci.yml
+  h_18676a549cd52a 29,68,94,116,153
+.github/workflows/npm-publish.yml
+  h_18676a549cd52a 19,25
+.github/workflows/release.yml
+  h_18676a549cd52a 18
+.github/workflows/servers-catalog.yml
+  h_18676a549cd52a 39
+.github/workflows/submit-server-from-issue.yml
+  h_18676a549cd52a 28
+package.json
+  h_18676a549cd52a 58,91,204
+pnpm-lock.yaml
+  h_18676a549cd52a 34,65-66,84,99,114,164-165,180,1057-1059,1270-1271,1294-1295,2200-2201,2594-2601,2612-2613,3469-3470,3477-3480,3497-3498,3544-3545,3614-3615,3618-3619,3648-3649,3969-3970,4762-4765,4832-4833,6267,6284,6286,6288,6333,6657,6690,6692,6696,7495,7887-7890,7902,7906,8069,8134,8405,8875,8878,8885,8891-8892,8901,8903-8904,8910,8962,8966,9073,9080,9107,9617,10319,10321,10468-10469,10537,10601,10930,10937
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ab446b3591a6b0e7ef3bc5c04a044617e0c8fb03",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
