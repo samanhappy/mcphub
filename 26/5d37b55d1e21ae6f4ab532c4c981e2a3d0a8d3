@@ -1,0 +1,60 @@
+README.md
+  h_18676a549cd52a 42-44,163-166,181-182
+README.zh.md
+  h_18676a549cd52a 42-44,154-157,169-170
+docs/development/extensions.mdx
+  h_18676a549cd52a 1-35
+docs/docs.json
+  h_18676a549cd52a 47-48,72,148-149,173,249-250,274,334
+docs/features/identity-federation-casdoor.mdx
+  h_18676a549cd52a 6,49-50,63,102,107
+docs/features/identity-federation-keycloak.mdx
+  h_18676a549cd52a 6,55-56,69,107,112
+docs/features/identity-federation.mdx
+  h_18676a549cd52a 2,8,10,21,31,35,38,40-41,43,74,80
+docs/features/inbound-connectors.mdx
+  h_18676a549cd52a 1-41
+docs/features/oidc-group-mapping.mdx
+  h_18676a549cd52a 1-48
+docs/features/rbac.mdx
+  h_18676a549cd52a 8,13,20,22,48-49,56,59,64,69,73
+docs/vi/development/extensions.mdx
+  h_18676a549cd52a 1-24
+docs/vi/features/identity-federation-casdoor.mdx
+  h_18676a549cd52a 6,49-50,63,102,107
+docs/vi/features/identity-federation-keycloak.mdx
+  h_18676a549cd52a 6,55-56,69,107,112
+docs/vi/features/identity-federation.mdx
+  h_18676a549cd52a 2,8,21,31,35,38,40-41,43,74,80
+docs/vi/features/inbound-connectors.mdx
+  h_18676a549cd52a 1-33
+docs/vi/features/oidc-group-mapping.mdx
+  h_18676a549cd52a 1-46
+docs/vi/features/rbac.mdx
+  h_18676a549cd52a 8,20,48-49,56,59,64,69,73
+docs/zh/development/extensions.mdx
+  h_18676a549cd52a 1-35
+docs/zh/features/identity-federation-casdoor.mdx
+  h_18676a549cd52a 6,49-50,63,102,107
+docs/zh/features/identity-federation-keycloak.mdx
+  h_18676a549cd52a 6,55-56,69,107,112
+docs/zh/features/identity-federation.mdx
+  h_18676a549cd52a 2,8,10,21,31,35,38,40-41,43,74,80
+docs/zh/features/inbound-connectors.mdx
+  h_18676a549cd52a 1-41
+docs/zh/features/oidc-group-mapping.mdx
+  h_18676a549cd52a 1-48
+docs/zh/features/rbac.mdx
+  h_18676a549cd52a 8,13,20,22,48-49,56,59,64,69,73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "265d37b55d1e21ae6f4ab532c4c981e2a3d0a8d3",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
