@@ -1,0 +1,69 @@
+{
+  "name": "sumlator",
+  "display_name": "Sumlator",
+  "description": "Connect AI agents to Sumlator's free read-only web intelligence platform covering 19.3M+ ranked sites, 50,000++ detected technologies, DNS/TLS/SPF/DMARC security headers, 6,800+ aggregate web CVEs, and a 126.1M-domain Common Crawl backlink graph across 20 MCP tools. In MCPHub, open Dashboard > Add Server, select Streamable HTTP, and enter https://sumlator.com/mcp with no headers, API key, or signup required, or run the local MIT stdio bridge via npx -y sumlator-mcp.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sumlator/sumlator-mcp"
+  },
+  "homepage": "https://sumlator.com/developers",
+  "author": {
+    "name": "Sumlator",
+    "url": "https://sumlator.com"
+  },
+  "license": "MIT",
+  "categories": [
+    "Dev Tools",
+    "Analytics",
+    "Web Services"
+  ],
+  "tags": [
+    "web-intelligence",
+    "domain-intelligence",
+    "tech-stack",
+    "security-headers",
+    "osint",
+    "backlinks",
+    "dns",
+    "cve",
+    "seo"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://sumlator.com/mcp",
+      "description": "Official hosted Sumlator MCP server over Streamable HTTP. Zero authentication required: leave headers empty for immediate read-only access to all 20 web intelligence tools.",
+      "recommended": true
+    },
+    "npm": {
+      "type": "npm",
+      "command": "npx",
+      "args": [
+        "-y",
+        "sumlator-mcp"
+      ],
+      "description": "Local stdio bridge package via npm (MIT license, zero API key required)."
+    }
+  },
+  "examples": [
+    {
+      "title": "Audit a domain tech stack and security posture",
+      "description": "Inspect detected technologies, DNS/TLS/DMARC headers, and global ranking for a site.",
+      "prompt": "Use Sumlator to inspect the tech stack, global rank, and DNS/TLS/DMARC security headers of stripe.com."
+    },
+    {
+      "title": "Compare two domains side by side",
+      "description": "Benchmark rankings, infrastructure, security grades, and shared technologies.",
+      "prompt": "Compare cloudflare.com and fastly.com using Sumlator and summarize key stack and backlink differences."
+    },
+    {
+      "title": "Check web technology CVEs and backlink graph",
+      "description": "Look up aggregate web CVEs or top Common Crawl backlink neighbors for a technology or domain.",
+      "prompt": "Use Sumlator to check top inbound backlink domains for github.com and recent CVEs affecting nginx."
+    }
+  ],
+  "tools": [],
+  "is_official": true,
+  "is_archived": false
+}
