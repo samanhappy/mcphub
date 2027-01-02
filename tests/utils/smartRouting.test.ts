@@ -545,6 +545,12 @@ describe('smartRouting config resolution', () => {
         const config = await getSmartRoutingConfig();
         expect(config.embeddingMaxTokens).toBeUndefined();
       });
+
+      it.each(['1.5', '8000abc'])('rejects invalid value %s', async (value) => {
+        process.env.EMBEDDING_MAX_TOKENS = value;
+        const config = await getSmartRoutingConfig();
+        expect(config.embeddingMaxTokens).toBeUndefined();
+      });
     });
 
     describe('codeMode.maxSearchCalls', () => {
