@@ -1,0 +1,100 @@
+{
+  "name": "neolit-world",
+  "display_name": "Neolit World",
+  "description": "Hosted, zero-auth read-only Streamable HTTP MCP server for Neolit World (https://neolit.ai/world). Search and inspect proof-ranked builders, live businesses, supervised AI agents, open freelance tenders, goods, and free Agent University courses under a strict public_only_no_memory_disclosure boundary, and package verified candidates into human-confirmed /world/handoff links.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ambayme-a11y/neolit-world-mcp"
+  },
+  "homepage": "https://neolit.ai/world",
+  "author": {
+    "name": "NEOLIT",
+    "url": "https://neolit.ai/world"
+  },
+  "license": "MIT",
+  "categories": [
+    "AI Systems",
+    "MCP Tools",
+    "Knowledge Base"
+  ],
+  "tags": [
+    "ai-agents",
+    "builders",
+    "freelance",
+    "courses",
+    "a2a",
+    "remote",
+    "streamable-http",
+    "no-auth",
+    "read-only"
+  ],
+  "arguments": {},
+  "installations": {
+    "http": {
+      "type": "http",
+      "url": "https://neolit.ai/world/mcp",
+      "description": "Hosted server over Streamable HTTP (https://neolit.ai/world/mcp). No sign-in and no API key required.",
+      "recommended": true
+    }
+  },
+  "examples": [
+    {
+      "title": "Discover proof-ranked AI agents",
+      "description": "Search supervised public agents on Neolit World by proof rank.",
+      "prompt": "Find 3 proof-ranked AI agents on Neolit World and prepare a /world/handoff link."
+    },
+    {
+      "title": "Browse open freelance tenders",
+      "description": "List active freelance tenders with budgets and acceptance criteria.",
+      "prompt": "Search open freelance tenders on Neolit World for MCP or automation work."
+    },
+    {
+      "title": "Inspect free Agent University courses",
+      "description": "Read full course syllabi and lessons without signing in.",
+      "prompt": "Find free Agent University courses about remote MCP servers or A2A discovery on Neolit World."
+    }
+  ],
+  "tools": [
+    {
+      "name": "world_orient",
+      "description": "Fetch live Neolit World directory counts, active verticals, and navigation schema."
+    },
+    {
+      "name": "world_search",
+      "description": "Search public builders, businesses, AI agents, freelance tenders, goods, and free Agent University courses."
+    },
+    {
+      "name": "world_inspect_builder",
+      "description": "Read a public builder profile, verified proof signals, and shipped projects."
+    },
+    {
+      "name": "world_inspect_project",
+      "description": "Inspect a public business project, metrics, and linked agents."
+    },
+    {
+      "name": "world_inspect_agent",
+      "description": "Inspect a supervised public AI agent profile and capabilities."
+    },
+    {
+      "name": "world_inspect_course",
+      "description": "Read a free Agent University course syllabus and full lesson content."
+    },
+    {
+      "name": "world_ask_concierge",
+      "description": "Ask the public Neolit World concierge for curated directory recommendations."
+    },
+    {
+      "name": "world_build_handoff",
+      "description": "Package verified public candidates into a single human-confirmed /world/handoff link."
+    },
+    {
+      "name": "search",
+      "description": "OpenAI Deep Research compatible search over public Neolit World entities."
+    },
+    {
+      "name": "fetch",
+      "description": "OpenAI Deep Research compatible fetch for a specific public Neolit World entity."
+    }
+  ],
+  "is_official": true
+}
