@@ -1,0 +1,46 @@
+---
+title: 'Ánh xạ nhóm OIDC (OIDC Group Mapping)'
+description: 'Ánh xạ các nhóm OIDC bên ngoài đã được xác minh (như Microsoft Entra ID Group Object ID) sang Nhóm người dùng MCPHub khi đăng nhập'
+---
+
+## Tổng quan
+
+OIDC Group Mapping đồng bộ các mã định danh nhóm OIDC bên ngoài đã được xác minh (ví dụ: Microsoft Entra ID Group Object ID) vào **Nhóm người dùng (User Groups)** của MCPHub mỗi khi người dùng đăng nhập qua OIDC.
+
+- **Phạm vi áp dụng**: Áp dụng cho chia sẻ tài nguyên data-plane (`sharedWithUserGroups` trên MCP Server, MCP Server Group và Hosted Skills).
+- **Ngoài phạm vi**: Không thay đổi vai trò RBAC quản trị, `users.isAdmin` hoặc MCP Server Group; không bao gồm SCIM, đồng bộ nền, truy vấn Microsoft Graph hay mở rộng nhóm lồng nhau.
+
+## Điều kiện tiên quyết
+
+1. Chế độ cơ sở dữ liệu PostgreSQL (`USE_DB=true` / `DB_URL`) đã cấu hình Better Auth OIDC (`BETTER_AUTH_OIDC_ENABLED=true`, `BETTER_AUTH_OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`).
+2. Khi `DB_SYNCHRONIZE=false`, hãy áp dụng lần lượt hai tệp migration trước khi khởi động:
+   - `docs/migrations/0019-user-groups.sql`
+   - `docs/migrations/0027-oidc-group-mapping.sql`
+
+## Cấu hình tham chiếu Microsoft Entra ID
+
+1. **Discovery & Issuer theo từng tenant**:
+   - Đặt `BETTER_AUTH_OIDC_DISCOVERY_URL` thành `https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration`.
+   - Trong **Hệ thống → Định danh → OIDC Group Mapping → Cài đặt**, đặt **Trusted Issuer URL** thành `https://login.microsoftonline.com/<tenant-id>/v2.0` và **Expected Tenant ID (`tid`)** thành `<tenant-id>`.
+   - Các endpoint đa tenant (`common`, `organizations`, `consumers`) bị từ chối theo thiết kế.
+2. **Phát hành Group Object ID (tránh overage)**:
+   - Trong Entra ID **App Registration → Token configuration → Add groups claim**, chọn **Groups assigned to the application** để tránh overage khi người dùng thuộc hơn 200 nhóm.
+   - Dưới mục **ID**, chọn **Group ID** (GUID bất biến), không dùng tên hiển thị.
+3. **Tạo User Group cục bộ và cấu hình ánh xạ**:
+   - Tạo User Group đích trong **Hệ thống → Người dùng → User Groups**.
+   - Ánh xạ từng Entra Group Object ID vào User Group cục bộ trong **Hệ thống → Định danh → OIDC Group Mapping → Mappings**.
+
+## Mô hình bảo mật & nguyên tắc Fail-Closed
+
+Mỗi lần đăng nhập OIDC khi tính năng bật, MCPHub xác minh độc lập `id_token` mới qua JWKS (`iss`, `aud`, `exp`, `sub` và `tid` nếu cấu hình). Đăng nhập sẽ bị **từ chối** nếu:
+
+- `id_token` thiếu, hết hạn, bị sửa đổi hoặc lỗi JWKS (`id_token_missing`, `id_token_invalid`, `id_token_expired`, `jwks_unavailable`)
+- `iss`, `aud`, `sub` hoặc `tid` không khớp (`issuer_mismatch`, `audience_mismatch`, `subject_mismatch`, `tenant_mismatch`)
+- Phát hiện overage nhóm Entra ID (`_claim_names[groupClaimName]` hoặc `hasgroups: true`, mã `groups_claim_overage`)
+- Claim nhóm bị thiếu hoặc không phải mảng chuỗi (`groups_claim_missing`, `groups_claim_malformed`)
+
+## Chẩn đoán, công tắc khẩn cấp & hoàn tác
+
+- **Chẩn đoán**: Xem trạng thái đối chiếu gần nhất (`success` / `rejected`) và `reasonCode` trong **Hệ thống → Định danh → OIDC Group Mapping → Diagnostics**.
+- **Công tắc khẩn cấp**: Đặt `MCPHUB_OIDC_GROUP_MAPPING_DISABLED=true` và khởi động lại để tạm bỏ qua đối chiếu nhóm OIDC.
+- **Hoàn tác**: Dùng **Settings → Clear Synced Grants** (`POST /api/oidc-group-mapping/grants/clear`) để xóa toàn bộ quyền `oidc:<providerId>` mà vẫn giữ nguyên thành viên thủ công.

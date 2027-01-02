@@ -1,0 +1,33 @@
+---
+title: 'Trình kết nối định danh đầu vào (Inbound Connectors)'
+description: 'Các trình kết nối định danh đầu vào tùy chọn (bao gồm Open WebUI) cho phép gọi công cụ MCP bằng định danh cô lập theo từng người dùng'
+---
+
+## Tổng quan
+
+MCPHub tích hợp các trình kết nối định danh đầu vào tùy chọn dựa trên `InboundIdentityStrategy` SPI (`src/services/inboundIdentity.ts`). Trình kết nối tắt theo mặc định, chỉ cấu hình qua biến môi trường triển khai và chỉ áp dụng cho lưu lượng MCP (`supportedSurfaces: ['mcp']`).
+
+## Các bất biến bảo mật
+
+- **Ranh giới định danh do lõi cưỡng chế**: Định danh bên ngoài được ánh xạ dưới `forward-auth:ext:<sha256(JSON.stringify([strategyId, issuer, subject]))>`, tách biệt với Better Auth, Passkey, JWKS Forward Auth và các trình kết nối khác. Tài khoản tạo tự động luôn là người dùng thường (`isAdmin: false`).
+- **Quyền tối thiểu**: Gọi MCP liền mạch không cấp quyền SSO vào bảng điều khiển MCPHub hay tự động đồng ý OAuth cá nhân cho máy chủ bên thứ ba.
+- **Fail-Closed**: Yêu cầu không vượt qua xác minh hoặc trùng khớp mơ hồ sẽ trả về `401` và không bao giờ quay về dùng Bearer Key tĩnh, OAuth token hay thông tin xác thực dùng chung.
+
+## Trình kết nối Open WebUI (`ee-open-webui`)
+
+Cho phép người dùng Open WebUI gọi công cụ MCP qua MCPHub dưới định danh MCPHub cô lập của chính họ mà không cần đăng nhập riêng hay proxy phụ bên ngoài.
+
+### Biến môi trường
+
+| Biến | Bắt buộc | Mặc định | Mô tả |
+| :--- | :--- | :--- | :--- |
+| `OPENWEBUI_CONNECTOR_ENABLED` | Có | `false` | Công tắc bật trình kết nối Open WebUI. |
+| `OPENWEBUI_USER_JWT_SECRET` | Một trong Secret hoặc Base URL | — | Khóa `HS256` khớp với `FORWARD_USER_INFO_HEADER_JWT_SECRET` của Open WebUI để xác minh `X-OpenWebUI-User-Jwt`. |
+| `OPENWEBUI_USER_JWT_HEADER` | Không | `x-openwebui-user-jwt` | Header HTTP chứa JWT thông tin người dùng đã ký. |
+| `OPENWEBUI_BASE_URL` | Một trong Secret hoặc Base URL | — | URL nội bộ của Open WebUI dùng cho kiểm tra phiên trực tuyến (`GET /api/v1/auths/`). |
+| `OPENWEBUI_ALLOW_INTERNAL_HTTP` | Không | `false` | Cho phép `http://` nội bộ không phải localhost trên mạng container/cluster tin cậy. |
+| `OPENWEBUI_ISSUER` | Không | `open-webui` | Claim `iss` kỳ vọng và namespace issuer để ánh xạ người dùng. |
+| `OPENWEBUI_SESSION_INTROSPECT_CACHE_MS` | Không | `10000` | Thời gian cache TTL (ms, `0`–`60000`) cho kiểm tra phiên trực tuyến. |
+| `OPENWEBUI_SESSION_INTROSPECT_TIMEOUT_MS` | Không | `5000` | Thời gian chờ (ms, `500`–`15000`) cho kiểm tra phiên trực tuyến. |
+| `OPENWEBUI_USERNAME_PREFIX` | Không | `owui_` | Tiền tố tên người dùng tạo tự động (`<prefix><name>_<8hex>`). |
+| `OPENWEBUI_AUTO_CREATE` | Không | `true` | Tự động tạo tài khoản không phải quản trị ở yêu cầu hợp lệ đầu tiên. |

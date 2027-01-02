@@ -3,7 +3,7 @@ title: 'Cấu hình identity federation với Keycloak'
 description: 'Thiết lập token exchange chiều đi ra, khám phá công cụ và xác minh các lệnh gọi được ủy quyền.'
 ---
 
-Hướng dẫn này dùng Keycloak 26.2.5. Hãy chuẩn bị quyền quản trị MCPHub Enterprise, một người dùng kiểm thử trong identity provider và một máy chủ MCP Streamable HTTP được bảo vệ có xác minh JWT. Dùng các địa chỉ HTTPS mà backend MCPHub truy cập được.
+Hướng dẫn này dùng Keycloak 26.2.5. Hãy chuẩn bị quyền quản trị MCPHub, một người dùng kiểm thử trong identity provider và một máy chủ MCP Streamable HTTP được bảo vệ có xác minh JWT. Dùng các địa chỉ HTTPS mà backend MCPHub truy cập được.
 
 ## 1. Xác định ba ứng dụng
 
@@ -52,8 +52,8 @@ curl -fsS 'https://keycloak.example.com/realms/mcphub-test/.well-known/openid-co
 Đưa client secret của MCPHub vào môi trường của tiến trình hoặc container MCPHub, rồi khởi động lại dịch vụ.
 
 ```bash
-export MCPHUB_EE_IDENTITY_FEDERATION_ENABLED=true
-export MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET='<MCPHub client secret>'
+export MCPHUB_IDENTITY_FEDERATION_ENABLED=true
+export MCPHUB_FED_KEYCLOAK_CLIENT_SECRET='<MCPHub client secret>'
 ```
 
 Bật [Forward Auth (JWKS)](/vi/features/authentication). Dùng issuer và JWKS URI đã phát hiện, audience `mcphub`, username claim `preferred_username` và thuật toán ký `RS256`. Hành vi tự động tạo mặc định có thể cấp một danh tính kiểm thử mới ở request đầu tiên.
@@ -66,7 +66,7 @@ Mở **Hệ thống → Identity Federation → Identity Providers** và thêm m
 | Issuer / JWKS URI / Token Endpoint | Các giá trị do discovery trả về |
 | MCPHub Client ID / MCPHub Audience | `mcphub` |
 | Client Auth Method | `client_secret_post` |
-| Secret Ref | `env:MCPHUB_EE_FED_KEYCLOAK_CLIENT_SECRET` |
+| Secret Ref | `env:MCPHUB_FED_KEYCLOAK_CLIENT_SECRET` |
 | Allowed Callers (`azp`) | `agent` |
 | Inbound Scopes | `mcp:invoke tools:read` |
 
@@ -104,12 +104,12 @@ Máy chủ downstream xác minh chữ ký, issuer, thời hạn, audience `prote
 
 Lần chạy với container IdP thật đã vượt qua 6 bài kiểm tra và bỏ qua 1 bài kiểm tra chỉ dùng fixture.
 
-Khi có quyền truy cập mã nguồn MCPHub Enterprise và đã cài các dependency của nó, hãy chạy script bên dưới. Script khởi động một image Docker Keycloak đã ghim phiên bản, tạo sẵn các ứng dụng và hai người dùng, xác minh discovery và các lệnh gọi công cụ, rồi xóa thông tin xác thực tạm và container khi thoát. Môi trường lab dùng identity provider chỉ lắng nghe trên loopback.
+Khi đã tải mã nguồn MCPHub và cài các dependency của nó, hãy chạy script bên dưới. Script khởi động một image Docker Keycloak đã ghim phiên bản, tạo sẵn các ứng dụng và hai người dùng, xác minh discovery và các lệnh gọi công cụ, rồi xóa thông tin xác thực tạm và container khi thoát. Môi trường lab dùng identity provider chỉ lắng nghe trên loopback.
 
 Script dùng thông tin xác thực kiểm thử dùng một lần để lấy Token A và xác minh cả các exchange thực lẫn các request MCP. Hãy kiểm tra luồng authorization code trên trình duyệt bằng cấu hình callback riêng của Agent.
 
 ```bash
-bash scripts/ee/verify-keycloak-federation.sh
+bash scripts/verify-keycloak-federation.sh
 ```
 
 - **Discovery thất bại**. Kiểm tra kết nối HTTPS từ MCPHub và so sánh issuer đã phát hiện với `iss` được ký.

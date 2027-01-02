@@ -1,0 +1,35 @@
+---
+title: 'Extensions & Fork Customization'
+description: 'Extend MCPHub backend and dashboard cleanly through built-in SPIs and extension registries for low-conflict forks'
+---
+
+## Overview
+
+MCPHub ships with compile-time **Backend Extension** and **Frontend Extension** registries plus runtime SPIs so both built-in governance modules (RBAC, Identity Federation, OIDC Group Mapping, Open WebUI Connector) and downstream forks can add features with minimal merge conflicts against upstream `samanhappy/mcphub`.
+
+## Backend Extensions
+
+Register custom backend modules via `registerBackendExtension()` in `src/extensions/registry.ts` and hook them into `src/extensions/loadBuiltinExtensions.ts`:
+
+- `initialize()`: runs during `AppServer.initialize()` after database and user-group setup.
+- `registerPrincipalMiddleware(authenticatedRouter)`: mounts ahead of every authenticated management route (including `/cluster`).
+- `registerRoutes(authenticatedRouter)`: mounts custom authenticated `/api/*` routes.
+- `shutdown()`: runs in reverse registration order (LIFO) during graceful shutdown before closing the database pool.
+
+### Core Runtime SPIs
+
+Backend extensions can plug into core flows without patching shared code:
+
+- **Authorization**: `registerAuthorizationEvaluator()` & `registerAuthorizationAuditListener()` (`src/services/authorization/index.ts`)
+- **Inbound Identity**: `registerInboundIdentityStrategy()` (`src/services/inboundIdentity.ts`)
+- **Outbound Request-Scoped Auth**: `src/services/requestScopedRuntime.ts`
+- **OIDC Sign-In Reconciler & User-Group Delete Guard**: `registerOidcSignInReconciler()` (`src/services/oidcSignInReconciler.ts`) & `registerUserGroupDeleteGuard()` (`src/services/userGroupService.ts`)
+- **Replica Watched Tables**: `registerReplicaWatchedTable()` (`src/db/replicaSchema.ts`)
+
+## Frontend Extensions
+
+Create `frontend/src/<your-module>/extension.ts` and call `registerFrontendExtension()` from `frontend/src/extensions/registry.ts`:
+
+- `frontend/src/extensions/loadExtensions.ts` automatically discovers `../*/extension.{ts,tsx}` at build time via `import.meta.glob`.
+- Register custom routes, sidebar navigation items (anchored to existing sections), and i18n bundles without editing `App.tsx`, `Sidebar.tsx`, or `i18n.ts`.
+- Optionally replace the built-in user role provider via `registerRoleProvider()` (`frontend/src/roles/registry.ts`).

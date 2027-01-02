@@ -1,0 +1,48 @@
+---
+title: 'OIDC Group Mapping'
+description: 'Map verified external OIDC group claims (such as Microsoft Entra ID Group Object IDs) to MCPHub User Groups on sign-in'
+---
+
+## Overview
+
+OIDC Group Mapping reconciles verified external OIDC group identifiers (such as Microsoft Entra ID Group Object IDs) to MCPHub **User Groups** on OIDC sign-in.
+
+- **Scope**: Governs data-plane resource sharing (`sharedWithUserGroups` on MCP Servers, MCP Server Groups, and Hosted Skills).
+- **Non-scope**: Never modifies management-plane RBAC roles, `users.isAdmin`, or MCP Server Groups. Does not include SCIM, background directory sync, Microsoft Graph lookups, or nested group expansion.
+
+## Prerequisites
+
+1. PostgreSQL database mode (`USE_DB=true` / `DB_URL`) with Better Auth OIDC configured (`BETTER_AUTH_OIDC_ENABLED=true`, `BETTER_AUTH_OIDC_DISCOVERY_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`).
+2. When `DB_SYNCHRONIZE=false`, apply both migrations in order before starting:
+   - `docs/migrations/0019-user-groups.sql`
+   - `docs/migrations/0027-oidc-group-mapping.sql`
+
+## Microsoft Entra ID Reference Setup
+
+1. **Tenant-specific Discovery & Issuer**:
+   - Use `https://login.microsoftonline.com/<tenant-id>/v2.0/.well-known/openid-configuration` as `BETTER_AUTH_OIDC_DISCOVERY_URL`.
+   - Set **Trusted Issuer URL** in **System → Identity → OIDC Group Mapping → Settings** to `https://login.microsoftonline.com/<tenant-id>/v2.0` and **Expected Tenant ID (`tid`)** to `<tenant-id>`.
+   - Multi-tenant endpoints (`common`, `organizations`, `consumers`) are rejected by design.
+2. **Emit Group Object IDs (avoid overage)**:
+   - In Entra ID **App Registration → Token configuration → Add groups claim**, select **Groups assigned to the application** so users in >200 org groups do not trigger Entra group overage.
+   - Under **ID**, choose **Group ID** (immutable GUID) rather than display names.
+3. **Create Local User Groups & Mappings**:
+   - Create target local User Groups in **System → Users → User Groups**.
+   - Map each immutable Entra Group Object ID to a local User Group in **System → Identity → OIDC Group Mapping → Mappings**.
+
+## Security Model & Fail-Closed Rules
+
+On every OIDC sign-in while enabled, MCPHub independently verifies the fresh per-sign-in `id_token` via `jose` JWKS verification (`iss`, `aud`, `exp`, `sub`, and `tid` when configured). Sign-in is **rejected** if:
+
+- `id_token` is missing, expired, tampered, or fails JWKS verification (`id_token_missing`, `id_token_invalid`, `id_token_expired`, `jwks_unavailable`)
+- `iss`, `aud`, `sub`, or `tid` does not match (`issuer_mismatch`, `audience_mismatch`, `subject_mismatch`, `tenant_mismatch`)
+- Entra ID group overage is detected via `_claim_names[groupClaimName]` or `hasgroups: true` (`groups_claim_overage`)
+- The configured group claim is missing or not a string array (`groups_claim_missing`, `groups_claim_malformed`)
+
+An explicit empty array (`"groups": []`) with no overage indicator is valid and clears IdP-managed grants while preserving manual memberships. Unknown external group IDs are safely ignored.
+
+## Diagnostics, Emergency Kill-Switch & Rollback
+
+- **Diagnostics**: Inspect recent per-user reconciliation status (`success` / `rejected`) and non-sensitive `reasonCode` under **System → Identity → OIDC Group Mapping → Diagnostics**.
+- **Emergency Kill-Switch**: Set `MCPHUB_OIDC_GROUP_MAPPING_DISABLED=true` and restart to bypass OIDC group reconciliation immediately without changing database state.
+- **Rollback**: Use **Settings → Clear Synced Grants** (`POST /api/oidc-group-mapping/grants/clear`) to remove all `oidc:<providerId>` memberships while preserving manual grants.

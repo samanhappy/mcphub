@@ -1,0 +1,41 @@
+---
+title: 'Inbound Identity Connectors'
+description: 'Opt-in inbound identity connectors (including Open WebUI) for invoking MCP tools under isolated per-user identities'
+---
+
+## Overview
+
+MCPHub includes opt-in inbound identity connectors built on the `InboundIdentityStrategy` SPI (`src/services/inboundIdentity.ts`). Connectors are disabled by default, configured strictly via deployment environment variables, and scoped to MCP transport requests (`supportedSurfaces: ['mcp']`).
+
+## Security Invariants
+
+- **Core-enforced identity boundaries**: External identities are mapped under `forward-auth:ext:<sha256(JSON.stringify([strategyId, issuer, subject]))>`, isolated from Better Auth, Passkey login, JWKS Forward Auth, and other connectors. Existing accounts are never linked by username or email, and auto-provisioned users are always non-admin (`isAdmin: false`).
+- **Least privilege**: Seamless MCP invocation does not grant browser SSO into the MCPHub Dashboard or automatic consent for third-party personal OAuth servers.
+- **Fail closed**: Claimed requests that fail verification or match ambiguously return `401` and never fall back to static bearer keys, OAuth tokens, or shared credentials. Unverified plaintext headers (such as `X-OpenWebUI-User-*`) are never trusted, and unapproved Open WebUI accounts (such as `role: "pending"` or missing `role`) are rejected on both the signed JWT and session introspection paths.
+
+## Open WebUI Connector (`ee-open-webui`)
+
+Allows Open WebUI users to invoke MCP tools through MCPHub under their own isolated MCPHub identities without a separate interactive login or external sidecar proxy.
+
+### Environment Variables
+
+| Variable | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `OPENWEBUI_CONNECTOR_ENABLED` | Yes | `false` | Master opt-in switch for the Open WebUI connector. |
+| `OPENWEBUI_USER_JWT_SECRET` | One of Secret or Base URL | — | Shared `HS256` secret matching Open WebUI `FORWARD_USER_INFO_HEADER_JWT_SECRET` for verifying short-lived `X-OpenWebUI-User-Jwt` tokens. |
+| `OPENWEBUI_USER_JWT_HEADER` | No | `x-openwebui-user-jwt` | HTTP header carrying the signed user-info JWT. |
+| `OPENWEBUI_BASE_URL` | One of Secret or Base URL | — | Internal Open WebUI base URL used for online session introspection (`GET /api/v1/auths/`) when `auth_type="session"` is used. Must use `https://` or localhost `http://` unless `OPENWEBUI_ALLOW_INTERNAL_HTTP=true`. |
+| `OPENWEBUI_ALLOW_INTERNAL_HTTP` | No | `false` | Allow non-localhost plain `http://` for `OPENWEBUI_BASE_URL` on trusted private container/cluster networks. |
+| `OPENWEBUI_ISSUER` | No | `open-webui` | Expected `iss` claim in `X-OpenWebUI-User-Jwt` and namespace issuer for user mapping. |
+| `OPENWEBUI_SESSION_INTROSPECT_CACHE_MS` | No | `10000` | Bounded TTL cache (ms, `0`–`60000`) for online session introspection. |
+| `OPENWEBUI_SESSION_INTROSPECT_TIMEOUT_MS` | No | `5000` | Request timeout (ms, `500`–`15000`) for online session introspection. |
+| `OPENWEBUI_USERNAME_PREFIX` | No | `owui_` | Prefix for auto-provisioned usernames (`<prefix><name>_<8hex>`) to prevent collisions with local accounts. |
+| `OPENWEBUI_AUTO_CREATE` | No | `true` | Automatically create a non-admin local user on first authenticated request. |
+
+### Recommended Open WebUI Setup
+
+1. In Open WebUI, enable `ENABLE_FORWARD_USER_INFO_HEADERS=true` and set `FORWARD_USER_INFO_HEADER_JWT_SECRET` with a short expiry (`FORWARD_USER_INFO_HEADER_JWT_EXPIRES_SECONDS=60`).
+2. Add MCPHub as an **MCP (Streamable HTTP)** connector in Open WebUI with `auth_type="session"` and grant user access via connector `access_grants`:
+   - Admin UI **Verify** uses `auth_type="session"` (verified online against `OPENWEBUI_BASE_URL`).
+   - Runtime MCP tool calls send the short-lived `X-OpenWebUI-User-Jwt` header (preferred by `ee-open-webui`).
+3. In MCPHub, ensure upstream MCP servers intended for team members have explicit `visibility: "public"` or group/user sharing (or RBAC role grants), because auto-provisioned users are non-admin.
