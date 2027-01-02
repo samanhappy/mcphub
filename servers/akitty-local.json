@@ -1,0 +1,36 @@
+{
+  "name": "akitty-local",
+  "display_name": "AkiTTY Shell Requests",
+  "description": "Request a shell command in an AkiTTY pane and check its approval or dispatch status without reading terminal output. Manual setup requires an Apple Silicon Mac with macOS 27.3 or later and MCPHub running in the same logged-in user session as AkiTTY. Manual approval is free and needs no API key.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/defai-digital/akitty"
+  },
+  "homepage": "https://github.com/defai-digital/akitty/blob/main/docs/MCP.md",
+  "author": {
+    "name": "defai-digital",
+    "url": "https://github.com/defai-digital"
+  },
+  "license": "MIT",
+  "categories": [
+    "Dev Tools"
+  ],
+  "tags": [
+    "macos",
+    "shell",
+    "terminal",
+    "stdio"
+  ],
+  "installations": {
+    "stdio": {
+      "type": "stdio",
+      "command": "/Applications/Akitty.app/Contents/MacOS/akitty-agent",
+      "args": [
+        "mcp"
+      ],
+      "description": "Install AkiTTY in /Applications on an Apple Silicon Mac with macOS 27.3 or later. Open the app, choose Agent → Enable Local Agent Requests, and keep it open. Run MCPHub locally in the same logged-in macOS user session. If the app is in ~/Applications, replace the /Applications prefix with the absolute path to that folder. Allow at least 150 seconds for command requests.",
+      "recommended": true
+    }
+  },
+  "is_official": false
+}
