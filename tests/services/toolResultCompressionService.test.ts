@@ -483,6 +483,38 @@ describe('toolResultCompressionService', () => {
     expect(result.content?.[0].text).not.toContain('strategy=search');
   });
 
+  it('keeps every failing file in log output', async () => {
+    setCachedSystemConfig({
+      toolResultCompression: {
+        enabled: true,
+        minTokens: 1,
+        maxOutputTokens: 500,
+        strategy: 'auto',
+      },
+    });
+
+    const failures = [
+      'FAIL src/auth.test.ts',
+      'FAIL src/billing.test.ts',
+      'ERROR GET /api/users failed',
+      'ERROR GET /api/orders failed',
+    ];
+    const logOutput = [
+      ...failures,
+      ...Array.from({ length: 5 }, (_value, index) => `WARN retry ${index} of /api/users`),
+      ...Array.from({ length: 200 }, (_value, index) => `INFO step ${index} done`),
+    ].join('\n');
+
+    const result = await maybeCompressToolResult({
+      content: [{ type: 'text', text: logOutput }],
+    });
+
+    const [marker, ...body] = (result.content?.[0].text ?? '').split('\n');
+    expect(marker).toContain('strategy=log');
+    // Repeats that differ only in a number are still folded into one line.
+    expect(body).toEqual([...failures, 'WARN retry 0 of /api/users', 'INFO step 0 done']);
+  });
+
   it('auto-detects diff output', async () => {
     setCachedSystemConfig({
       toolResultCompression: {
