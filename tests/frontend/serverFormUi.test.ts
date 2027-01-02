@@ -316,6 +316,25 @@ describe('serverFormUi helpers', () => {
       });
     });
 
+    it('accepts only whole numbers for the keep-alive interval', () => {
+      const validate = (interval: number) =>
+        validateServerForm({
+          formData: createBaseForm({
+            type: 'sse',
+            url: 'https://example.com/sse',
+            keepAlive: { enabled: true, interval },
+          }),
+          serverType: 'sse',
+        });
+
+      expect(validate(5000.5)).toEqual({
+        tab: 'runtime',
+        messageKey: 'server.validationKeepAliveRange',
+        focusId: 'keepAliveInterval',
+      });
+      expect(validate(10000)).toBeNull();
+    });
+
     it('allows timeouts above 5 minutes and preserves unchanged stored values during unrelated edits', () => {
       expect(
         validateServerForm({

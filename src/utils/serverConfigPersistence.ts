@@ -20,7 +20,7 @@ import { logger } from './logger.js';
 const DEFAULT_KEEP_ALIVE_INTERVAL_MS = 60000;
 
 const positiveKeepAliveInterval = (value: unknown): number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0
     ? value
     : DEFAULT_KEEP_ALIVE_INTERVAL_MS;
 

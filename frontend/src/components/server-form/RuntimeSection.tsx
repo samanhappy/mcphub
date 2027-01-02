@@ -160,7 +160,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                 onFieldMutated();
                 onOptionsChange(
                   'timeout',
-                  e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                  e.target.value === '' ? undefined : Number(e.target.value),
                 );
               }}
               onBlur={() => {
@@ -188,7 +188,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                 onFieldMutated();
                 onOptionsChange(
                   'maxTotalTimeout',
-                  e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                  e.target.value === '' ? undefined : Number(e.target.value),
                 );
               }}
               className={`${FORM_CONTROL_CLASS} hub-mono`}
@@ -273,7 +273,7 @@ export const RuntimeSection: React.FC<RuntimeSectionProps> = ({
                     ...prev,
                     keepAlive: {
                       ...prev.keepAlive,
-                      interval: e.target.value === '' ? undefined : parseInt(e.target.value, 10),
+                      interval: e.target.value === '' ? undefined : Number(e.target.value),
                     },
                   }));
                 }}

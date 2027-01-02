@@ -456,7 +456,7 @@ export const validateServerForm = ({
       if (
         interval !== undefined &&
         !isUnchangedInterval &&
-        (!Number.isFinite(interval) || interval < 5000)
+        (!Number.isSafeInteger(interval) || interval < 5000)
       ) {
         return {
           tab: 'runtime',
