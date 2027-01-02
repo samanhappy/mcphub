@@ -1,0 +1,18 @@
+jest.config.cjs
+  h_18676a549cd52a 26-33,61
+package.json
+  h_18676a549cd52a 218-219
+pnpm-lock.yaml
+  h_18676a549cd52a 48,2580-2582,3972-3975,5789,7876-7877,9623-9626
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3d65a75fe38c7c7c6f7adf31c9d5e1fb5db2e001",
+  "prompts": {},
+  "humans": {
+    "h_18676a549cd52a": {
+      "author": "samanhappy <samanhappy@gmail.com>"
+    }
+  }
+}
