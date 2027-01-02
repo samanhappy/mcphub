@@ -739,4 +739,39 @@ describe('Parameter Conversion Utilities', () => {
       });
     });
   });
+
+  it('follows local $refs to find the type of a parameter', () => {
+    const schema = {
+      $defs: {
+        Filter: { type: 'object', properties: { status: { type: 'string' } } },
+        Priority: { type: 'integer', enum: [1, 2, 3] },
+      },
+      properties: {
+        filter: { $ref: '#/$defs/Filter' },
+        priority: { $ref: '#/$defs/Priority' },
+        optional: { anyOf: [{ $ref: '#/$defs/Priority' }, { type: 'null' }] },
+        cleared: { anyOf: [{ $ref: '#/$defs/Filter' }, { type: 'null' }] },
+        priorities: { type: 'array', items: { $ref: '#/$defs/Priority' } },
+      },
+    };
+
+    expect(
+      convertParametersToTypes(
+        {
+          filter: '{"status":"open"}',
+          priority: '2',
+          optional: '3',
+          cleared: 'null',
+          priorities: '1,2',
+        },
+        schema,
+      ),
+    ).toEqual({
+      filter: { status: 'open' },
+      priority: 2,
+      optional: 3,
+      cleared: null,
+      priorities: [1, 2],
+    });
+  });
 });
